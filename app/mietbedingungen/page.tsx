@@ -65,7 +65,7 @@ export default function RentalTermsPage() {
             <LegalSection id="geltung" title="Geltungsbereich und Vertrag">
               <p>
                 Diese Bedingungen gelten für die Vermietung von Hüpfburgen und Zubehör durch {siteConfig.name} (
-                <Placeholder>{siteConfig.address.owner}</Placeholder>). Der Mietvertrag kommt mit der Buchung über den Button
+                {siteConfig.address.owner}). Der Mietvertrag kommt mit der Buchung über den Button
                 &bdquo;Zahlungspflichtig buchen&ldquo; und unserer Bestätigung zustande. Maßgeblich sind die Angaben zu Burg,
                 Termin, Übergabeart, Zubehör und Preis in der Buchungszusammenfassung.
               </p>
@@ -75,8 +75,8 @@ export default function RentalTermsPage() {
                 E-Mail erreichbar.
               </p>
               <p>
-                Der Mietpreis, die Lieferpauschale und die Kaution werden getrennt ausgewiesen. Alle Preise sind{' '}
-                <Placeholder>[Hinweis zur Umsatzsteuer, z. B. Endpreise nach § 19 UStG]</Placeholder>.
+                Der Mietpreis, die Lieferpauschale und die Kaution werden getrennt ausgewiesen. Alle Preise sind
+                Endpreise. Gemäß § 19 Abs. 1 UStG wird keine Umsatzsteuer berechnet und ausgewiesen (Kleinunternehmerregelung).
               </p>
             </LegalSection>
 

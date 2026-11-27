@@ -24,8 +24,9 @@ export default function PrivacyPage() {
 
         <LegalSection id="verantwortlicher" title="Verantwortlicher">
           <p>
-            <Placeholder>{address.owner}</Placeholder>, {siteConfig.name}, <Placeholder>{address.street}</Placeholder>,{' '}
-            {address.postalCode} {address.city}. E-Mail: {contact.email}, Telefon: {contact.phone}.
+            {address.owner}, {siteConfig.name}, {address.street},{' '}
+            {address.postalCode} {address.city}. E-Mail: <Placeholder>{contact.email}</Placeholder>, Telefon:{' '}
+            <Placeholder>{contact.phone}</Placeholder>.
           </p>
         </LegalSection>
 

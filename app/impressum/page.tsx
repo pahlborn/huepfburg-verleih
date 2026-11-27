@@ -21,11 +21,11 @@ export default function ImprintPage() {
 
         <LegalSection id="anbieter" title="Angaben zum Anbieter">
           <address className="not-italic">
-            <Placeholder>{address.owner}</Placeholder>
+            {address.owner}
             <br />
             {siteConfig.name}
             <br />
-            <Placeholder>{address.street}</Placeholder>
+            {address.street}
             <br />
             {address.postalCode} {address.city}
           </address>
@@ -33,25 +33,19 @@ export default function ImprintPage() {
 
         <LegalSection id="kontakt" title="Kontakt">
           <p>
-            Telefon: {contact.phone}
+            Telefon: <Placeholder>{contact.phone}</Placeholder>
             <br />
-            E-Mail: {contact.email}
+            E-Mail: <Placeholder>{contact.email}</Placeholder>
           </p>
         </LegalSection>
 
         <LegalSection id="register" title="Register und Steuer">
-          <p>
-            Registereintrag: <Placeholder>{legal.registerEntry}</Placeholder>
-          </p>
-          <p>
-            Umsatzsteuer: <Placeholder>{legal.vatId}</Placeholder>
-          </p>
+          <p>Registereintrag: {legal.registerEntry}</p>
+          <p>Umsatzsteuer: {legal.vatId}</p>
         </LegalSection>
 
         <LegalSection id="verantwortlich" title="Verantwortlich für den Inhalt">
-          <p>
-            <Placeholder>{legal.responsiblePerson}</Placeholder>, Anschrift wie oben.
-          </p>
+          <p>{legal.responsiblePerson}, Anschrift wie oben.</p>
         </LegalSection>
 
         <LegalSection id="streitbeilegung" title="Verbraucherstreitbeilegung">

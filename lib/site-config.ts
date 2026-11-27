@@ -40,16 +40,16 @@ export const siteConfig = {
 
   address: {
     owner: 'Peter Ahlborn',
-    street: '[Straße und Hausnummer]',
+    street: 'Hochstr. 13E',
     postalCode: '85778',
-    city: 'Haimhausen',
+    city: 'Haimhausen OT Ottershausen',
     region: 'Bayern',
     countryCode: 'DE',
   },
 
   legal: {
-    vatId: '[USt-IdNr. oder Hinweis auf § 19 UStG]',
-    registerEntry: '[Handelsregister / Gewerbeanmeldung, falls zutreffend]',
+    vatId: 'Gemäß § 19 Abs. 1 UStG wird keine Umsatzsteuer berechnet und ausgewiesen (Kleinunternehmerregelung).',
+    registerEntry: 'Kein Handelsregistereintrag (Einzelunternehmen). Gewerbeanmeldung: Gemeinde Haimhausen.',
     responsiblePerson: 'Peter Ahlborn',
     supervisoryAuthority: 'Bayerisches Landesamt für Datenschutzaufsicht (BayLDA), Promenade 18, 91522 Ansbach',
   },
