@@ -56,6 +56,8 @@ header { display: flex; flex-direction: column; gap: 8px; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); }
 .btn.danger { border-color: var(--bad); color: var(--bad); background: transparent; }
 .hint { font-size: 0.8rem; color: var(--muted); }
+.certlist { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem; }
+.certlist strong { font-weight: 700; }
 section.group { display: flex; flex-direction: column; gap: 10px; }
 .ghead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .ghead .sum { color: var(--muted); font-size: 0.9rem; }
@@ -123,6 +125,17 @@ footer { color: var(--muted); font-size: 0.82rem; max-width: 90ch; }
   </section>
 
   <div id="content"></div>
+
+  <section class="share" aria-labelledby="h-cert">
+    <h2 id="h-cert">Prüfstatus der drei Burgen · Stand 1. Dezember 2026</h2>
+    <p class="hint">Zuständige Prüfstelle für aufblasbare Spielgeräte in den Niederlanden ist das <strong>Keurmerkinstituut</strong> (Zoetermeer), benannt per Ministerialbeschluss vom 16.11.2020 – kein „TÜV“. „TÜV Nederland QA B.V.“ ist laut amtlicher Liste nur für Aufzüge, Kräne, Maschinen, Asbest und Munitionsräumung benannt, nicht für Spielgeräte. Ein echtes Zertifikat nach NEN-EN 14960-1:2019 für ein Gerät von JB-Inflatable B.V. (Meppel) liegt als Beleg vor: Keurmerkinstituut, Zertifikat Nr. 153545.</p>
+    <ul class="certlist">
+      <li><strong>JB Mini Zirkus mit Dach:</strong> Produktseite nennt „NEN-EN 14960“ und „Zertifikat einer Prüfstelle nach NEN-EN 14960“. Zertifikatsnummer nicht veröffentlicht → bei JB anfragen.</li>
+      <li><strong>JB Party Standard:</strong> identische Angaben, ebenfalls ohne veröffentlichte Zertifikatsnummer → bei JB anfragen.</li>
+      <li><strong>Kiddyfun Hüpfburg 6×5 m Clown:</strong> Produktseite nennt nur „gefertigt nach DIN EN 14960“. Laut Kiddyfuns Seite „Qualität / Lizenzen“ sind nur die mit gelbem Zeichen markierten Modelle europäisch zertifiziert, alle anderen „in Planung“ → dieses Modell ist derzeit nicht drittgeprüft.</li>
+    </ul>
+    <p class="hint">In Deutschland besteht keine Prüfpflicht für Hüpfburgen; in den Niederlanden darf ein Gerät ohne „Certificaat van Goedkeuring“ nicht betrieben werden. Unabhängige Produkttests (Stiftung Warentest o. ä.) gibt es für gewerbliche Hüpfburgen nicht. JB sammelt Händlerbewertungen über die externe Plattform Kiyoh (9,7/10 aus 168 Bewertungen) – verifizierte Käufermeinungen, kein Produkttest. Kiddyfun-Garantie: bei „fast täglicher Nutzung“ nur 6 Monate Gewährleistung, Nahtzusatzgarantie für solche Kunden ausgeschlossen (Punkt 9.1/9.7 der Shop-Seite) – Einstufung einer Wochenend-Vermietung vorab klären.</p>
+  </section>
 
   <footer>Summen sind Netto-Vergleichspreise wie auf den Einkaufsseiten, ohne Versand. Gemerkte Alternativen werden mitgezählt; nimm Artikel heraus, die du nicht kaufen willst, dann stimmt die Summe für dein Paket.</footer>
 </div>
