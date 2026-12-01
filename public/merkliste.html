@@ -83,6 +83,11 @@ section.group { display: flex; flex-direction: column; gap: 10px; }
 .price .sub { display: block; font-size: 0.72rem; color: var(--muted); }
 .remove { font: inherit; font-size: 0.82rem; font-weight: 600; border: 1px solid var(--line); background: var(--bg); color: var(--muted); border-radius: 8px; padding: 8px 10px; cursor: pointer; min-height: 40px; }
 .remove:hover { color: var(--bad); border-color: var(--bad); }
+.assign { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.assign button { font: inherit; font-size: 0.72rem; font-weight: 600; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); cursor: pointer; }
+.assign button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.castlehead { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.castlehead .sub { color: var(--muted); font-size: 0.85rem; font-weight: 600; }
 .empty { background: var(--surface); border: 1px dashed var(--line); border-radius: 12px; padding: 28px; text-align: center; color: var(--muted); display: flex; flex-direction: column; gap: 10px; align-items: center; }
 @media (max-width: 640px) { .row-item { grid-template-columns: 72px minmax(0, 1fr); } .price { text-align: left; grid-column: 2; } .remove { grid-column: 2; justify-self: start; } }
 footer { color: var(--muted); font-size: 0.82rem; max-width: 90ch; }
@@ -106,7 +111,7 @@ footer { color: var(--muted); font-size: 0.82rem; max-width: 90ch; }
   <header>
     <span class="eyebrow">Einkauf · Merkliste</span>
     <h1>Meine Merkliste</h1>
-    <p class="lead">Alles, was du auf den Einkaufsseiten mit dem Stern markiert hast: Burgen und Zubehör zusammen, mit Summe. Die Liste liegt in diesem Browser. Mit dem Link unten nimmst du sie auf ein anderes Gerät mit.</p>
+    <p class="lead">Alles, was du auf den Einkaufsseiten mit dem Stern markiert hast: Burgen und Zubehör zusammen, mit Summe. Ordne Zubehör über die kleinen Knöpfe einer oder mehreren Burgen zu, dann gruppiert sich die Liste entsprechend. Die Liste liegt in diesem Browser. Mit dem Link unten nimmst du sie auf ein anderes Gerät mit – die Zuordnung reist mit.</p>
   </header>
 
   <section class="kpis" aria-label="Summen">
@@ -140,16 +145,43 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const eur = (v) => v == null ? "–" : Math.round(v).toLocaleString("de-DE") + " €";
 const FAV_KEY = "hb-merkliste-v1";
+const ASSIGN_KEY = "hb-merkliste-assign-v1";
 const favHash = (s) => { let h = 2166136261; for (const ch of s) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
 function favLoad() { try { const v = JSON.parse(localStorage.getItem(FAV_KEY) || "[]"); return new Set(Array.isArray(v) ? v : []); } catch (e) { return new Set(); } }
 function favSave() { try { localStorage.setItem(FAV_KEY, JSON.stringify([...FAV])); } catch (e) {} }
+function assignLoad() { try { const v = JSON.parse(localStorage.getItem(ASSIGN_KEY) || "{}"); return (v && typeof v === "object" && !Array.isArray(v)) ? v : {}; } catch (e) { return {}; } }
+function assignSave() { try { localStorage.setItem(ASSIGN_KEY, JSON.stringify(ASSIGN)); } catch (e) {} }
+function assignToggle(accFk, castleFk) {
+  const set = new Set(ASSIGN[accFk] || []);
+  if (set.has(castleFk)) set.delete(castleFk); else set.add(castleFk);
+  if (set.size) ASSIGN[accFk] = [...set]; else delete ASSIGN[accFk];
+  assignSave();
+}
+const shortCastle = (n) => String(n || "").replace(/^Hüpfburg\s+/, "");
 let FAV = favLoad();
-try { const f = new URLSearchParams(location.search).get("f"); if (f) { f.split(".").filter((x) => /^[0-9a-z]{1,8}$/.test(x)).forEach((x) => FAV.add(x)); favSave(); history.replaceState(null, "", location.pathname); } } catch (e) {}
+let ASSIGN = assignLoad();
+try {
+  const sp = new URLSearchParams(location.search);
+  const f = sp.get("f"); const g = sp.get("g");
+  let changed = false;
+  if (f) { f.split(".").filter((x) => /^[0-9a-z]{1,8}$/.test(x)).forEach((x) => FAV.add(x)); changed = true; }
+  if (g) {
+    g.split(",").forEach((pair) => {
+      const [acc, cs] = pair.split(":");
+      if (!acc || !cs || !/^[0-9a-z]{1,8}$/.test(acc)) return;
+      const set = new Set(ASSIGN[acc] || []);
+      cs.split("~").filter((x) => /^[0-9a-z]{1,8}$/.test(x)).forEach((x) => set.add(x));
+      ASSIGN[acc] = [...set];
+    });
+    changed = true;
+  }
+  if (changed) { favSave(); assignSave(); history.replaceState(null, "", location.pathname); }
+} catch (e) {}
 DB.items.forEach((a) => { a.fk = favHash(a.u + "|" + a.n); a.kind = "b"; a.prov = DB.providers[a.p]; });
 DZ.items.forEach((a) => { a.fk = favHash(a.u + "|" + a.n); a.kind = "z"; a.prov = DZ.providers[a.p]; });
 let armed = false;
 
-function row(a) {
+function row(a, castles) {
   const img = a.img ? `<img src="${esc(a.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'noimg',textContent:'Bild beim Anbieter'}))">` : `<span class="noimg">Bild beim Anbieter</span>`;
   const tags = [];
   if (a.kind === "b") {
@@ -160,11 +192,17 @@ function row(a) {
   } else if (a.ps) {
     tags.push(`<span class="pill">${String(a.ps).replace(".", ",")} PS</span>`);
   }
+  let assignHtml = "";
+  if (a.kind === "z" && castles && castles.length) {
+    const mine = new Set(ASSIGN[a.fk] || []);
+    assignHtml = `<div class="assign" role="group" aria-label="Zuordnen zu Burg">${castles.map((c) => `<button type="button" data-acc="${a.fk}" data-castle="${c.fk}" aria-pressed="${mine.has(c.fk)}">${esc(shortCastle(c.n))}</button>`).join("")}</div>`;
+  }
   return `<div class="row-item">
     <a class="thumb" href="${esc(a.u)}" target="_blank" rel="noopener" aria-label="${esc(a.n)} beim Anbieter ansehen">${img}</a>
     <div class="info"><a class="name" href="${esc(a.u)}" target="_blank" rel="noopener">${esc(a.n)}</a>
       <span class="meta">${esc(a.prov.n)} · ${esc(COUNTRY[a.prov.c] || a.prov.c)}</span>
-      ${tags.length ? `<div class="tags">${tags.join("")}</div>` : ""}</div>
+      ${tags.length ? `<div class="tags">${tags.join("")}</div>` : ""}
+      ${assignHtml}</div>
     <div class="price">${a.s && a.s.o ? `<span class="sub" style="text-decoration:line-through">statt ${eur(a.s.o)}</span>` : ""}<span class="p">${a.pn == null ? "auf Anfrage" : eur(a.pn)}</span>${a.pn == null ? "" : `<span class="sub">netto</span>`}${a.s ? `<span class="sub" style="color:var(--warn);font-weight:600">${esc(a.s.l)}${a.s.u ? " bis " + esc(a.s.u) : ""}</span>` : ""}</div>
     <button type="button" class="remove" data-fk="${a.fk}">Entfernen</button>
   </div>`;
@@ -182,28 +220,50 @@ function render() {
   $("k-all").textContent = b.length + z.length ? eur(sum(b) + sum(z)) : "–";
   const keys = [...b, ...z].map((a) => a.fk);
   const base = location.href.split(/[?#]/)[0];
-  $("share-url").value = keys.length ? `${base}?f=${keys.join(".")}` : "";
+  const favSet = new Set(keys);
+  const gParts = Object.entries(ASSIGN)
+    .filter(([acc]) => favSet.has(acc))
+    .map(([acc, cs]) => [acc, (cs || []).filter((c) => favSet.has(c))])
+    .filter(([, cs]) => cs.length)
+    .map(([acc, cs]) => `${acc}:${cs.join("~")}`);
+  $("share-url").value = keys.length ? `${base}?f=${keys.join(".")}${gParts.length ? "&g=" + gParts.join(",") : ""}` : "";
   $("copy").disabled = !keys.length; $("clear").disabled = !keys.length;
   if (!b.length && !z.length) {
     $("content").innerHTML = `<div class="empty"><strong>Noch nichts gemerkt.</strong><span>Tippe auf den Stern am Bild einer Burg oder eines Zubehörteils, dann erscheint es hier.</span><span><a href="einkauf-eu.html">Zu den Hüpfburgen</a> · <a href="zubehoer-eu.html">Zum Zubehör</a></span></div>`;
     return;
   }
   let html = "";
-  if (b.length) html += `<section class="group" aria-labelledby="g-b"><div class="ghead"><h2 id="g-b">Hüpfburgen</h2><span class="sum num">${b.length} · ${eur(sum(b))}</span></div><div class="rows">${b.sort((x, y) => (x.pn ?? 1e9) - (y.pn ?? 1e9)).map(row).join("")}</div></section>`;
-  ZCATS.forEach((c) => {
-    const items = z.filter((a) => a.c === c);
-    if (!items.length) return;
-    const id = "g-" + c.replace(/\W+/g, "-");
-    html += `<section class="group" aria-labelledby="${id}"><div class="ghead"><h2 id="${id}">${esc(c)}</h2><span class="sum num">${items.length} · ${eur(sum(items))}</span></div><div class="rows">${items.sort((x, y) => (x.pn ?? 1e9) - (y.pn ?? 1e9)).map(row).join("")}</div></section>`;
-  });
+  b.sort((x, y) => (x.pn ?? 1e9) - (y.pn ?? 1e9));
+  if (b.length) {
+    html += b.map((castle) => {
+      const assigned = z.filter((a) => (ASSIGN[a.fk] || []).includes(castle.fk)).sort((x, y) => (x.pn ?? 1e9) - (y.pn ?? 1e9));
+      const id = "c-" + castle.fk;
+      return `<section class="group" aria-labelledby="${id}">
+        <div class="ghead castlehead"><h2 id="${id}">${esc(shortCastle(castle.n))}</h2><span class="sub">${eur(castle.pn)}${assigned.length ? ` + ${assigned.length} Zubehör · ${eur(sum(assigned))}` : ""}</span></div>
+        <div class="rows">${row(castle, b)}${assigned.map((a) => row(a, b)).join("")}</div>
+      </section>`;
+    }).join("");
+  }
+  const unassigned = z.filter((a) => !(ASSIGN[a.fk] || []).length);
+  if (unassigned.length) {
+    if (b.length) html += `<h2 style="margin-top:4px">Zubehör ohne Zuordnung</h2>`;
+    ZCATS.forEach((c) => {
+      const items = unassigned.filter((a) => a.c === c);
+      if (!items.length) return;
+      const id = "g-" + c.replace(/\W+/g, "-");
+      html += `<section class="group" aria-labelledby="${id}"><div class="ghead"><h2 id="${id}">${esc(c)}</h2><span class="sum num">${items.length} · ${eur(sum(items))}</span></div><div class="rows">${items.sort((x, y) => (x.pn ?? 1e9) - (y.pn ?? 1e9)).map((a) => row(a, b)).join("")}</div></section>`;
+    });
+  }
   const unknown = [...FAV].filter((k) => !DB.items.some((a) => a.fk === k) && !DZ.items.some((a) => a.fk === k)).length;
   if (unknown) html += `<p class="hint">${unknown} gemerkte Artikel gibt es in der aktuellen Liste nicht mehr.</p>`;
   $("content").innerHTML = `<div style="display:flex;flex-direction:column;gap:22px">${html}</div>`;
 }
 
 $("content").addEventListener("click", (e) => {
-  const btn = e.target.closest(".remove"); if (!btn) return;
-  FAV.delete(btn.dataset.fk); favSave(); render();
+  const rm = e.target.closest(".remove");
+  if (rm) { FAV.delete(rm.dataset.fk); favSave(); render(); return; }
+  const ab = e.target.closest(".assign button");
+  if (ab) { assignToggle(ab.dataset.acc, ab.dataset.castle); render(); return; }
 });
 $("copy").addEventListener("click", () => {
   const url = $("share-url").value;
@@ -214,9 +274,9 @@ $("copy").addEventListener("click", () => {
 $("clear").addEventListener("click", () => {
   if (!armed) { armed = true; $("clear").textContent = "Wirklich alles entfernen?"; setTimeout(() => { armed = false; $("clear").textContent = "Merkliste leeren"; }, 4000); return; }
   armed = false; $("clear").textContent = "Merkliste leeren";
-  FAV.clear(); favSave(); render();
+  FAV.clear(); favSave(); ASSIGN = {}; assignSave(); render();
 });
-window.addEventListener("storage", (e) => { if (e.key === FAV_KEY) { FAV = favLoad(); render(); } });
+window.addEventListener("storage", (e) => { if (e.key === FAV_KEY) { FAV = favLoad(); render(); } else if (e.key === ASSIGN_KEY) { ASSIGN = assignLoad(); render(); } });
 function goBack() { let sameSite = false; try { sameSite = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (e) {} if (sameSite && history.length > 1) history.back(); else location.href = "einkauf-eu.html"; }
 render();
 </script>
