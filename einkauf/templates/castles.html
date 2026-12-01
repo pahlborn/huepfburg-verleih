@@ -238,13 +238,9 @@ footer { color: var(--muted); font-size: 0.82rem; display: flex; flex-direction:
       </div>
 
       <div class="field">
-        <label for="f-cert">Zertifizierung</label>
-        <select id="f-cert">
-          <option value="alle">alle</option>
-          <option value="z">Zertifikat einer Prüfstelle genannt</option>
-          <option value="n">nur Normangabe (Eigenerklärung)</option>
-          <option value="k">keine Angabe gefunden</option>
-        </select>
+        <span class="lbl" id="l-cert">Nachweis EN 14960</span>
+        <div class="chips" role="group" aria-labelledby="l-cert" id="f-cert"></div>
+        <span class="hint">Mehrfachauswahl. Was die Händlerseite zur Norm angibt, nicht was geprüft ist.</span>
       </div>
 
       <div class="field">
@@ -294,7 +290,7 @@ footer { color: var(--muted); font-size: 0.82rem; display: flex; flex-direction:
     <p><strong>Angebote (Stand 15. Oktober 2026):</strong> Gefunden wurden Rabatte im Shop von JB (huepfburgenwelt.de) und Kiddyfun (Sale), Sonderangebote mit Lagerware bei Eventmodule Factory, ein Abverkauf mit Einzelstücken und gebrauchten Burgen bei Happy Fun („Mega Abverkauf“, laut Startseite bis zu −70 %) und eine Aktion von −20 % bei Gangaru bis 31.10.2026. Die Outlet-Kategorien von JB und Kiddyfun sowie der Abverkauf von Happy Fun sind neu mit aufgenommen. Ausdrücklich als Winter- oder Auslaufpreis bezeichnete Angebote waren bei keinem Anbieter zu finden. Der „statt“-Preis ist der vom Anbieter angegebene frühere Preis, netto umgerechnet; ob er vorher tatsächlich so verlangt wurde, ist nicht geprüft.</p>
     <p><strong>Grenzen:</strong> Das ist eine Auswahl aus den öffentlich lesbaren Katalogen, keine vollständige Marktübersicht. jbinflatables.com und huepfburg-shop.de sperren automatisches Lesen und fehlen deshalb (JB ist über den deutschen Shop huepfburgenwelt.de enthalten). Bei Eventmodule Factory war nur die erste Katalogseite lesbar. Maße stehen bei manchen Anbietern ohne Achsen-Beschriftung; die Reihenfolge ist dann wie angegeben übernommen. „TÜV geprüft“ ohne Nennung der Norm zählt hier nicht als EN 14960.</p>
     <p><strong>Größen und Motive:</strong> Die Größenklassen folgen dem Muster von hüpfburg.de (bis 3 × 4 m, bis 4 × 5 m, bis 5 × 6 m) und sind aus der Grundfläche berechnet; die Hinweise zu Gärten und Anlässen sind eine Faustregel. Motive sind aus Name und Beschreibung abgeleitet. Bilder werden direkt von den Seiten der Anbieter geladen und gehören den Anbietern; bei Sky-inflatables war kein Bild auslesbar.</p>
-    <p><strong>Zertifizierung (Stand 1. Dezember 2026):</strong> Die Pille an jedem Modell zeigt, was auf der Händlerseite tatsächlich steht, in drei Stufen: <em>Zertifikat einer Prüfstelle</em> (153 Modelle) heißt, die Seite behauptet eine Drittprüfung; <em>nur Normangabe</em> (193) steht für Formulierungen wie „gefertigt nach EN 14960“ – eine Eigenerklärung des Herstellers; <em>keine Angabe</em> oder <em>nicht prüfbar</em> (82) bedeutet, dass die Norm auf der Seite nicht vorkommt (12 Modelle) oder die Seite nicht abrufbar war (70: Eventmodule Factory und Sky-inflatables sperren den automatischen Abruf, einige JB-Outlet-Seiten sind nicht mehr vorhanden). Der gefundene Beleg-Text steht im Tooltip der Pille. Vorsicht bei gleichlautenden Belegen über ein ganzes Sortiment: Bei „Hüpfburg günstig kaufen“ tragen alle 37 Modelle denselben Satz inklusive „mit Seriennummer“ – das ist eine Sortiments-Aussage, kein modellbezogener Nachweis. Bei Kiddyfun unterscheidet sich die Angabe dagegen von Modell zu Modell (48 mit Zertifikat, 22 nur mit Normangabe). JB gibt in den FAQ an, dass jede Burg mit Logbuch, Anleitung und einer Zulassungsbescheinigung einer von der NVWA benannten Inspektionsstelle ausgeliefert wird; das deckt sich mit einem geprüften Zertifikat des Keurmerkinstituut (Zoetermeer, benannt per Ministerialbeschluss vom 16.11.2020) für ein Gerät von JB-Inflatable B.V. – ein „TÜV“ ist daran nicht beteiligt. NEN-EN 14960, DIN EN 14960 und EN 14960 sind dieselbe Norm; entscheidend ist die Ausgabe (2006 → 2013 → 14960-1:2019). In Deutschland besteht keine Prüfpflicht, in den Niederlanden darf ein Gerät ohne „Certificaat van Goedkeuring“ nicht betrieben werden. Unabhängige Produkttests (Stiftung Warentest o. ä.) gibt es für gewerbliche Hüpfburgen nicht.</p>
+    <p><strong>Zertifizierung (Stand 1. Dezember 2026):</strong> Die Pille an jedem Modell zeigt, was auf der Händlerseite tatsächlich steht, in drei Stufen: <em>Zertifikat einer Prüfstelle</em> (153 Modelle) heißt, die Seite behauptet eine Drittprüfung; <em>nur Normangabe</em> (193) steht für Formulierungen wie „gefertigt nach EN 14960“ – eine Eigenerklärung des Herstellers; <em>keine Angabe auf der Seite</em> (12 Modelle) heißt, die Norm kommt dort nicht vor, und <em>Seite nicht abrufbar</em> (70) heißt, dass ich die Angabe nicht lesen konnte ( Eventmodule Factory und Sky-inflatables sperren den automatischen Abruf, einige JB-Outlet-Seiten sind nicht mehr vorhanden). Der gefundene Beleg-Text steht im Tooltip der Pille. Vorsicht bei gleichlautenden Belegen über ein ganzes Sortiment: Bei „Hüpfburg günstig kaufen“ tragen alle 37 Modelle denselben Satz inklusive „mit Seriennummer“ – das ist eine Sortiments-Aussage, kein modellbezogener Nachweis. Bei Kiddyfun unterscheidet sich die Angabe dagegen von Modell zu Modell (48 mit Zertifikat, 22 nur mit Normangabe). JB gibt in den FAQ an, dass jede Burg mit Logbuch, Anleitung und einer Zulassungsbescheinigung einer von der NVWA benannten Inspektionsstelle ausgeliefert wird; das deckt sich mit einem geprüften Zertifikat des Keurmerkinstituut (Zoetermeer, benannt per Ministerialbeschluss vom 16.11.2020) für ein Gerät von JB-Inflatable B.V. – ein „TÜV“ ist daran nicht beteiligt. NEN-EN 14960, DIN EN 14960 und EN 14960 sind dieselbe Norm; entscheidend ist die Ausgabe (2006 → 2013 → 14960-1:2019). In Deutschland besteht keine Prüfpflicht, in den Niederlanden darf ein Gerät ohne „Certificaat van Goedkeuring“ nicht betrieben werden. Unabhängige Produkttests (Stiftung Warentest o. ä.) gibt es für gewerbliche Hüpfburgen nicht.</p>
     <p>Mehrere Anbieter verkaufen nur an Gewerbetreibende (z. B. Eventmodulewelt, Eventmodule Factory). Prüfbuch, Zertifikat mit Seriennummer und Garantie vor dem Kauf schriftlich bestätigen lassen.</p>
   </footer>
 </div>
@@ -319,10 +315,10 @@ window.addEventListener("storage", (e) => { if (e.key === FAV_KEY) { FAV = favLo
 // Filter merken: localStorage (bleibt auch nach dem Schließen), Scrollposition und Anzahl geladener Artikel nur für diese Sitzung.
 const PERSIST = {
   key: "hb-filter-burgen",
-  sets: {"f-size": "sizes", "f-kids": "kids", "f-kg": "kg", "f-cat": "cats", "f-motif": "motifs", "f-ctry": "ctry"},
+  sets: {"f-size": "sizes", "f-kids": "kids", "f-kg": "kg", "f-cat": "cats", "f-motif": "motifs", "f-ctry": "ctry", "f-cert": "cert"},
   inputs: {"f-q": "q", "f-price": "max"},
   checks: {"f-priced": "priced", "f-slide": "slide", "f-roof": "roof", "f-blower": "blower", "f-new": "fresh"},
-  selects: {"f-prov": "prov", "f-sort": "sort", "f-cert": "cert"},
+  selects: {"f-prov": "prov", "f-sort": "sort"},
 };
 function persistSave() {
   try {
@@ -412,7 +408,7 @@ A.forEach((a, i) => {
   a.hay = [a.n, a.t, a.c, P[a.p].n, COUNTRY[P[a.p].c]].join(" ").toLowerCase();
 });
 
-const state = { q: "", sizes: new Set(), kids: new Set(), cats: new Set(), motifs: new Set(), kg: new Set(), ctry: new Set(), prov: "alle", max: 14000, priced: false, slide: false, roof: false, blower: false, cert: "alle", fresh: false, favonly: false, deals: false, sort: "price-asc", shown: PAGE };
+const state = { q: "", sizes: new Set(), kids: new Set(), cats: new Set(), motifs: new Set(), kg: new Set(), ctry: new Set(), cert: new Set(), prov: "alle", max: 14000, priced: false, slide: false, roof: false, blower: false, fresh: false, favonly: false, deals: false, sort: "price-asc", shown: PAGE };
 
 function buildControls() {
   $("f-size").innerHTML = SIZES.map((c) => {
@@ -424,6 +420,8 @@ function buildControls() {
   $("f-kg").innerHTML = chipList(WEIGHTS);
   $("f-motif").innerHTML = chipList(MOTIFS.filter((m) => A.some((a) => a.motifs.includes(m.id))));
   $("f-cat").innerHTML = CATS.filter((c) => A.some((a) => a.c === c)).map((c) => `<button type="button" class="chip" aria-pressed="false" data-v="${esc(c)}">${esc(c)}</button>`).join("");
+  $("f-cert").innerHTML = [["z", "Zertifikat einer Prüfstelle"], ["n", "nur Normangabe"], ["k", "keine Angabe oder Seite nicht abrufbar"]]
+    .map(([v, label]) => `<button type="button" class="chip" aria-pressed="false" data-v="${v}">${label} <span class="num">${A.filter((a) => (a.cz || "k") === v).length}</span></button>`).join("");
   const ctrs = [...new Set(P.map((p) => p.c))].sort((a, b) => COUNTRY[a].localeCompare(COUNTRY[b], "de"));
   $("f-ctry").innerHTML = ctrs.map((c) => `<button type="button" class="chip" aria-pressed="false" data-v="${c}">${esc(COUNTRY[c])}</button>`).join("");
   $("f-prov").innerHTML = `<option value="alle">Alle Anbieter</option>` + P.map((p, i) => ({ p, i })).sort((x, y) => x.p.n.localeCompare(y.p.n, "de")).map(({ p, i }) => `<option value="${i}">${esc(p.n)}</option>`).join("");
@@ -455,7 +453,7 @@ function matches(a) {
   if (state.slide && !a.sl) return false;
   if (state.roof && a.r !== true) return false;
   if (state.blower && a.bl !== true) return false;
-  if (state.cert !== "alle" && (a.cz || "k") !== state.cert) return false;
+  if (state.cert.size && !state.cert.has(a.cz || "k")) return false;
   if (state.fresh && a.used) return false;
   if (state.deals && !a.s) return false;
   return true;
@@ -499,9 +497,9 @@ function card(a) {
     a.sl ? `<span class="pill">Rutsche</span>` : "",
     a.r === true ? `<span class="pill">Dach</span>` : "",
     a.bl === true ? `<span class="pill good">Gebläse inklusive</span>` : a.bl === false ? `<a class="pill warn" href="zubehoer-eu.html#geblaese">Gebläse extra: passende Gebläse ansehen</a>` : "",
-    a.cz === "z" ? `<span class="pill good" title="${esc(a.cq || "")}">Zertifikat einer Prüfstelle${a.csn ? " · Seriennummer" : ""}</span>`
-      : a.cz === "n" ? `<span class="pill plain" title="${esc(a.cq || "")}">nur Normangabe EN 14960</span>`
-      : `<span class="pill warn" title="${esc(a.cq || "")}">${/^EN 14960/.test(a.cq || "") ? "keine Angabe zu EN 14960" : "nicht prüfbar"}</span>`,
+    a.cz === "z" ? `<span class="pill good" title="${esc(a.cq || "")}">EN 14960: Zertifikat einer Prüfstelle${a.csn ? " · Seriennummer" : ""}</span>`
+      : a.cz === "n" ? `<span class="pill plain" title="${esc(a.cq || "")}">EN 14960: nur Normangabe</span>`
+      : `<span class="pill warn" title="${esc(a.cq || "")}">EN 14960: ${/^EN 14960/.test(a.cq || "") ? "keine Angabe auf der Seite" : "Seite nicht abrufbar"}</span>`,
     a.used ? `<span class="pill sun">Gebraucht</span>` : "",
   ].join("");
   const priceSub = a.pn == null ? "" : `<span class="sub">${esc(FLAG[a.pf] || "")}</span>`;
@@ -572,7 +570,6 @@ function bind() {
   const reset = () => { state.shown = PAGE; render(); };
   $("f-q").addEventListener("input", (e) => { state.q = e.target.value.trim().toLowerCase(); reset(); });
   $("f-price").addEventListener("input", (e) => { state.max = Number(e.target.value); reset(); });
-  $("f-cert").addEventListener("change", (e) => { state.cert = e.target.value; reset(); });
   [["f-priced", "priced"], ["f-slide", "slide"], ["f-roof", "roof"], ["f-blower", "blower"], ["f-new", "fresh"]].forEach(([id, k]) => $(id).addEventListener("change", (e) => { state[k] = e.target.checked; reset(); }));
   $("f-prov").addEventListener("change", (e) => { state.prov = e.target.value; reset(); });
   $("f-sort").addEventListener("change", (e) => { state.sort = e.target.value; reset(); });
@@ -588,13 +585,14 @@ function bind() {
   toggleGroup("f-cat", state.cats, ".chip");
   toggleGroup("f-motif", state.motifs, ".chip");
   toggleGroup("f-ctry", state.ctry, ".chip");
+  toggleGroup("f-cert", state.cert, ".chip");
   $("list").addEventListener("click", (e) => { const b = e.target.closest(".fav"); if (!b) return; favToggle(b.dataset.fk); const on = FAV.has(b.dataset.fk); b.setAttribute("aria-pressed", String(on)); b.setAttribute("aria-label", (on ? "Von der Merkliste nehmen" : "Auf die Merkliste setzen")); if (state.favonly && !on) render(); else $("f-favn").textContent = A.filter((a) => FAV.has(a.fk)).length; });
   $("f-favbtn").addEventListener("click", () => { state.favonly = !state.favonly; state.shown = PAGE; render(); });
   $("f-dealbtn").addEventListener("click", () => { state.deals = !state.deals; state.shown = PAGE; render(); });
   $("more").addEventListener("click", () => { state.shown += PAGE; render(); });
   $("f-reset").addEventListener("click", () => {
-    Object.assign(state, { q: "", prov: "alle", max: 14000, priced: false, slide: false, roof: false, blower: false, cert: "alle", fresh: false, favonly: false, deals: false, shown: PAGE });
-    [state.sizes, state.kids, state.kg, state.cats, state.motifs, state.ctry].forEach((s) => s.clear());
+    Object.assign(state, { q: "", prov: "alle", max: 14000, priced: false, slide: false, roof: false, blower: false, fresh: false, favonly: false, deals: false, shown: PAGE });
+    [state.sizes, state.kids, state.kg, state.cats, state.motifs, state.ctry, state.cert].forEach((s) => s.clear());
     $("filters").reset();
     $("f-price").value = 14000;
     document.querySelectorAll(".chip, .sizebtn").forEach((c) => c.setAttribute("aria-pressed", "false"));
