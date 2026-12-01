@@ -12,7 +12,7 @@ Dateinamen im html-ordner wie in fetch_pages.py: md5(url).hexdigest() + '.html'.
 Fehlende Seiten werden nachgeladen, robots.txt wird beachtet.
 """
 import json, sys, os, re, html as htmlmod, time, hashlib, collections
-import urllib.request, urllib.robotparser, urllib.parse
+import urllib.request, urllib.robotparser, urllib.parse, urllib.error
 
 UA = "Mozilla/5.0 (compatible; research-bot; checks product prices once)"
 CJ, HDIR = sys.argv[1], sys.argv[2]
@@ -37,6 +37,7 @@ NORM_RE = re.compile(r"14960", re.I)
 SN_RE = re.compile(r"seriennummer", re.I)
 
 robots = {}
+FAIL = {}
 
 
 def rp_for(u):
@@ -77,9 +78,9 @@ def page_text(u):
     return re.sub(r"[ \t\xa0]+", " ", s)
 
 
-def classify(txt):
+def classify(txt, url=""):
     if txt is None:
-        return "k", "Seite nicht lesbar", False
+        return "k", FAIL.get(url, "Seite nicht lesbar"), False
     if not NORM_RE.search(txt):
         return "k", "EN 14960 auf der Seite nicht gefunden", False
     for rx in CERT_RE:
@@ -95,11 +96,37 @@ def classify(txt):
 
 
 d = json.load(open(CJ))
+
+# Fehlende Seiten parallel vorab laden; bereits geladene bleiben liegen.
+missing = [a["u"] for a in d["items"]
+           if not os.path.exists(os.path.join(HDIR, hashlib.md5(a["u"].encode()).hexdigest() + ".html"))]
+if missing:
+    import concurrent.futures as cf
+    os.makedirs(HDIR, exist_ok=True)
+
+    def grab(u):
+        if not rp_for(u).can_fetch(UA, u):
+            FAIL[u] = "Abruf laut robots.txt nicht erlaubt"
+            return
+        try:
+            raw = urllib.request.urlopen(urllib.request.Request(
+                u, headers={"User-Agent": UA, "Accept-Language": "de"}), timeout=25).read(3000000)
+            open(os.path.join(HDIR, hashlib.md5(u.encode()).hexdigest() + ".html"), "wb").write(raw)
+            time.sleep(0.4)
+        except urllib.error.HTTPError as e:
+            FAIL[u] = ("Produktseite nicht erreichbar (HTTP 404)" if e.code == 404
+                       else f"Abruf durch den Anbieter blockiert (HTTP {e.code})")
+        except Exception:
+            FAIL[u] = "Seite nicht lesbar"
+    with cf.ThreadPoolExecutor(6) as ex:
+        list(ex.map(grab, missing))
+    print(f"nachgeladen: {len(missing)} Seiten")
+
 cnt = collections.Counter()
 by_prov = collections.defaultdict(collections.Counter)
 ev = {}
 for a in d["items"]:
-    cz, cq, csn = classify(page_text(a["u"]))
+    cz, cq, csn = classify(page_text(a["u"]), a["u"])
     a["cz"], a["cq"] = cz, cq
     if csn:
         a["csn"] = True
