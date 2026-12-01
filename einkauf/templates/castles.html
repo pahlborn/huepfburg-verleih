@@ -233,9 +233,18 @@ footer { color: var(--muted); font-size: 0.82rem; display: flex; flex-direction:
           <label><input type="checkbox" id="f-slide"> Mit Rutsche</label>
           <label><input type="checkbox" id="f-roof"> Mit Dach</label>
           <label><input type="checkbox" id="f-blower"> Gebläse im Preis</label>
-          <label><input type="checkbox" id="f-en"> EN 14960 angegeben</label>
           <label><input type="checkbox" id="f-new"> Nur Neuware</label>
         </div>
+      </div>
+
+      <div class="field">
+        <label for="f-cert">Zertifizierung</label>
+        <select id="f-cert">
+          <option value="alle">alle</option>
+          <option value="z">Zertifikat einer Prüfstelle genannt</option>
+          <option value="n">nur Normangabe (Eigenerklärung)</option>
+          <option value="k">keine Angabe gefunden</option>
+        </select>
       </div>
 
       <div class="field">
@@ -312,8 +321,8 @@ const PERSIST = {
   key: "hb-filter-burgen",
   sets: {"f-size": "sizes", "f-kids": "kids", "f-kg": "kg", "f-cat": "cats", "f-motif": "motifs", "f-ctry": "ctry"},
   inputs: {"f-q": "q", "f-price": "max"},
-  checks: {"f-priced": "priced", "f-slide": "slide", "f-roof": "roof", "f-blower": "blower", "f-en": "en", "f-new": "fresh"},
-  selects: {"f-prov": "prov", "f-sort": "sort"},
+  checks: {"f-priced": "priced", "f-slide": "slide", "f-roof": "roof", "f-blower": "blower", "f-new": "fresh"},
+  selects: {"f-prov": "prov", "f-sort": "sort", "f-cert": "cert"},
 };
 function persistSave() {
   try {
@@ -403,7 +412,7 @@ A.forEach((a, i) => {
   a.hay = [a.n, a.t, a.c, P[a.p].n, COUNTRY[P[a.p].c]].join(" ").toLowerCase();
 });
 
-const state = { q: "", sizes: new Set(), kids: new Set(), cats: new Set(), motifs: new Set(), kg: new Set(), ctry: new Set(), prov: "alle", max: 14000, priced: false, slide: false, roof: false, blower: false, en: false, fresh: false, favonly: false, deals: false, sort: "price-asc", shown: PAGE };
+const state = { q: "", sizes: new Set(), kids: new Set(), cats: new Set(), motifs: new Set(), kg: new Set(), ctry: new Set(), prov: "alle", max: 14000, priced: false, slide: false, roof: false, blower: false, cert: "alle", fresh: false, favonly: false, deals: false, sort: "price-asc", shown: PAGE };
 
 function buildControls() {
   $("f-size").innerHTML = SIZES.map((c) => {
@@ -446,7 +455,7 @@ function matches(a) {
   if (state.slide && !a.sl) return false;
   if (state.roof && a.r !== true) return false;
   if (state.blower && a.bl !== true) return false;
-  if (state.en && a.en !== true) return false;
+  if (state.cert !== "alle" && (a.cz || "k") !== state.cert) return false;
   if (state.fresh && a.used) return false;
   if (state.deals && !a.s) return false;
   return true;
@@ -490,7 +499,9 @@ function card(a) {
     a.sl ? `<span class="pill">Rutsche</span>` : "",
     a.r === true ? `<span class="pill">Dach</span>` : "",
     a.bl === true ? `<span class="pill good">Gebläse inklusive</span>` : a.bl === false ? `<a class="pill warn" href="zubehoer-eu.html#geblaese">Gebläse extra: passende Gebläse ansehen</a>` : "",
-    a.en === true ? `<span class="pill good">EN 14960 angegeben</span>` : `<span class="pill warn">EN 14960 nicht angegeben</span>`,
+    a.cz === "z" ? `<span class="pill good" title="${esc(a.cq || "")}">Zertifikat einer Prüfstelle${a.csn ? " · Seriennummer" : ""}</span>`
+      : a.cz === "n" ? `<span class="pill plain" title="${esc(a.cq || "")}">nur Normangabe EN 14960</span>`
+      : `<span class="pill warn" title="${esc(a.cq || "")}">keine Angabe zu EN 14960</span>`,
     a.used ? `<span class="pill sun">Gebraucht</span>` : "",
   ].join("");
   const priceSub = a.pn == null ? "" : `<span class="sub">${esc(FLAG[a.pf] || "")}</span>`;
@@ -561,7 +572,8 @@ function bind() {
   const reset = () => { state.shown = PAGE; render(); };
   $("f-q").addEventListener("input", (e) => { state.q = e.target.value.trim().toLowerCase(); reset(); });
   $("f-price").addEventListener("input", (e) => { state.max = Number(e.target.value); reset(); });
-  [["f-priced", "priced"], ["f-slide", "slide"], ["f-roof", "roof"], ["f-blower", "blower"], ["f-en", "en"], ["f-new", "fresh"]].forEach(([id, k]) => $(id).addEventListener("change", (e) => { state[k] = e.target.checked; reset(); }));
+  $("f-cert").addEventListener("change", (e) => { state.cert = e.target.value; reset(); });
+  [["f-priced", "priced"], ["f-slide", "slide"], ["f-roof", "roof"], ["f-blower", "blower"], ["f-new", "fresh"]].forEach(([id, k]) => $(id).addEventListener("change", (e) => { state[k] = e.target.checked; reset(); }));
   $("f-prov").addEventListener("change", (e) => { state.prov = e.target.value; reset(); });
   $("f-sort").addEventListener("change", (e) => { state.sort = e.target.value; reset(); });
   const toggleGroup = (id, set, sel) => $(id).addEventListener("click", (e) => {
@@ -581,7 +593,7 @@ function bind() {
   $("f-dealbtn").addEventListener("click", () => { state.deals = !state.deals; state.shown = PAGE; render(); });
   $("more").addEventListener("click", () => { state.shown += PAGE; render(); });
   $("f-reset").addEventListener("click", () => {
-    Object.assign(state, { q: "", prov: "alle", max: 14000, priced: false, slide: false, roof: false, blower: false, en: false, fresh: false, favonly: false, deals: false, shown: PAGE });
+    Object.assign(state, { q: "", prov: "alle", max: 14000, priced: false, slide: false, roof: false, blower: false, cert: "alle", fresh: false, favonly: false, deals: false, shown: PAGE });
     [state.sizes, state.kids, state.kg, state.cats, state.motifs, state.ctry].forEach((s) => s.clear());
     $("filters").reset();
     $("f-price").value = 14000;

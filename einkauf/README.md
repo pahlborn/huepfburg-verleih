@@ -8,6 +8,19 @@ Daten und Werkzeuge hinter `public/einkauf-eu.html`, `public/zubehoer-eu.html` u
 - `data/watchlist.txt`: Merkliste-Link oder Produkt-URLs, die im Bericht mit ★ markiert werden.
 - `templates/`: Seitenvorlagen, `__DATA__` wird durch die JSON-Daten ersetzt.
 
+## Zertifizierung (Feld `cz`)
+
+`tools/classify_cert.py` liest den Seitentext jeder Burg und setzt drei Stufen:
+
+- `z` – Zertifikat einer Prüfstelle genannt (Drittprüfung behauptet), `csn: true` wenn eine Seriennummer dabeisteht
+- `n` – nur Normangabe wie „gefertigt nach EN 14960“ (Eigenerklärung des Herstellers)
+- `k` – keine Angabe zu EN 14960 gefunden, auch wenn die Seite nicht lesbar war
+
+`cq` hält die gefundene Textstelle als Nachweis; sie steht auf der Seite im
+Tooltip der Pille. Das alte Ja/Nein-Feld `en` ist entfallen: es war wahr,
+sobald „14960“ irgendwo auf der Seite vorkam, und traf damit 424 von 428
+Modellen. „TÜV geprüft“ ohne Nennung der Norm zählt nicht als Nachweis.
+
 ## Wöchentlicher Lauf
 
 ```
