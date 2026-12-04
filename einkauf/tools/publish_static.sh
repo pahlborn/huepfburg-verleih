@@ -5,9 +5,9 @@ cd "$(dirname "$0")/../.."
 tmp="$(mktemp -d)"
 git fetch -q origin +gh-pages:refs/remotes/origin/gh-pages
 git worktree add -q "$tmp" origin/gh-pages
-cp public/einkauf-eu.html public/zubehoer-eu.html public/merkliste.html "$tmp/"
+cp public/einkauf-eu.html public/zubehoer-eu.html public/merkliste.html public/korb.html "$tmp/"
 cd "$tmp"
-git add einkauf-eu.html zubehoer-eu.html merkliste.html
+git add einkauf-eu.html zubehoer-eu.html merkliste.html korb.html
 if git diff --cached --quiet; then echo "Keine Änderung an den Seiten."; else
   git -c user.name="${GIT_AUTHOR_NAME:-Claude}" -c user.email="${GIT_AUTHOR_EMAIL:-noreply@anthropic.com}" commit -q -m "Angebote aktualisiert"
   git push -q origin HEAD:gh-pages

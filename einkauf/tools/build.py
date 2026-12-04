@@ -10,4 +10,5 @@ def pub(t, name):
 pub(T('castles.html').replace('__DATA__', J('castles.json')), 'einkauf-eu.html')
 pub(T('accessories.html').replace('__DATA__', J('accessories.json')), 'zubehoer-eu.html')
 pub(T('merkliste.html').replace('__DATA_B__', J('castles.json')).replace('__DATA_Z__', J('accessories.json')), 'merkliste.html')
-print('gebaut: einkauf-eu.html, zubehoer-eu.html, merkliste.html')
+pub(T('basket.html').replace('__DATA_B__', J('castles.json')).replace('__DATA_Z__', J('accessories.json')), 'korb.html')
+print('gebaut: einkauf-eu.html, zubehoer-eu.html, merkliste.html, korb.html')

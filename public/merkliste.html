@@ -88,6 +88,12 @@ section.group { display: flex; flex-direction: column; gap: 10px; }
 .assign { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .assign button { font: inherit; font-size: 0.72rem; font-weight: 600; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); cursor: pointer; }
 .assign button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.korb { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.korb button { font: inherit; font-size: 0.74rem; font-weight: 600; min-height: 30px; padding: 3px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); cursor: pointer; }
+.korb button.kin { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.korb button.kout { color: var(--muted); }
+.korb button.kout:hover { color: var(--bad); border-color: var(--bad); }
+.korb .kn { font-size: 0.76rem; font-weight: 600; color: var(--good); }
 .castlehead { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .castlehead .sub { color: var(--muted); font-size: 0.85rem; font-weight: 600; }
 .empty { background: var(--surface); border: 1px dashed var(--line); border-radius: 12px; padding: 28px; text-align: center; color: var(--muted); display: flex; flex-direction: column; gap: 10px; align-items: center; }
@@ -107,6 +113,7 @@ footer { color: var(--muted); font-size: 0.82rem; max-width: 90ch; }
     <a href="einkauf-eu.html">Hüpfburgen kaufen</a>
     <a href="zubehoer-eu.html">Zubehör und Gebläse</a>
     <a href="wettbewerb.html">Wettbewerb</a>
+    <a href="korb.html" id="korblink">Korb <span class="num" id="korb-count">0</span></a>
     <a href="merkliste.html" class="favlink" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg>Merkliste <span class="num" id="fav-count">0</span></a>
   </nav>
 
@@ -128,6 +135,7 @@ footer { color: var(--muted); font-size: 0.82rem; max-width: 90ch; }
     <div class="row">
       <input type="text" id="share-url" readonly aria-label="Link zur Merkliste">
       <button type="button" class="btn primary" id="copy">Link kopieren</button>
+      <button type="button" class="btn" id="korb-all">Alles in den Korb</button>
       <button type="button" class="btn danger" id="clear">Merkliste leeren</button>
     </div>
     <p class="hint" id="share-hint">Öffne den Link auf dem Handy oder einem anderen Rechner, dann kommen die Artikel dort dazu.</p>
@@ -141,9 +149,9 @@ footer { color: var(--muted); font-size: 0.82rem; max-width: 90ch; }
     <ul class="certlist">
       <li><strong>JB Mini Zirkus mit Dach:</strong> Produktseite nennt „NEN-EN 14960“ und „Zertifikat einer Prüfstelle nach NEN-EN 14960“. Zertifikatsnummer nicht veröffentlicht → bei JB anfragen.</li>
       <li><strong>JB Party Standard:</strong> identische Angaben, ebenfalls ohne veröffentlichte Zertifikatsnummer → bei JB anfragen.</li>
-      <li><strong>Kiddyfun Hüpfburg 6×5 m Clown:</strong> Produktseite nennt nur „gefertigt nach DIN EN 14960“. Laut Kiddyfuns Seite „Qualität / Lizenzen“ sind nur die mit gelbem Zeichen markierten Modelle europäisch zertifiziert, alle anderen „in Planung“ → dieses Modell ist derzeit nicht drittgeprüft.</li>
+      <li><strong>JB klatschender Clown Standard:</strong> identische Angaben. Laut JB-FAQ liegt jeder Burg eine Zulassungsbescheinigung einer von der NVWA benannten Inspektionsstelle bei; die Shop-Eigenschaften nennen sie ausdrücklich im Lieferumfang.</li>
     </ul>
-    <p class="hint">In Deutschland besteht keine Prüfpflicht für Hüpfburgen; in den Niederlanden darf ein Gerät ohne „Certificaat van Goedkeuring“ nicht betrieben werden. Unabhängige Produkttests (Stiftung Warentest o. ä.) gibt es für gewerbliche Hüpfburgen nicht. JB sammelt Händlerbewertungen über die externe Plattform Kiyoh (9,7/10 aus 168 Bewertungen) – verifizierte Käufermeinungen, kein Produkttest. Kiddyfun-Garantie: bei „fast täglicher Nutzung“ nur 6 Monate Gewährleistung, Nahtzusatzgarantie für solche Kunden ausgeschlossen (Punkt 9.1/9.7 der Shop-Seite) – Einstufung einer Wochenend-Vermietung vorab klären.</p>
+    <p class="hint">In Deutschland besteht keine Prüfpflicht für Hüpfburgen; in den Niederlanden darf ein Gerät ohne „Certificaat van Goedkeuring“ nicht betrieben werden. Unabhängige Produkttests (Stiftung Warentest o. ä.) gibt es für gewerbliche Hüpfburgen nicht. JB sammelt Händlerbewertungen über die externe Plattform Kiyoh (9,7/10 aus 168 Bewertungen) – verifizierte Käufermeinungen, kein Produkttest. JB gibt auf alle aufblasbaren Geräte 5 Jahre Garantie.</p>
   </section>
 
   <footer>Summen sind Netto-Vergleichspreise wie auf den Einkaufsseiten, ohne Versand. Gemerkte Alternativen werden mitgezählt; nimm Artikel heraus, die du nicht kaufen willst, dann stimmt die Summe für dein Paket.</footer>
@@ -159,11 +167,28 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const eur = (v) => v == null ? "–" : Math.round(v).toLocaleString("de-DE") + " €";
 const FAV_KEY = "hb-merkliste-v1";
 const ASSIGN_KEY = "hb-merkliste-assign-v1";
+const KORB_KEY = "hb-korb-v1";
 const favHash = (s) => { let h = 2166136261; for (const ch of s) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
 function favLoad() { try { const v = JSON.parse(localStorage.getItem(FAV_KEY) || "[]"); return new Set(Array.isArray(v) ? v : []); } catch (e) { return new Set(); } }
 function favSave() { try { localStorage.setItem(FAV_KEY, JSON.stringify([...FAV])); } catch (e) {} }
 function assignLoad() { try { const v = JSON.parse(localStorage.getItem(ASSIGN_KEY) || "{}"); return (v && typeof v === "object" && !Array.isArray(v)) ? v : {}; } catch (e) { return {}; } }
 function assignSave() { try { localStorage.setItem(ASSIGN_KEY, JSON.stringify(ASSIGN)); } catch (e) {} }
+function korbLoad() {
+  try {
+    const v = JSON.parse(localStorage.getItem(KORB_KEY) || "{}");
+    if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+    const out = {};
+    for (const [k, n] of Object.entries(v)) { const q = parseInt(n, 10); if (q > 0) out[k] = Math.min(q, 999); }
+    return out;
+  } catch (e) { return {}; }
+}
+function korbSave() { try { localStorage.setItem(KORB_KEY, JSON.stringify(KORB)); } catch (e) {} }
+function korbSet(fk, q) {
+  const n = Math.max(0, Math.min(parseInt(q, 10) || 0, 999));
+  if (n === 0) delete KORB[fk]; else KORB[fk] = n;
+  korbSave();
+  render();
+}
 function assignToggle(accFk, castleFk) {
   const set = new Set(ASSIGN[accFk] || []);
   if (set.has(castleFk)) set.delete(castleFk); else set.add(castleFk);
@@ -173,6 +198,7 @@ function assignToggle(accFk, castleFk) {
 const shortCastle = (n) => String(n || "").replace(/^Hüpfburg\s+/, "");
 let FAV = favLoad();
 let ASSIGN = assignLoad();
+let KORB = korbLoad();
 try {
   const sp = new URLSearchParams(location.search);
   const f = sp.get("f"); const g = sp.get("g");
@@ -193,6 +219,17 @@ try {
 DB.items.forEach((a) => { a.fk = favHash(a.u + "|" + a.n); a.kind = "b"; a.prov = DB.providers[a.p]; });
 DZ.items.forEach((a) => { a.fk = favHash(a.u + "|" + a.n); a.kind = "z"; a.prov = DZ.providers[a.p]; });
 let armed = false;
+
+function korbCtrl(a) {
+  const q = KORB[a.fk] || 0;
+  if (!q) return `<div class="korb"><button type="button" class="kin" data-kstep="1" data-fk="${a.fk}">In den Korb</button></div>`;
+  return `<div class="korb" role="group" aria-label="Stückzahl im Korb">
+    <button type="button" data-kstep="-1" data-fk="${a.fk}" aria-label="eins weniger">−</button>
+    <span class="kn num">${q} ${q === 1 ? "Stück" : "Stück"} im Korb</span>
+    <button type="button" data-kstep="1" data-fk="${a.fk}" aria-label="eins mehr">+</button>
+    <button type="button" class="kout" data-kzero="${a.fk}">raus</button>
+  </div>`;
+}
 
 function row(a, castles) {
   const img = a.img ? `<img src="${esc(a.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'noimg',textContent:'Bild beim Anbieter'}))">` : `<span class="noimg">Bild beim Anbieter</span>`;
@@ -215,7 +252,8 @@ function row(a, castles) {
     <div class="info"><a class="name" href="${esc(a.u)}" target="_blank" rel="noopener">${esc(a.n)}</a>
       <span class="meta">${esc(a.prov.n)} · ${esc(COUNTRY[a.prov.c] || a.prov.c)}</span>
       ${tags.length ? `<div class="tags">${tags.join("")}</div>` : ""}
-      ${assignHtml}</div>
+      ${assignHtml}
+      ${korbCtrl(a)}</div>
     <div class="price">${a.s && a.s.o ? `<span class="sub" style="text-decoration:line-through">statt ${eur(a.s.o)}</span>` : ""}<span class="p">${a.pn == null ? "auf Anfrage" : eur(a.pn)}</span>${a.pn == null ? "" : `<span class="sub">netto</span>`}${a.s ? `<span class="sub" style="color:var(--warn);font-weight:600">${esc(a.s.l)}${a.s.u ? " bis " + esc(a.s.u) : ""}</span>` : ""}</div>
     <button type="button" class="remove" data-fk="${a.fk}">Entfernen</button>
   </div>`;
@@ -227,6 +265,7 @@ function render() {
   const b = DB.items.filter((a) => FAV.has(a.fk));
   const z = DZ.items.filter((a) => FAV.has(a.fk));
   $("fav-count").textContent = b.length + z.length;
+  $("korb-count").textContent = Object.values(KORB).reduce((s, q) => s + q, 0);
   $("k-n").textContent = b.length + z.length;
   $("k-b").textContent = b.length ? eur(sum(b)) : "–";
   $("k-z").textContent = z.length ? eur(sum(z)) : "–";
@@ -277,6 +316,18 @@ $("content").addEventListener("click", (e) => {
   if (rm) { FAV.delete(rm.dataset.fk); favSave(); render(); return; }
   const ab = e.target.closest(".assign button");
   if (ab) { assignToggle(ab.dataset.acc, ab.dataset.castle); render(); return; }
+  const ks = e.target.closest("button[data-kstep]");
+  if (ks) { korbSet(ks.dataset.fk, (KORB[ks.dataset.fk] || 0) + Number(ks.dataset.kstep)); return; }
+  const kz = e.target.closest("button[data-kzero]");
+  if (kz) { korbSet(kz.dataset.kzero, 0); return; }
+});
+$("korb-all").addEventListener("click", () => {
+  const keys = [...DB.items, ...DZ.items].filter((a) => FAV.has(a.fk)).map((a) => a.fk);
+  if (!keys.length) return;
+  keys.forEach((k) => { if (!KORB[k]) KORB[k] = 1; });
+  korbSave();
+  render();
+  $("share-hint").textContent = "Alles von der Merkliste liegt jetzt mit einem Stück im Korb. Stückzahlen änderst du hier oder im Korb.";
 });
 $("copy").addEventListener("click", () => {
   const url = $("share-url").value;
@@ -289,7 +340,7 @@ $("clear").addEventListener("click", () => {
   armed = false; $("clear").textContent = "Merkliste leeren";
   FAV.clear(); favSave(); ASSIGN = {}; assignSave(); render();
 });
-window.addEventListener("storage", (e) => { if (e.key === FAV_KEY) { FAV = favLoad(); render(); } else if (e.key === ASSIGN_KEY) { ASSIGN = assignLoad(); render(); } });
+window.addEventListener("storage", (e) => { if (e.key === FAV_KEY) { FAV = favLoad(); render(); } else if (e.key === ASSIGN_KEY) { ASSIGN = assignLoad(); render(); } else if (e.key === KORB_KEY) { KORB = korbLoad(); render(); } });
 function goBack() { let sameSite = false; try { sameSite = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (e) {} if (sameSite && history.length > 1) history.back(); else location.href = "einkauf-eu.html"; }
 render();
 </script>

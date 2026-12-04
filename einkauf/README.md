@@ -1,6 +1,13 @@
 # Einkaufsrecherche Hüpfburgen und Zubehör
 
-Daten und Werkzeuge hinter `public/einkauf-eu.html`, `public/zubehoer-eu.html` und `public/merkliste.html`.
+Daten und Werkzeuge hinter `public/einkauf-eu.html`, `public/zubehoer-eu.html`,
+`public/merkliste.html` und `public/korb.html`.
+
+Die vier Seiten teilen sich den Browser-Speicher: `hb-merkliste-v1` (gemerkte
+Artikel), `hb-merkliste-assign-v1` (Zubehör je Burg) und `hb-korb-v1`
+(Stückzahlen im Korb, Vorlage `templates/basket.html`). Jede Liste reist über
+die Adresszeile mit: `?f=` Merkliste, `&g=` Zuordnung, `?k=` Korb mit
+Stückzahl.
 
 - `data/base_castles.json`: Grunddaten der Burgen (Stand 9. Oktober 2026), ohne Angebote.
 - `data/castles.json`: aktueller Stand mit Preisen, Rabatten und Outlet-Burgen. Wird bei jedem Lauf neu geschrieben.
