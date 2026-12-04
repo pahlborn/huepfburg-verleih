@@ -13,6 +13,9 @@ python3 -I tools/extract_sales.py "$W"
 python3 -I tools/extract_new.py "$W" | head -3
 python3 -I tools/merge.py "$W" data "$STAND"
 python3 -I tools/classify_cert.py data/castles.json "$W/sale_html" data/base_castles.json
+# JB über die Store-API nachführen; die Shop-Eigenschaften sind genauer als der
+# aus dem Seitentext gelesene Nachweis und überschreiben ihn deshalb danach.
+python3 -I tools/fetch_jb_api.py "$W" && python3 -I tools/import_jb.py "$W/jb_api_products.json" data
 sed -i "s/Angebote [0-9]\{1,2\}\. [A-Za-zä]* [0-9]\{4\}/Angebote $LANGDATUM/; s/Angebote (Stand [^)]*)/Angebote (Stand $LANGDATUM)/" templates/castles.html
 python3 -I tools/build.py . ../public
 echo "Bericht: einkauf/$W/report.md"

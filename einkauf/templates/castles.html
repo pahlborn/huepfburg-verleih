@@ -497,7 +497,8 @@ function card(a) {
     a.sl ? `<span class="pill">Rutsche</span>` : "",
     a.r === true ? `<span class="pill">Dach</span>` : "",
     a.bl === true ? `<span class="pill good">Gebläse inklusive</span>` : a.bl === false ? `<a class="pill warn" href="zubehoer-eu.html#geblaese">Gebläse extra: passende Gebläse ansehen</a>` : "",
-    a.cz === "z" ? `<span class="pill good" title="${esc(a.cq || "")}">EN 14960: Zertifikat einer Prüfstelle${a.csn ? " · Seriennummer" : ""}</span>`
+    a.col && a.col.length ? `<span class="pill plain">Farben: ${esc(a.col.join(", "))}</span>` : "",
+    a.cz === "z" ? `<span class="pill good" title="${esc(a.cq || "")}">EN 14960: Zertifikat einer Prüfstelle${a.csn ? (/Zulassungsbescheinigung/.test(a.cq || "") ? " · Bescheinigung inklusive" : " · Seriennummer") : ""}</span>`
       : a.cz === "n" ? `<span class="pill plain" title="${esc(a.cq || "")}">EN 14960: nur Normangabe</span>`
       : `<span class="pill warn" title="${esc(a.cq || "")}">EN 14960: ${/^EN 14960/.test(a.cq || "") ? "keine Angabe auf der Seite" : "Seite nicht abrufbar"}</span>`,
     a.used ? `<span class="pill sun">Gebraucht</span>` : "",
