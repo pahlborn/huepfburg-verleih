@@ -1,0 +1,125 @@
+{
+  "stand": "5. Dezember 2026",
+  "wir": { "ort": "Haimhausen", "lat": 48.3103, "lon": 11.5536 },
+  "zonen": [
+    { "km": 15, "text": "Zone 1 – Haimhausen, Dachau, Ober- und Unterschleißheim" },
+    { "km": 30, "text": "Zone 2 – München Stadtgebiet, Garching, Freising" },
+    { "km": 45, "text": "Zone 3 – Erding, Fürstenfeldbruck" }
+  ],
+  "orte": [
+    { "n": "München", "lat": 48.1374, "lon": 11.5755 },
+    { "n": "Dachau", "lat": 48.26, "lon": 11.4342 },
+    { "n": "Freising", "lat": 48.4028, "lon": 11.7489 },
+    { "n": "Erding", "lat": 48.3064, "lon": 11.9065 }
+  ],
+  "anbieter": [
+    {
+      "id": "hmuenchen", "name": "Hüpfburg München", "ort": "München Stadt",
+      "lat": 48.1374, "lon": 11.5755, "rolle": "direkt", "flotte": 20,
+      "modell": "Drei pauschale Größenstufen, Preise brutto",
+      "preise": "165 € klein, 249 € mittel, 349 € XXL",
+      "lieferung": "Lieferung und Abholung im Stadtgebiet im Preis, Aufbau optional",
+      "besonderheit": "Selbstabholung kostet denselben Preis wie die Lieferung",
+      "url": "https://huepfburg-muenchen.de/"
+    },
+    {
+      "id": "mhuepfer", "name": "Münchner Hüpfer", "ort": "Ismaning",
+      "lat": 48.2256, "lon": 11.6708, "rolle": "direkt", "flotte": 5,
+      "modell": "Zwei Größenstufen, Service getrennt berechnet",
+      "preise": "185 € klein, 220 € groß (Selbstabholung)",
+      "lieferung": "Lieferung mit Aufbau 65 €, Abbau mit Abholung 90 €, bis 15 km; darüber Entfernungspauschale",
+      "besonderheit": "Dieselbe Lage wie wir – aus dem Umland in die Stadt. Kauft bei JB, die beiden kleinen Burgen sind JB Mini Bounce zu je 1.499 € netto",
+      "url": "https://www.muenchner-huepfer.de/preise-angebote"
+    },
+    {
+      "id": "lorenz", "name": "Lorenz Hüpfburg", "ort": "Eichenried (Moosinning)",
+      "lat": 48.2772, "lon": 11.8186, "rolle": "direkt", "flotte": 13,
+      "modell": "Vier Größenstufen, Preise netto zzgl. MwSt.",
+      "preise": "90 / 180 / 220 / 330 € netto, das sind 107 / 214 / 262 / 393 € brutto",
+      "lieferung": "50 € Grundpreis, ab 50 km zusätzlich 0,60 €/km; bei einzelnen Modulen Anlieferung bis 30 km ab Erding kostenfrei",
+      "besonderheit": "Stellt Selbstabholern kostenfrei einen Anhänger; Abholung am Vortag möglich, Rückgabe bis 12 Uhr; Betreuung 35 €/Stunde; Stornierung bei Regen kostenfrei",
+      "url": "http://lorenz-huepfburg.de/preisuebersicht/"
+    },
+    {
+      "id": "frosch", "name": "Hüpfburg Frosch", "ort": "Gilching",
+      "lat": 48.1106, "lon": 11.2992, "rolle": "regional", "flotte": null,
+      "modell": "Einzelpreise je Burg",
+      "preise": "172,55 € für denselben Clown mit Dach wie unseren",
+      "lieferung": "nach Anfrage",
+      "besonderheit": "Vermietet offenbar dasselbe Modell wie unseren Clown",
+      "url": null
+    },
+    {
+      "id": "lejo", "name": "LeJo Eventverleih", "ort": "München und Unterhaching",
+      "lat": 48.0656, "lon": 11.6169, "rolle": "regional", "flotte": null,
+      "modell": "Angebot nach Absprache",
+      "preise": "auf Anfrage",
+      "lieferung": "Lieferung, Aufbau und Betreuung wahlweise",
+      "besonderheit": "Selbstabholung ebenfalls möglich",
+      "url": "https://www.lejoeventverleih.de/huepfburgen/"
+    },
+    {
+      "id": "gaudi", "name": "Gaudihüpfer", "ort": "Garching an der Alz",
+      "lat": 48.1172, "lon": 12.5736, "rolle": "fern", "flotte": null,
+      "modell": "Einzelpreise je Burg",
+      "preise": "ab 120 €, bis 240 € pro Tag",
+      "lieferung": "Preis nach Entfernung auf Anfrage, Aufbau 89 €",
+      "besonderheit": "Bewirbt Erding und München, sitzt aber rund 79 km entfernt",
+      "url": "https://www.gaudihuepfer.de/huepfburg-mieten-erding/"
+    },
+    {
+      "id": "kjr", "name": "Kreisjugendring Dachau", "ort": "Dachau",
+      "lat": 48.26, "lon": 11.4342, "rolle": "nicht gewerblich", "flotte": 1,
+      "modell": "Materialverleih für Gruppen",
+      "preise": "150 € für eine THW-Hüpfburg 5 × 5 m",
+      "lieferung": "keine Anlieferung",
+      "besonderheit": "Angebot für Vereine und Jugendgruppen, kein Wettbewerber um Kindergeburtstage",
+      "url": "https://www.kjr-dachau.de/service/materialvermietung"
+    },
+    {
+      "id": "freising", "name": "Hüpfburg Freising", "ort": "Freising",
+      "lat": 48.4028, "lon": 11.7489, "rolle": "inaktiv", "flotte": null,
+      "modell": "unbekannt",
+      "preise": "unbekannt",
+      "lieferung": "unbekannt",
+      "besonderheit": "Domain vorhanden, Server antwortet durchgehend mit Fehler 503 – kein aktiver Anbieter nachweisbar",
+      "url": null
+    }
+  ],
+  "qm": [
+    { "a": "Hüpfburg München", "m": "klein", "l": 3.65, "w": 2.65, "p": 165 },
+    { "a": "Hüpfburg München", "m": "mittel", "l": 4.0, "w": 5.0, "p": 249 },
+    { "a": "Hüpfburg München", "m": "XXL", "l": 5.0, "w": 6.0, "p": 349 },
+    { "a": "Münchner Hüpfer", "m": "Kroko klein", "l": 3.4, "w": 3.0, "p": 185 },
+    { "a": "Münchner Hüpfer", "m": "Dschungel", "l": 4.0, "w": 4.0, "p": 220 },
+    { "a": "Münchner Hüpfer", "m": "Feuerwehr", "l": 4.9, "w": 3.9, "p": 220 },
+    { "a": "Lorenz", "m": "Bambini", "l": 3.0, "w": 4.0, "p": 107.1 },
+    { "a": "Lorenz", "m": "Regenbogen", "l": 4.0, "w": 5.0, "p": 214.2 },
+    { "a": "Lorenz", "m": "Fußball", "l": 5.2, "w": 4.2, "p": 261.8 },
+    { "a": "Lorenz", "m": "Weltraum", "l": 5.0, "w": 6.0, "p": 261.8 },
+    { "a": "wir", "m": "Mini Zirkus", "l": 4.0, "w": 3.1, "p": 129 },
+    { "a": "wir", "m": "Party Standard", "l": 5.2, "w": 4.0, "p": 169 },
+    { "a": "wir", "m": "Clown", "l": 5.2, "w": 4.0, "p": 179 }
+  ],
+  "unsere": [
+    { "n": "Mini Zirkus mit Dach", "l": 4.0, "w": 3.1, "k": 4, "ek": 1220, "stufen": [129, 149, 161] },
+    { "n": "Party Standard", "l": 5.2, "w": 4.0, "k": 10, "ek": 1588, "stufen": [169, 199, 229] },
+    { "n": "klatschender Clown Standard", "l": 5.2, "w": 4.0, "k": 10, "ek": 1985, "stufen": [179, 209, 239] }
+  ],
+  "lorenzburgen": [
+    { "n": "Bambini", "l": 3.0, "w": 4.0, "h": 2.0, "netto": 90 },
+    { "n": "Regenbogen", "l": 4.0, "w": 5.0, "h": 5.0, "netto": 180 },
+    { "n": "Ritter", "l": 4.5, "w": 5.5, "h": 5.0, "netto": 180 },
+    { "n": "Ritter 2", "l": 4.0, "w": 5.0, "h": 5.0, "netto": 180 },
+    { "n": "Western", "l": 5.0, "w": 5.0, "h": 5.0, "netto": 180 },
+    { "n": "Fußball", "l": 5.2, "w": 4.2, "h": 5.0, "netto": 220 },
+    { "n": "Dschungel mit Dach", "l": 4.7, "w": 5.7, "h": 5.0, "netto": 220 },
+    { "n": "Feuerwehrauto", "l": 5.25, "w": 5.5, "h": 5.0, "netto": 220 },
+    { "n": "Weltraum", "l": 5.0, "w": 6.0, "h": 5.0, "netto": 220 },
+    { "n": "Auto", "l": 5.0, "w": 6.0, "h": 5.0, "netto": 220 },
+    { "n": "Magentafarbig", "l": 5.0, "w": 6.0, "h": 5.0, "netto": 220 },
+    { "n": "Prinzessin", "l": 5.0, "w": 6.0, "h": 5.0, "netto": 220 },
+    { "n": "Clown Rutsche", "l": 3.0, "w": 5.5, "h": 4.8, "netto": 220 },
+    { "n": "Hindernislauf", "l": 4.6, "w": 12.0, "h": 4.0, "netto": 330 }
+  ]
+}
