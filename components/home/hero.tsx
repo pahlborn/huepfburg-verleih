@@ -54,7 +54,7 @@ export function Hero({ today }: { today: ISODate }) {
             <span>
               <span className="block font-heading text-lg leading-tight font-semibold">Liefern lassen</span>
               <span className="text-sm text-muted-foreground">
-                Wir bringen, bauen auf und ab. Ab {formatEuro(pricingConfig.deliveryZones[0].fee)} je nach Entfernung.
+                Wir bringen, bauen auf und ab. Ab {formatEuro(pricingConfig.deliveryBase)} plus {formatEuro(pricingConfig.deliveryPerKm)} je Kilometer.
               </span>
             </span>
           </li>

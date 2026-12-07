@@ -5,7 +5,7 @@ import { PageHero } from '@/components/common/page-hero'
 import { castles } from '@/lib/castles'
 import { extraPriceRange, extras } from '@/lib/extras'
 import { formatEuro } from '@/lib/format'
-import { pricingConfig } from '@/lib/pricing'
+import { deliveryExamples, pricingConfig } from '@/lib/pricing'
 import { siteConfig } from '@/lib/site-config'
 
 export const metadata: Metadata = {
@@ -162,19 +162,21 @@ export default function PricesPage() {
 
         <section aria-labelledby="zonen" className="flex flex-col gap-4">
           <h2 id="zonen" className="text-3xl font-semibold">
-            Lieferzonen
+            Lieferung und Liefergebiet
           </h2>
           <p className="max-w-3xl leading-relaxed text-muted-foreground">
-            Die Zonen richten sich nach der Entfernung vom Standort in {siteConfig.address.city}. Auf der Seite jeder Burg
-            geben Sie einfach Ihre Postleitzahl ein und sehen die Pauschale sofort.
+            Die Lieferung mit Aufbau und Abbau kostet {formatEuro(pricingConfig.deliveryBase)} Grundpreis plus{' '}
+            {formatEuro(pricingConfig.deliveryPerKm)} je Kilometer einfacher Fahrstrecke ab {siteConfig.address.city}. Auf der
+            Seite jeder Burg geben Sie Ihre Postleitzahl ein und sehen den Betrag sofort. Bis{' '}
+            {pricingConfig.deliveryMaxKm} km liefern wir, darüber auf Anfrage.
           </p>
-          <div className="overflow-x-auto rounded-3xl border bg-card" role="region" aria-label="Lieferzonen, horizontal scrollbar" tabIndex={0}>
+          <div className="overflow-x-auto rounded-3xl border bg-card" role="region" aria-label="Liefergebiet, horizontal scrollbar" tabIndex={0}>
             <table className="w-full min-w-[28rem] border-collapse">
-              <caption className="sr-only">Lieferzonen mit Entfernung und Pauschale</caption>
+              <caption className="sr-only">Orte im Liefergebiet mit Fahrstrecke und Lieferpauschale</caption>
               <thead>
                 <tr className="border-b bg-secondary/60">
                   <th scope="col" className={headCell}>
-                    Zone
+                    Ort
                   </th>
                   <th scope="col" className={headCell}>
                     Entfernung
@@ -185,12 +187,12 @@ export default function PricesPage() {
                 </tr>
               </thead>
               <tbody>
-                {pricingConfig.deliveryZones.map((zone) => (
-                  <tr key={zone.id} className="border-b">
+                {deliveryExamples().map((zone) => (
+                  <tr key={zone.code} className="border-b">
                     <th scope="row" className={`${cell} font-heading font-semibold`}>
                       {zone.label}
                     </th>
-                    <td className={cell}>bis {zone.maxKm} km</td>
+                    <td className={cell}>{zone.maxKm.toLocaleString('de-DE')} km</td>
                     <td className={cell}>{formatEuro(zone.fee)}</td>
                   </tr>
                 ))}
@@ -198,15 +200,15 @@ export default function PricesPage() {
                   <th scope="row" className={`${cell} font-heading font-semibold`}>
                     Darüber
                   </th>
-                  <td className={cell}>über {pricingConfig.deliveryZones.at(-1)?.maxKm} km</td>
+                  <td className={cell}>über {pricingConfig.deliveryMaxKm} km</td>
                   <td className={cell}>{pricingConfig.beyondZonesLabel}</td>
                 </tr>
               </tbody>
             </table>
           </div>
           <p className="text-sm text-muted-foreground">
-            Die Zuordnung der Postleitzahlen ist ein Entwurf und wird vor der Veröffentlichung anhand echter Entfernungen
-            geprüft.
+            Die Entfernungen sind die einfache Fahrstrecke ab {siteConfig.address.city}. Liegt Ihre Postleitzahl nicht in der
+            Liste, fragen Sie uns kurz an — wir rechnen die Strecke aus und nennen Ihnen den Betrag.
           </p>
         </section>
 

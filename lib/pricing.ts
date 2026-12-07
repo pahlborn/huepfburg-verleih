@@ -20,15 +20,16 @@ export type Fulfilment = 'pickup' | 'delivery'
 export type RateType = 'weekday' | 'weekend'
 
 export interface DeliveryZone {
-  id: string
+  /** Postleitzahl, exakter Treffer. Entweder code oder prefix ist gesetzt. */
+  code?: string
+  /** Postleitzahl-Anfang, z. B. "80" für große Teile Münchens. Exakte Treffer haben Vorrang. */
+  prefix?: string
+  /** Ortsname für die Anzeige. */
   label: string
+  /** Einfache Fahrstrecke ab Haimhausen in Kilometern. */
   maxKm: number
-  /** Lieferpauschale in Euro inkl. Aufbau und Abbau (Kostenerstattung). */
+  /** Lieferpauschale in Euro inkl. Aufbau und Abbau, aus Grundpreis und Kilometerpreis gerundet. */
   fee: number
-  /** Exakte Postleitzahlen dieser Zone. */
-  postalCodes: string[]
-  /** Postleitzahl-Anfänge (z. B. "80" für große Teile Münchens). Exakte Treffer haben Vorrang. */
-  postalPrefixes: string[]
 }
 
 export const pricingConfig = {
@@ -57,39 +58,47 @@ export const pricingConfig = {
   },
 
   /**
-   * Zonen für die Lieferung mit Aufbau und Abbau, gemessen ab Haimhausen.
-   * PLATZHALTER: Die Zuordnung der Postleitzahlen ist ein Beispiel und muss anhand echter
-   * Entfernungen geprüft werden.
+   * Lieferung mit Aufbau und Abbau, gemessen ab Haimhausen.
+   * Preis = Grundpreis + Kilometerpreis je Kilometer einfacher Fahrstrecke, auf volle Euro gerundet.
+   * Die Entfernungen sind aus den Ortskoordinaten mit Faktor 1,39 auf Fahrstrecke umgerechnet
+   * und am Beispiel Vaterstetten (38,5 km laut Routenplaner) geprüft.
    */
+  deliveryBase: 29,
+  deliveryPerKm: 2,
+  deliveryMaxKm: 40,
+
   deliveryZones: [
-    {
-      id: 'zone-1',
-      label: 'Zone 1',
-      maxKm: 10,
-      fee: 59,
-      postalCodes: ['85778', '85777', '85241', '85716', '85764'],
-      postalPrefixes: [],
-    },
-    {
-      id: 'zone-2',
-      label: 'Zone 2',
-      maxKm: 25,
-      fee: 89,
-      postalCodes: ['85221', '85229', '85244', '85757', '85748', '85737', '85354', '85356', '85609', '85391'],
-      postalPrefixes: ['8093'],
-    },
-    {
-      id: 'zone-3',
-      label: 'Zone 3',
-      maxKm: 40,
-      fee: 129,
-      postalCodes: ['85435', '85445', '85452', '85551', '85591', '82110', '82140', '82256', '85276'],
-      postalPrefixes: ['80', '81'],
-    },
+    { code: '85778', label: 'Haimhausen', maxKm: 0, fee: 29 },
+    { code: '85716', label: 'Unterschleißheim', maxKm: 5.1, fee: 39 },
+    { code: '85241', label: 'Hebertshausen', maxKm: 9.2, fee: 47 },
+    { code: '85764', label: 'Oberschleißheim', maxKm: 9.7, fee: 48 },
+    { code: '85244', label: 'Röhrmoos', maxKm: 10.7, fee: 50 },
+    { code: '85777', label: 'Fahrenzhausen', maxKm: 11.1, fee: 51 },
+    { code: '85748', label: 'Garching', maxKm: 13.8, fee: 57 },
+    { code: '85221', label: 'Dachau', maxKm: 14.5, fee: 58 },
+    { code: '85757', label: 'Karlsfeld', maxKm: 15.1, fee: 59 },
+    { code: '85737', label: 'Ismaning', maxKm: 17.8, fee: 65 },
+    { code: '85391', label: 'Allershausen', maxKm: 19.2, fee: 67 },
+    { code: '85229', label: 'Markt Indersdorf', maxKm: 19.6, fee: 68 },
+    { code: '85356', label: 'Freising', maxKm: 22.4, fee: 74 },
+    { code: '85354', label: 'Freising', maxKm: 24.6, fee: 78 },
+    { code: '85445', label: 'Oberding', maxKm: 25.3, fee: 80 },
+    { code: '85609', label: 'Aschheim', maxKm: 27.1, fee: 83 },
+    { code: '85452', label: 'Moosinning', maxKm: 27.7, fee: 84 },
+    { code: '82140', label: 'Olching', maxKm: 28.3, fee: 86 },
+    { code: '85551', label: 'Kirchheim bei München', maxKm: 30.0, fee: 89 },
+    { code: '82110', label: 'Germering', maxKm: 32.8, fee: 95 },
+    { code: '85276', label: 'Pfaffenhofen a. d. Ilm', maxKm: 34.5, fee: 98 },
+    { code: '85435', label: 'Erding', maxKm: 36.3, fee: 102 },
+    { code: '82256', label: 'Fürstenfeldbruck', maxKm: 36.9, fee: 103 },
+    { code: '85591', label: 'Vaterstetten', maxKm: 38.7, fee: 106 },
+    { prefix: '80', label: 'München', maxKm: 26.8, fee: 83 },
+    { prefix: '81', label: 'München', maxKm: 29.8, fee: 89 },
+    { prefix: '8093', label: 'München-Nord', maxKm: 22.0, fee: 73 },
   ] satisfies DeliveryZone[],
 
-  /** Hinweis für alles außerhalb der Zonen. */
-  beyondZonesLabel: 'Auf Anfrage (über 40 km)',
+  /** Hinweis für alles außerhalb des Liefergebiets. */
+  beyondZonesLabel: 'Auf Anfrage (über 40 km Fahrstrecke)',
 }
 
 // ---------------------------------------------------------------------------
@@ -111,20 +120,27 @@ export function lookupDeliveryZone(postalCode: string): ZoneLookup {
 
   const zones = pricingConfig.deliveryZones as DeliveryZone[]
 
-  const exact = zones.find((zone) => zone.postalCodes.includes(code))
+  const exact = zones.find((zone) => zone.code === code)
   if (exact) return { status: 'ok', zone: exact }
 
   let best: { zone: DeliveryZone; length: number } | undefined
   for (const zone of zones) {
-    for (const prefix of zone.postalPrefixes) {
-      if (code.startsWith(prefix) && (!best || prefix.length > best.length)) {
-        best = { zone, length: prefix.length }
-      }
+    const prefix = zone.prefix
+    if (prefix && code.startsWith(prefix) && (!best || prefix.length > best.length)) {
+      best = { zone, length: prefix.length }
     }
   }
   if (best) return { status: 'ok', zone: best.zone }
 
   return { status: 'on-request' }
+}
+
+/** Orte mit veröffentlichter Pauschale, nach Entfernung sortiert. */
+export function deliveryExamples(): DeliveryZone[] {
+  return (pricingConfig.deliveryZones as DeliveryZone[])
+    .filter((zone) => zone.code)
+    .slice()
+    .sort((a, b) => a.maxKm - b.maxKm)
 }
 
 // ---------------------------------------------------------------------------
@@ -320,7 +336,7 @@ export function calculatePrice(input: PriceInput): PriceResult {
     lines.push({
       id: 'delivery',
       label: `Lieferung mit Aufbau und Abbau: ${zone.label}`,
-      detail: `bis ${zone.maxKm} km, Kostenerstattung`,
+      detail: `${zone.maxKm.toLocaleString('de-DE')} km einfache Fahrstrecke`,
       cents: toCents(zone.fee),
     })
   }

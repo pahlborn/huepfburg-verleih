@@ -92,9 +92,9 @@ export const castles: Castle[] = [
     material: 'PVC-Plane mit 9×9-Gewebe, mehrfach vernäht und verstärkt',
     safety: 'nach EN 14960 (NEN-EN 14960 laut Hersteller), jährliche Prüfung durch unabhängige Prüfstelle',
     included: standardIncluded,
-    // Preise 07.12.2026: Tagespreis 169 €, Wochenende (Sa + So) 189 €.
+    // Preise 07.12.2026: Tagespreis 169 €, Wochenende (Sa + So) 229 €.
     // Begründung Tagespreis: keine vergleichbar kleine Burg im Umkreis hat ein Dach.
-    pricing: { weekday: 169, weekend: 169, weekendPackage: 189, deposit: 100 },
+    pricing: { weekday: 169, weekend: 169, weekendPackage: 229, deposit: 100 },
     images: [
       { src: '/castles/mini-zirkus/1.jpg', alt: 'Orange-gelbe Mini-Hüpfburg mit Dach und Clown-Motiven an den Seiten', credit: jb },
       { src: '/castles/mini-zirkus/2.jpg', alt: 'Mini-Zirkus aufgebaut auf einem Platz, Ansicht schräg von vorn', credit: jb },
@@ -126,8 +126,8 @@ export const castles: Castle[] = [
     material: 'PVC-Plane mit 9×9-Gewebe, mehrfach vernäht und verstärkt',
     safety: 'nach EN 14960, mit Zertifikat einer Prüfstelle, jährliche Prüfung durch unabhängige Prüfstelle',
     included: standardIncluded,
-    // Preise 07.12.2026: Tagespreis 199 €, Wochenende (Sa + So) 339 €.
-    pricing: { weekday: 199, weekend: 199, weekendPackage: 339, deposit: 150 },
+    // Preise 07.12.2026: Tagespreis 199 €, Wochenende (Sa + So) 269 €.
+    pricing: { weekday: 199, weekend: 199, weekendPackage: 269, deposit: 150 },
     images: [
       { src: '/castles/partyburg/1.jpg', alt: 'Bunte Hüpfburg mit Dach und großer Partyfigur mit Hütchen obenauf', credit: jb },
       { src: '/castles/partyburg/2.jpg', alt: 'Partyburg aufgebaut im Freien, Ansicht schräg von vorn', credit: jb },
@@ -164,8 +164,8 @@ export const castles: Castle[] = [
     material: 'PVC-Plane mit 9×9-Gewebe, mehrfach vernäht und verstärkt',
     safety: 'nach EN 14960, mit Zertifikat einer Prüfstelle, Zulassungsbescheinigung im Lieferumfang, jährliche Prüfung durch unabhängige Prüfstelle',
     included: [...standardIncluded, 'Reparaturset'],
-    // Preise 07.12.2026: Tagespreis 209 €, Wochenende (Sa + So) 349 €.
-    pricing: { weekday: 209, weekend: 209, weekendPackage: 349, deposit: 200 },
+    // Preise 07.12.2026: Tagespreis 209 €, Wochenende (Sa + So) 279 €.
+    pricing: { weekday: 209, weekend: 209, weekendPackage: 279, deposit: 200 },
     images: [
       // PLATZHALTER: zeigen noch die Kiddyfun-Burg 6 × 5 m, nicht den JB-Clown.
       { src: '/castles/clown-xl/1.jpg', alt: 'Große Hüpfburg mit Dach in Rot, Blau und Gelb, obenauf ein Clown mit blauem Hut und Händen', credit: kiddyfun },

@@ -4,7 +4,7 @@ import { PageHero } from '@/components/common/page-hero'
 import { LegalSection, Placeholder } from '@/components/legal/legal-section'
 import { extras } from '@/lib/extras'
 import { formatEuro } from '@/lib/format'
-import { pricingConfig } from '@/lib/pricing'
+import { deliveryExamples, pricingConfig } from '@/lib/pricing'
 import { siteConfig } from '@/lib/site-config'
 
 export const metadata: Metadata = {
@@ -178,15 +178,18 @@ export default function RentalTermsPage() {
                 <strong>Lieferung mit Aufbau und Abbau (optional):</strong> Der Vermieter liefert, baut auf und holt nach
                 Terminabsprache wieder ab. Der Mieter stellt dabei{' '}
                 <Placeholder>{terms.deliveryHelpers === 1 ? 'eine erwachsene Person' : `${terms.deliveryHelpers} erwachsene Personen`}</Placeholder>,
-                die beim Tragen vom Fahrzeug zum Aufstellort und zurück hilft. Die Lieferpauschale ist eine Kostenerstattung nach Zone:
+                die beim Tragen vom Fahrzeug zum Aufstellort und zurück hilft. Die Lieferpauschale ist eine Kostenerstattung und berechnet sich aus{' '}
+                <Placeholder>{formatEuro(pricingConfig.deliveryBase)}</Placeholder> Grundpreis zuzüglich{' '}
+                <Placeholder>{formatEuro(pricingConfig.deliveryPerKm)}</Placeholder> je Kilometer einfacher Fahrstrecke
+                ab Haimhausen, auf volle Euro gerundet. Beispiele:
               </p>
               <ul>
-                {pricingConfig.deliveryZones.map((zone) => (
-                  <li key={zone.id}>
-                    {zone.label} (bis {zone.maxKm} km): <Placeholder>{formatEuro(zone.fee)}</Placeholder>
+                {deliveryExamples().slice(0, 6).map((zone) => (
+                  <li key={zone.code}>
+                    {zone.label} ({zone.maxKm.toLocaleString('de-DE')} km): <Placeholder>{formatEuro(zone.fee)}</Placeholder>
                   </li>
                 ))}
-                <li>Darüber: {pricingConfig.beyondZonesLabel}</li>
+                <li>Über {pricingConfig.deliveryMaxKm} km: {pricingConfig.beyondZonesLabel}</li>
               </ul>
               <p>Der Mieter sorgt dafür, dass der Aufstellort zum vereinbarten Zeitpunkt frei und zugänglich ist.</p>
             </LegalSection>

@@ -7,19 +7,24 @@
  },
  "zonen": [
   {
-   "km": 10,
-   "n": "Zone 1",
-   "p": 59
+   "km": 5,
+   "n": "Unterschleißheim",
+   "p": 39
   },
   {
-   "km": 25,
-   "n": "Zone 2",
-   "p": 89
+   "km": 15,
+   "n": "Dachau",
+   "p": 58
   },
   {
-   "km": 40,
-   "n": "Zone 3",
-   "p": 129
+   "km": 27,
+   "n": "München",
+   "p": 83
+  },
+  {
+   "km": 36,
+   "n": "Erding",
+   "p": 102
   }
  ],
  "pakete": [
@@ -44,7 +49,7 @@
    "gr": "klein",
    "tag": 169,
    "we": 169,
-   "paket": 189,
+   "paket": 229,
    "k": 4,
    "ek": 1220
   },
@@ -53,7 +58,7 @@
    "gr": "gross",
    "tag": 199,
    "we": 199,
-   "paket": 339,
+   "paket": 269,
    "k": 10,
    "ek": 1588
   },
@@ -62,7 +67,7 @@
    "gr": "gross",
    "tag": 209,
    "we": 209,
-   "paket": 349,
+   "paket": 279,
    "k": 10,
    "ek": 1985
   }
@@ -76,7 +81,7 @@
    "lon": 11.5536,
    "rolle": "wir",
    "steuer": "keine USt. (Kleinunternehmer §19)",
-   "lieferung": "Zonenpauschale inkl. Auf- und Abbau: 59 € bis 10 km, 89 € bis 25 km, 129 € bis 40 km",
+   "lieferung": "29 € Grundpreis plus 2,00 € je Kilometer einfacher Fahrstrecke, inklusive Auf- und Abbau: 39 € Unterschleißheim, 58 € Dachau, 83 € München, 102 € Erding",
    "zeitraum": "Tagespreis an jedem Wochentag; Samstag und Sonntag zusammen zur Wochenendpauschale",
    "url": null
   },
@@ -330,7 +335,7 @@
    "h": 2.8,
    "k": 4,
    "kq": "Hersteller JB: max. 4 Personen",
-   "p": 189,
+   "p": 229,
    "pa": "Sa + So zusammen",
    "st": "ohne USt.",
    "gl": null,
@@ -345,7 +350,7 @@
    "h": 5.5,
    "k": 10,
    "kq": "Hersteller JB: max. 10 Personen",
-   "p": 339,
+   "p": 269,
    "pa": "Sa + So zusammen",
    "st": "ohne USt.",
    "gl": null,
@@ -360,7 +365,7 @@
    "h": 5.2,
    "k": 10,
    "kq": "Hersteller JB: max. 10 Personen",
-   "p": 349,
+   "p": 279,
    "pa": "Sa + So zusammen",
    "st": "ohne USt.",
    "gl": null,
