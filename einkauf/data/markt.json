@@ -7,24 +7,19 @@
  },
  "zonen": [
   {
-   "km": 5,
-   "n": "Unterschleißheim",
-   "p": 39
-  },
-  {
    "km": 15,
-   "n": "Dachau",
-   "p": 58
+   "n": "Zone 1 – bis 15 km Fahrstrecke, u. a. Dachau, Unterschleißheim, Garching",
+   "p": 59
   },
   {
-   "km": 27,
-   "n": "München",
-   "p": 83
+   "km": 30,
+   "n": "Zone 2 – bis 30 km, u. a. München, Freising, Olching",
+   "p": 89
   },
   {
-   "km": 36,
-   "n": "Erding",
-   "p": 102
+   "km": 40,
+   "n": "Zone 3 – bis 40 km, u. a. Erding, Fürstenfeldbruck, Pfaffenhofen",
+   "p": 109
   }
  ],
  "pakete": [
@@ -81,7 +76,7 @@
    "lon": 11.5536,
    "rolle": "wir",
    "steuer": "keine USt. (Kleinunternehmer §19)",
-   "lieferung": "29 € Grundpreis plus 2,00 € je Kilometer einfacher Fahrstrecke, inklusive Auf- und Abbau: 39 € Unterschleißheim, 58 € Dachau, 83 € München, 102 € Erding",
+   "lieferung": "Zonenpauschale inkl. Auf- und Abbau nach einfacher Fahrstrecke: 59 € bis 15 km (Dachau, Unterschleißheim, Garching), 89 € bis 30 km (München, Freising), 109 € bis 40 km (Erding, Fürstenfeldbruck)",
    "zeitraum": "Tagespreis an jedem Wochentag; Samstag und Sonntag zusammen zur Wochenendpauschale",
    "url": null
   },
