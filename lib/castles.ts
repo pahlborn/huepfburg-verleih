@@ -92,9 +92,9 @@ export const castles: Castle[] = [
     material: 'PVC-Plane mit 9×9-Gewebe, mehrfach vernäht und verstärkt',
     safety: 'nach EN 14960 (NEN-EN 14960 laut Hersteller), jährliche Prüfung durch unabhängige Prüfstelle',
     included: standardIncluded,
-    // Preise 07.12.2026: Tagespreis 189 €, Wochenende (Sa + So) 189 €.
+    // Preise 07.12.2026: Tagespreis 169 €, Wochenende (Sa + So) 189 €.
     // Begründung Tagespreis: keine vergleichbar kleine Burg im Umkreis hat ein Dach.
-    pricing: { weekday: 189, weekend: 189, weekendPackage: 189, deposit: 100 },
+    pricing: { weekday: 169, weekend: 169, weekendPackage: 189, deposit: 100 },
     images: [
       { src: '/castles/mini-zirkus/1.jpg', alt: 'Orange-gelbe Mini-Hüpfburg mit Dach und Clown-Motiven an den Seiten', credit: jb },
       { src: '/castles/mini-zirkus/2.jpg', alt: 'Mini-Zirkus aufgebaut auf einem Platz, Ansicht schräg von vorn', credit: jb },
