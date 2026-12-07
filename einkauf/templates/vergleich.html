@@ -300,7 +300,7 @@ function zeile(b, bezugFlaeche) {
   const abw = fl && bezugFlaeche ? (fl / bezugFlaeche - 1) * 100 : null;
   return `<tr${b.a === "wir" ? ' class="wir"' : ""}>
     <td>${esc(a.name)}${b.a === "wir" ? "" : ` <span class="tag ${a.rolle === "nicht gewerblich" ? "nicht" : esc(a.rolle)}">${esc(a.rolle)}</span>`}</td>
-    <td>${esc(b.n)}</td>
+    <td>${(b.u || a.url) ? `<a href="${esc(b.u || a.url)}" target="_blank" rel="noopener">${esc(b.n)}</a>` : esc(b.n)}</td>
     <td class="n">${n2(a.km)}</td>
     <td class="n">${masse}</td>
     <td class="n">${fl ? n2(fl) : LEER}</td>
