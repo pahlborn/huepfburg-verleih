@@ -1,5 +1,6 @@
 import { siteConfig } from '@/lib/site-config'
-import { extras } from '@/lib/extras'
+import { castles } from '@/lib/castles'
+import { extraPriceRange, extras } from '@/lib/extras'
 import { formatEuro } from '@/lib/format'
 
 const { rentalTerms } = siteConfig
@@ -7,7 +8,13 @@ const times = rentalTerms.handlingTimes
 const handover = rentalTerms.handoverTimes
 const extraList = extras
   .filter((extra) => extra.enabled)
-  .map((extra) => `${extra.name} (${formatEuro(extra.price)})`)
+  .map((extra) => {
+    const { min, max } = extraPriceRange(extra)
+    return `${extra.name} (${min === max ? formatEuro(min) : `${formatEuro(min)} bis ${formatEuro(max)}`})`
+  })
+  .join(', ')
+const weekendList = castles
+  .map((castle) => `${formatEuro(castle.pricing.weekendPackage)} für ${castle.name}`)
   .join(', ')
 
 export interface FaqItem {
@@ -172,14 +179,14 @@ export const faqItems: FaqItem[] = [
     category: 'Aufstellort und Strom',
     question: 'Geht das auch auf Pflaster, Asphalt oder Beton?',
     answer:
-      'Ja. Dort halten keine Erdnägel, die Burg wird stattdessen mit Wassersäcken beschwert. Vor den Eingang gehört eine Fallschutzmatte. Beides können Sie beim Buchen als Zubehör dazunehmen. Geben Sie außerdem den Untergrund an, dann beraten wir Sie bei Bedarf.',
+      'Ja, aber nur mit Safety-Set 2. Auf hartem Boden halten keine Erdnägel, die Burg muss mit Wassersäcken beschwert werden, und vor dem Einstieg sind Fallschutzmatten vorgeschrieben. Genau das steckt in Safety-Set 2, das Sie beim Buchen dazunehmen. Ohne diese Absicherung können wir auf Pflaster, Asphalt oder Beton nicht aufstellen. Geben Sie den Untergrund bitte bei der Buchung an.',
   },
   {
     id: 'indoor',
     category: 'Aufstellort und Strom',
     question: 'Kann ich die Burg in einer Halle oder Turnhalle aufstellen?',
     answer:
-      'Ja, wenn die Halle hoch genug ist. Die Höhe der Burg steht bei den Maßen, darüber braucht es noch etwas Abstand zur Decke und zu Lampen. Statt Erdnägeln werden Wassersäcke verwendet, und ein Gebläse-Schallschutz macht es drinnen deutlich leiser. Beides gibt es als Zubehör. Fragen Sie im Zweifel vorher bei uns nach.',
+      'Ja, wenn die Halle hoch genug ist. Die Höhe der Burg steht bei den Maßen, darüber braucht es noch etwas Abstand zur Decke und zu Lampen. Der Hallenboden ist harter Boden, deshalb brauchen Sie Safety-Set 2 mit Wassersäcken statt Erdnägeln. Ein Gebläse-Schallschutz macht es drinnen zusätzlich deutlich leiser. Fragen Sie im Zweifel vorher bei uns nach.',
   },
   {
     id: 'strom',
@@ -318,6 +325,21 @@ export const faqItems: FaqItem[] = [
   },
 
   // --- Zahlung und Stornierung ---
+  {
+    id: 'wochenende-gesamt',
+    category: 'Zahlung und Stornierung',
+    question: 'Was kostet ein komplettes Wochenende?',
+    answer:
+      `Freitag bis Sonntag kostet die Wochenendpauschale: ${weekendList}. Dazu kommen die Liefergebühr Ihrer Zone und, wenn Sie möchten, ein Safety-Set. Alle Beträge stehen beim Buchen untereinander, bevor Sie bestellen – es kommt nichts im Telefonat dazu.`,
+    featured: true,
+  },
+  {
+    id: 'safety-sets',
+    category: 'Zahlung und Stornierung',
+    question: 'Was ist der Unterschied zwischen Safety-Set 1 und Safety-Set 2?',
+    answer:
+      'Safety-Set 1 enthält Fallschutzmatten für den Einstiegsbereich, zwei Warnwesten für die Aufsicht und einen Windmesser. Das empfehlen wir bei jeder Miete, auch auf Rasen. Safety-Set 2 enthält zusätzlich Wassersäcke und ist auf Pflaster, Asphalt, Beton und in der Halle nötig, weil dort keine Erdnägel halten. Set 2 enthält Set 1 schon, Sie brauchen also nur eines von beiden.',
+  },
   {
     id: 'zahlung',
     category: 'Zahlung und Stornierung',

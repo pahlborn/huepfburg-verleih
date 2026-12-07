@@ -3,7 +3,7 @@ import { HandCoins, Package, Truck } from 'lucide-react'
 import { LinkButton } from '@/components/common/link-button'
 import { PageHero } from '@/components/common/page-hero'
 import { castles } from '@/lib/castles'
-import { extras } from '@/lib/extras'
+import { extraPriceRange, extras } from '@/lib/extras'
 import { formatEuro } from '@/lib/format'
 import { pricingConfig } from '@/lib/pricing'
 import { siteConfig } from '@/lib/site-config'
@@ -96,25 +96,45 @@ export default function PricesPage() {
 
         <section aria-labelledby="zubehoer" className="flex flex-col gap-4">
           <h2 id="zubehoer" className="text-3xl font-semibold">
-            Zubehör
+            Sicherheitspakete und Zubehör
           </h2>
           <p className="max-w-3xl leading-relaxed text-muted-foreground">
-            Gebläse, Erdnägel, Unterlegplane und Anleitung sind immer dabei. Dazu können Sie beim Buchen wählen, Preise pro
-            Miete:
+            Gebläse, Erdnägel, Unterlegplane und Anleitung sind bei jeder Miete dabei, ohne Aufpreis. Dazu können Sie beim
+            Buchen wählen, Preise pro Miete und unabhängig von der Mietdauer:
           </p>
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {extras
               .filter((extra) => extra.enabled)
-              .map((extra) => (
-                <li key={extra.id} className="flex flex-col gap-1 rounded-2xl border bg-card p-4">
-                  <span className="flex items-baseline justify-between gap-3">
-                    <span className="font-heading text-lg font-semibold">{extra.name}</span>
-                    <span className="font-semibold whitespace-nowrap">{formatEuro(extra.price)}</span>
-                  </span>
-                  <span className="text-sm text-muted-foreground">{extra.description}</span>
-                </li>
-              ))}
+              .map((extra) => {
+                const range = extraPriceRange(extra)
+                return (
+                  <li key={extra.id} className="flex flex-col gap-1 rounded-2xl border bg-card p-4">
+                    <span className="flex items-baseline justify-between gap-3">
+                      <span className="font-heading text-lg font-semibold">{extra.name}</span>
+                      <span className="font-semibold whitespace-nowrap">
+                        {range.min === range.max
+                          ? formatEuro(range.min)
+                          : `${formatEuro(range.min)} bis ${formatEuro(range.max)}`}
+                      </span>
+                    </span>
+                    <span className="text-sm text-muted-foreground">{extra.description}</span>
+                    {extra.contents ? (
+                      <ul className="mt-1 flex flex-col gap-0.5 text-sm text-muted-foreground">
+                        {extra.contents.map((item) => (
+                          <li key={item}>· {item}</li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </li>
+                )
+              })}
           </ul>
+          <p className="max-w-3xl text-sm leading-relaxed text-muted-foreground">
+            Safety-Set 1 empfehlen wir bei jeder Miete, auch auf Rasen: Die Matten liegen dort, wo die Kinder heraussteigen.
+            Auf Pflaster, Beton, Asphalt oder in der Halle halten keine Erdnägel – dort ist Safety-Set 2 mit Wassersäcken
+            nötig, sonst können wir die Burg nicht aufstellen. Der genaue Preis hängt an der Größe der Burg und steht beim
+            Buchen. Set 2 enthält Set 1 schon, beides zusammen braucht es nicht.
+          </p>
         </section>
 
         <section aria-labelledby="selbstabholung" className="grid gap-6 lg:grid-cols-2">

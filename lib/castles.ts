@@ -92,7 +92,8 @@ export const castles: Castle[] = [
     material: 'PVC-Plane mit 9×9-Gewebe, mehrfach vernäht und verstärkt',
     safety: 'nach EN 14960 (NEN-EN 14960 laut Hersteller), jährliche Prüfung durch unabhängige Prüfstelle',
     included: standardIncluded,
-    pricing: { weekday: 89, weekend: 119, weekendPackage: 179, deposit: 100 },
+    // Preise 07.12.2026: Wochenendpauschale 129 € als Vergleichspreis gegen Lorenz, Hüpfburg München und Münchner Hüpfer.
+    pricing: { weekday: 89, weekend: 99, weekendPackage: 129, deposit: 100 },
     images: [
       { src: '/castles/mini-zirkus/1.jpg', alt: 'Orange-gelbe Mini-Hüpfburg mit Dach und Clown-Motiven an den Seiten', credit: jb },
       { src: '/castles/mini-zirkus/2.jpg', alt: 'Mini-Zirkus aufgebaut auf einem Platz, Ansicht schräg von vorn', credit: jb },
@@ -124,7 +125,8 @@ export const castles: Castle[] = [
     material: 'PVC-Plane mit 9×9-Gewebe, mehrfach vernäht und verstärkt',
     safety: 'nach EN 14960, mit Zertifikat einer Prüfstelle, jährliche Prüfung durch unabhängige Prüfstelle',
     included: standardIncluded,
-    pricing: { weekday: 129, weekend: 169, weekendPackage: 249, deposit: 150 },
+    // Preise 07.12.2026: Wochenendpauschale 149 €.
+    pricing: { weekday: 109, weekend: 119, weekendPackage: 149, deposit: 150 },
     images: [
       { src: '/castles/partyburg/1.jpg', alt: 'Bunte Hüpfburg mit Dach und großer Partyfigur mit Hütchen obenauf', credit: jb },
       { src: '/castles/partyburg/2.jpg', alt: 'Partyburg aufgebaut im Freien, Ansicht schräg von vorn', credit: jb },
@@ -161,7 +163,8 @@ export const castles: Castle[] = [
     material: 'PVC 0,55 mm, mehrfach vernäht, große verdeckte Reißverschlüsse zum Ablassen der Luft',
     safety: 'gefertigt nach DIN EN 14960 (laut Händler), jährliche Prüfung durch unabhängige Prüfstelle',
     included: [...standardIncluded, 'Reparaturset'],
-    pricing: { weekday: 159, weekend: 199, weekendPackage: 299, deposit: 200 },
+    // Preise 07.12.2026: Wochenendpauschale 169 €.
+    pricing: { weekday: 119, weekend: 135, weekendPackage: 169, deposit: 200 },
     images: [
       { src: '/castles/clown-xl/1.jpg', alt: 'Große Hüpfburg mit Dach in Rot, Blau und Gelb, obenauf ein Clown mit blauem Hut und Händen', credit: kiddyfun },
       { src: '/castles/clown-xl/2.jpg', alt: 'Clown XL von hinten mit Gebläseanschluss', credit: kiddyfun },

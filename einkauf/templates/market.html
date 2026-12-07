@@ -126,10 +126,28 @@ footer { color: var(--muted); font-size: 0.82rem; max-width: 92ch; }
   </section>
 
   <section aria-labelledby="h-muster">
-    <h2 id="h-muster">Das Muster: Tagespreis je Quadratmeter</h2>
-    <p class="lead">Burgen sind unterschiedlich groß, deshalb ist der Preis je Quadratmeter Grundfläche die einzige Größe, die sich über alle Anbieter vergleichen lässt. Alle Werte brutto, Lorenz-Preise aus netto umgerechnet.</p>
+    <h2 id="h-muster">Das Muster: Tagespreis je Quadratmeter, geliefert</h2>
+    <p class="lead">Burgen sind unterschiedlich groß, deshalb ist der Preis je Quadratmeter Grundfläche die einzige Größe, die sich über alle Anbieter vergleichen lässt. Der Balken zeigt den <strong>gelieferten</strong> Tagespreis je m², also Miete plus Lieferpauschale mit Auf- und Abbau – das ist die Zahl, die der Kunde zahlt. Die kleinere Zahl darunter ist die Miete allein. Hüpfburg München liefert im Stadtgebiet ohne Aufpreis, bei uns ist Zone 2 (109 €) angesetzt, bei Münchner Hüpfer 65 € Aufbau plus 90 € Abbau, bei Lorenz 50 € Grundpreis. Alle Werte brutto, Lorenz-Preise aus netto umgerechnet.</p>
     <div class="card"><div class="bars" id="bars"></div></div>
     <div class="kpis" id="kpis"></div>
+  </section>
+
+  <section aria-labelledby="h-pakete">
+    <h2 id="h-pakete">Unsere Sicherheitspakete</h2>
+    <p class="lead">Erdanker, Gebläse, Unterlegplane und Anleitung sind bei jeder Miete dabei. Alles, was darüber hinaus Sicherheit bringt, steckt in zwei Paketen statt in einer langen Einzelliste – das ist die Zahl, die ein Kunde im Angebot vergleichen kann.</p>
+    <div class="table-box"><table>
+      <thead><tr><th>Paket</th><th>Inhalt</th><th class="n">kleine Burg</th><th class="n">große Burgen</th><th>Kalkulation</th></tr></thead>
+      <tbody id="t-pakete"></tbody>
+    </table></div>
+  </section>
+
+  <section aria-labelledby="h-allin">
+    <h2 id="h-allin">Die Frage, die der Kunde stellt: komplettes Wochenende, geliefert, mit Fallschutz</h2>
+    <p class="lead">Endkunden fragen nicht nach dem Tagespreis, sondern nach dem Gesamtpreis für ihr Fest. Hier steht er: Miete für Freitag bis Sonntag, Lieferung nach München (bei uns Zone 2), dazu Safety-Set 1. Bei keinem der drei Wettbewerber ist Fallschutz buchbar oder auch nur erwähnt – was im Telefongespräch dazukommt, kann niemand von der Webseite ablesen.</p>
+    <div class="table-box"><table>
+      <thead><tr><th>Anbieter</th><th class="n">m²</th><th class="n">Miete</th><th class="n">Lieferung</th><th class="n">Fallschutz</th><th class="n">gesamt</th><th class="n">€/m²</th><th>Mietzeit</th></tr></thead>
+      <tbody id="t-allin"></tbody>
+    </table></div>
   </section>
 
   <section aria-labelledby="h-lorenz">
@@ -142,10 +160,10 @@ footer { color: var(--muted); font-size: 0.82rem; max-width: 92ch; }
   </section>
 
   <section aria-labelledby="h-wir">
-    <h2 id="h-wir">Unsere Preise: drei Stände</h2>
-    <p class="lead">Grundpreis bei Selbstabholung, die Fahrt kommt getrennt dazu. Die Amortisationstage rechnen mit dem Netto-Einkaufspreis plus 685 € Zubehöranteil je Burg.</p>
+    <h2 id="h-wir">Unsere Preise, Stand 7. Dezember 2026</h2>
+    <p class="lead">Grundpreis bei Selbstabholung, die Fahrt kommt getrennt dazu. Montag bis Donnerstag gilt der Wochentag-Preis, Freitag bis Sonntag der Wochenend-Preis, Freitag bis Sonntag zusammen höchstens die Wochenendpauschale. Die Amortisationstage rechnen mit dem Netto-Einkaufspreis plus 685 € Zubehöranteil je Burg gegen eine Wochenendpauschale; weil wir als Kleinunternehmer nach § 19 UStG keine Umsatzsteuer ausweisen, ist der Mietpreis gleichzeitig der Erlös.</p>
     <div class="table-box"><table>
-      <thead><tr><th>Burg</th><th class="n">m²</th><th class="n">Einkauf</th><th class="n">Markteintritt</th><th class="n">€/m²</th><th class="n">Tage</th><th class="n">marktgerecht</th><th class="n">€/m²</th><th class="n">Tage</th><th class="n">Premium</th><th class="n">€/m²</th><th class="n">Tage</th></tr></thead>
+      <thead><tr><th>Burg</th><th class="n">m²</th><th class="n">Einkauf netto</th><th class="n">Mo–Do</th><th class="n">Fr–So je Tag</th><th class="n">Fr–So zusammen</th><th class="n">€/m² Wochenende</th><th class="n">Wochenenden bis bezahlt</th></tr></thead>
       <tbody id="t-wir"></tbody>
     </table></div>
   </section>
@@ -153,12 +171,14 @@ footer { color: var(--muted); font-size: 0.82rem; max-width: 92ch; }
   <section aria-labelledby="h-folgerung">
     <h2 id="h-folgerung">Was daraus folgt</h2>
     <div class="note warn">
-      <h3>Wir sind der günstigste Anbieter im ganzen Vergleich – deutlicher als nötig</h3>
-      <p>Mit 8,12 €/m² (Party Standard) und 8,61 €/m² (Clown) liegen wir unter jedem der drei Wettbewerber. Selbst Lorenz, der mit Netto-Preisen und kostenfreiem Anhänger am aggressivsten auftritt, nimmt für eine fast gleich große Burg 11,99 €/m², also <strong>83 € mehr pro Tag</strong> als wir für den Clown. Zum Markteintritt ist ein Abstand sinnvoll, dieser Abstand ist aber verschenktes Geld.</p>
+      <h3>Die Lieferpauschale frisst den Preisvorteil wieder auf</h3>
+      <p>Die Miete allein ist mit 129, 149 und 169 € für ein ganzes Wochenende der niedrigste Wert im Vergleich – Lorenz nimmt für eine gleich große Burg 214,20 € brutto, und zwar pro Mietzeitraum, nicht fürs Wochenende günstiger. Sobald aber die Lieferung dazukommt, dreht sich das Bild: Lorenz verlangt 50 € Grundpreis, wir 109 € in Zone 2. Für ein geliefertes Wochenende in München mit Fallschutz landen wir bei <strong>326 €</strong>, Lorenz ohne Fallschutz bei <strong>264,20 €</strong>, Hüpfburg München bei 249 €. Ohne Safety-Set liegen wir mit 258 € praktisch gleichauf mit Lorenz.</p>
+      <p>Beim großen Format geht die Rechnung genauso aus: Clown XL 346 € gegen Lorenz Weltraum 311,80 € bei gleicher Grundfläche von 30 m². <strong>Mit Safety-Set sind wir in der Stadt der teuerste der direkten Wettbewerber, ohne Safety-Set der günstigste.</strong></p>
+      <p><strong>Der Hebel ist also nicht der Burgpreis, sondern die Lieferpauschale.</strong> Sie steht im Code noch als Platzhalter (79 / 109 / 139 € für 10 / 25 / 40 km) und ist die eine Zahl, die über die Wettbewerbsfähigkeit in der Stadt entscheidet – nicht die 20 €, um die der Burgpreis gerade gesenkt wurde. Zum Vergleich: Münchner Hüpfer kassiert 155 € für Auf- und Abbau, Hüpfburg München legt die Lieferung im Stadtgebiet ohne Aufpreis dazu und verlangt bei Selbstabholung denselben Preis.</p>
     </div>
     <div class="note good">
-      <h3>Dachau und Freising sind gewerblich unbesetzt</h3>
-      <p>In Dachau gibt es nur den Materialverleih des Kreisjugendrings für Gruppen, in Freising antwortet die einzige gefundene Domain mit Fehler 503. Unsere Lieferzone 1 (bis 15 km) hat damit keinen gewerblichen Wettbewerber, während sich in der Stadt drei Anbieter begegnen. Dort entscheidet die Auffindbarkeit, nicht der Preis.</p>
+      <h3>Dachau und Freising sind gewerblich unbesetzt – dort verdienen wir das Geld</h3>
+      <p>In Dachau gibt es nur den Materialverleih des Kreisjugendrings für Gruppen, in Freising antwortet die einzige gefundene Domain mit Fehler 503. Unsere Lieferzone 1 hat damit keinen gewerblichen Wettbewerber, während sich in der Stadt drei Anbieter begegnen. In Zone 1 kostet das gelieferte Wochenende mit Safety-Set 1 für die Partyburg <strong>296 €</strong>, und niemand sonst fährt dort hin – der Preis muss hier gar nicht gegen jemanden antreten. In der Stadt dagegen entscheidet die Auffindbarkeit und das vollständige Angebot, nicht der Mietpreis.</p>
     </div>
     <div class="note">
       <h3>Leihanhänger: ein Angebot, aber kein Standard</h3>
@@ -170,7 +190,7 @@ footer { color: var(--muted); font-size: 0.82rem; max-width: 92ch; }
       <p>Die Branchen-Betriebsanleitung (Sammelmappe Hüpfburgen und Spielmodule, Ausgabe Dezember 2023) verlangt Fallschutz <strong>nur auf hartem Untergrund</strong> – Beton, Pflaster, Teer, Fliesen. Dann U-förmig um die Eingangsstufe, 120 cm tief; bei Hüpfburgen ohne Dach umlaufend 150 cm, nach EN 1177 stoßdämpfend. Auf Rasen ist kein Fallschutz vorgeschrieben.</p>
       <p>Dasselbe gilt für die Ballastierung: Erdanker mit 16 mm Durchmesser und mindestens 38 cm Länge, Zugwinkel 30 bis 45 Grad. Nur wo Erdanker nicht gehen, braucht es Sandsäcke oder Wassertanks mit <strong>mindestens 1600 N je Ankerpunkt</strong>, also rund 163 kg – bei 40-kg-Säcken vier Stück pro Punkt.</p>
       <p>Beides betrifft also nur Höfe, Schulhöfe, Parkplätze und Stadtfeste, nicht den Kindergeburtstag im Garten. Deshalb steht es bei keinem der Anbieter im Angebot: Es ist kein Beigabe-Artikel, sondern eine Zusatzbuchung. Wer es führt, verkauft es getrennt – Hüpfburgenverleih Münsterland hat eine eigene Zubehörseite dafür, happyrent vermietet Fallmatten für 14,95 € je Matte zu 2 × 1 m.</p>
-      <p><strong>Für uns heißt das:</strong> Unsere Fallmatten (89,95 € und 169,95 €) und die Wassersäcke gehören nicht in jede Lieferung, sondern auf die Preisliste als Aufpreis für harte Aufstellflächen. Bei 15 bis 25 € je Matte und Tag refinanzieren sie sich nach wenigen Einsätzen, und wir fahren sie nicht spazieren, wenn die Burg auf Rasen steht.</p>
+      <p><strong>Für uns heißt das:</strong> Fallmatten und Wassersäcke gehören nicht in jede Lieferung, sondern als Safety-Set auf die Preisliste. Safety-Set 1 (58 € klein, 68 € groß) empfehlen wir trotzdem bei jeder Miete, weil die Matten genau dort liegen, wo die Kinder heraussteigen; Safety-Set 2 (132 € klein, 179 € groß) ist auf hartem Boden Voraussetzung dafür, dass wir überhaupt aufstellen. Weil es bei den drei Wettbewerbern gar nicht vorkommt, ist das zugleich der sichtbare Unterschied im Angebot – und bei Firmen, Vereinen und Gemeinden, für die ein Preisunterschied von 100 bis 200 € gegenüber dem Risiko eines Unfalls beim Betriebsfest keine Rolle spielt, ist Safety-Set 2 der Normalfall, nicht die Ausnahme.</p>
     </div>
 
     <div class="note">
@@ -185,9 +205,15 @@ footer { color: var(--muted); font-size: 0.82rem; max-width: 92ch; }
       <p>Lorenz zeigt Nettopreise, Hüpfburg München und Münchner Hüpfer Endpreise. Das ist kein Zufall, sondern Zielgruppe: Für Firmen, Vereine und Gemeinden ist der Nettopreis die Zahl, die zählt, weil sie die Vorsteuer ziehen; Privatkunden müssen nach der Preisangabenverordnung den Bruttopreis sehen.</p>
       <p><strong>Für uns heißt das:</strong> beide Preise ausweisen statt nur einen, und das Firmengeschäft als eigenes Paket denken – Rechnung mit ausgewiesener Steuer, Auf- und Abbau, Betreuung, Wochentage und längere Mietzeiten. Firmenfeste und Vereinsfeste liegen anders im Kalender als Kindergeburtstage und füllen genau die Tage, an denen die Burgen sonst stehen.</p>
     </div>
+    <div class="note warn">
+      <h3>Zur Entscheidung: Safety-Set 1 einrechnen statt ausweisen</h3>
+      <p>Das Argument für die Pakete war, dass Wettbewerber mit einem niedrigen Webpreis punkten und den Fallschutz erst im Telefongespräch dazurechnen. Genau dieser Effekt trifft derzeit aber uns: Wir zeigen auf der Seite 149 € plus 109 € plus 68 €, Lorenz zeigt 214,20 € plus 50 € – und unsere Summe ist höher, obwohl mehr drin ist. Wer Preise auf drei Webseiten vergleicht, liest die Summe, nicht den Inhalt.</p>
+      <p><strong>Alternative:</strong> Safety-Set 1 in den Mietpreis einrechnen und mit „Fallschutz inklusive“ werben. Bei gleichem Erlös hieße das 187 € für die Partyburg statt 149 € plus 68 € – oder, wenn der runde Preis gehalten wird, 149 € inklusive Matten, Westen und Windmesser. Dann kostet das gelieferte Wochenende 258 € gegen 264,20 € bei Lorenz, wir sind gleichzeitig günstiger <em>und</em> vollständiger, und 58 bis 68 € weniger Erlös je Miete sind der Preis dafür. Safety-Set 2 bleibt in jedem Fall ein eigener Posten, weil es nur auf hartem Boden gebraucht wird. Das ist eine Entscheidung, keine Rechnung – beide Wege sind vertretbar.</p>
+    </div>
     <div class="note">
-      <h3>Die Lieferung ist unser Hebel, nicht der Burgpreis</h3>
-      <p>Hüpfburg München legt die Lieferung im Stadtgebiet ohne Aufpreis dazu und verlangt bei Selbstabholung denselben Preis. Münchner Hüpfer kassiert 155 € für Lieferung mit Auf- und Abbau, Lorenz 50 € Grundpreis. Zwischen 39 € und 69 € je Zone bleiben wir klar darunter und verdienen an jeder Fahrt mit – bei rund 100 km je Vermietung und 0,40 €/km bleiben etwa 29 € übrig.</p>
+      <h3>Die kleine Burg trägt die Fahrt nicht</h3>
+      <p>Die Lieferpauschale ist eine Pauschale, also hängt sie nicht an der Größe der Burg – und trifft deshalb die kleinste am härtesten. Geliefert nach München kostet der Mini-Zirkus 16,77 € je m² und ist damit teurer je Quadratmeter als jede einzelne Burg von Hüpfburg München, obwohl seine Miete die niedrigste im ganzen Vergleich ist. Von 208 € Gesamtpreis sind 109 € Fahrt.</p>
+      <p><strong>Daraus folgt:</strong> Die kleine Burg gehört in die Selbstabholung und in Zone 1, nicht in eine Lieferung nach München. Entweder bündeln wir sie dort nur zusammen mit einer zweiten Attraktion, oder die Lieferung in die Stadt beginnt erst bei der Partyburg. Bei rund 100 km je Vermietung und 0,40 €/km kostet uns die Fahrt etwa 40 €; die Pauschale muss darüber liegen, aber 109 € sind mehr als nötig, um sie zu decken.</p>
     </div>
   </section>
 
@@ -286,27 +312,56 @@ function anbieter() {
 }
 
 function muster() {
-  const data = W.qm.map((r) => ({ ...r, fl: r.l * r.w, qm: r.p / (r.l * r.w) }));
-  const max = Math.max(...data.map((d) => d.qm));
+  const data = W.qm.map((r) => {
+    const fl = r.l * r.w;
+    return { ...r, fl, qm: r.p / fl, qmL: (r.p + (r.liefer || 0)) / fl };
+  });
+  const max = Math.max(...data.map((d) => d.qmL));
   $("bars").innerHTML = data.map((d) => {
     const col = d.a === "wir" ? "var(--good)" : d.a === "Lorenz" ? "var(--sun)" : "var(--accent)";
     return `<div class="bar">
-      <span class="lbl"><strong>${esc(d.a)}</strong> · ${esc(d.m)}</span>
-      <span class="track"><span class="fill" style="width:${(d.qm / max * 100).toFixed(1)}%;background:${col}"></span></span>
-      <span class="val">${n2(d.qm)} €/m²</span>
+      <span class="lbl"><strong>${esc(d.a)}</strong> · ${esc(d.m)} <span style="color:var(--muted)">${n2(d.fl)} m²</span></span>
+      <span class="track"><span class="fill" style="width:${(d.qmL / max * 100).toFixed(1)}%;background:${col}"></span></span>
+      <span class="val">${n2(d.qmL)} €/m²<br><span style="color:var(--muted);font-weight:400">${n2(d.qm)} ohne Fahrt</span></span>
     </div>`;
   }).join("");
-  const wir = data.filter((d) => d.a === "wir").map((d) => d.qm);
-  const andere = data.filter((d) => d.a !== "wir").map((d) => d.qm).sort((a, b) => a - b);
+  const andere = data.filter((d) => d.a !== "wir").map((d) => d.qmL).sort((a, b) => a - b);
   const med = andere[Math.floor(andere.length / 2)];
   // Vergleich nur zwischen ähnlich großen Burgen, sonst wäre es Äpfel gegen Birnen
-  const clown = data.find((d) => d.a === "wir" && d.m === "Clown");
-  const lorenzFb = data.find((d) => d.a === "Lorenz" && d.m === "Fußball");
+  const mini = data.find((d) => d.a === "wir" && d.m === "Mini-Zirkus");
+  const party = data.find((d) => d.a === "wir" && d.m === "Partyburg");
+  const hmMittel = data.find((d) => d.a === "Hüpfburg München" && d.m === "mittel");
   $("kpis").innerHTML = `
-    <div class="kpi"><span class="v num">${n2(med)} €</span><span class="l">Median der Wettbewerber je m²</span></div>
-    <div class="kpi good"><span class="v num">${n2(Math.min(...wir))}–${n2(Math.max(...wir))} €</span><span class="l">unsere Spanne je m²</span></div>
-    <div class="kpi"><span class="v num">${eur(lorenzFb.p - clown.p)}</span><span class="l">Abstand je Tag: unser Clown (${n2(clown.fl)} m²) gegen Lorenz Fußball (${n2(lorenzFb.fl)} m²)</span></div>
-    <div class="kpi"><span class="v num">3</span><span class="l">direkte Wettbewerber unter 20 km</span></div>`;
+    <div class="kpi"><span class="v num">${n2(med)} €</span><span class="l">Median der Wettbewerber je m², Lieferung eingerechnet</span></div>
+    <div class="kpi good"><span class="v num">${n2(party.qmL)} €</span><span class="l">unsere Partyburg je m², geliefert nach München – ${n2(hmMittel.qmL - party.qmL)} € unter Hüpfburg München</span></div>
+    <div class="kpi warn"><span class="v num">${n2(mini.qmL)} €</span><span class="l">unser Mini-Zirkus je m², geliefert – teurer je m² als jede Burg von Hüpfburg München</span></div>
+    <div class="kpi"><span class="v num">${eur(mini.liefer)}</span><span class="l">Lieferpauschale Zone 2: bei der kleinen Burg mehr als die Hälfte des Gesamtpreises</span></div>`;
+}
+
+function pakete() {
+  $("t-pakete").innerHTML = W.pakete.map((p) => `<tr>
+    <td><strong>${esc(p.n)}</strong><br><span style="color:var(--muted);font-size:0.85rem">${esc(p.wann)}</span></td>
+    <td>${esc(p.inhalt)}</td>
+    <td class="n">${eur(p.klein)}</td>
+    <td class="n">${eur(p.gross)}</td>
+    <td style="font-size:0.85rem">${esc(p.rechnung)}</td></tr>`).join("");
+}
+
+function allin() {
+  const rows = W.allin.map((r) => ({ ...r, ges: r.miete + r.liefer + (r.set || 0) }));
+  const billigster = Math.min(...rows.map((r) => r.ges));
+  $("t-allin").innerHTML = rows.map((r) => {
+    const wir = r.a === "wir";
+    return `<tr${wir ? ' style="background:color-mix(in srgb, var(--good) 8%, transparent)"' : ""}>
+      <td>${wir ? "<strong>wir</strong>" : esc(r.a)}<br><span style="color:var(--muted);font-size:0.85rem">${esc(r.burg)}</span></td>
+      <td class="n">${n2(r.m2)}</td>
+      <td class="n">${eur(r.miete)}</td>
+      <td class="n">${r.liefer ? eur(r.liefer) : "im Preis"}</td>
+      <td class="n">${r.set == null ? "<span style=\"color:var(--muted)\">nicht angeboten</span>" : eur(r.set)}</td>
+      <td class="n"><strong>${eur(r.ges)}</strong>${r.ges === billigster ? " ★" : ""}</td>
+      <td class="n">${n2(r.ges / r.m2)}</td>
+      <td style="font-size:0.85rem">${esc(r.zeit)}</td></tr>`;
+  }).join("");
 }
 
 function lorenz() {
@@ -321,12 +376,13 @@ function unsere() {
   const ZUB = 685;
   $("t-wir").innerHTML = W.unsere.map((b) => {
     const fl = b.l * b.w;
-    const cells = b.stufen.map((p) => {
-      const tage = (b.ek + ZUB) / (p / 1.19);
-      return `<td class="n"><strong>${eur(p)}</strong></td><td class="n">${n2(p / fl)}</td><td class="n">${tage.toFixed(1)}</td>`;
-    }).join("");
+    // Kleinunternehmerregelung: wir weisen keine Umsatzsteuer aus, der Mietpreis ist also auch unser Erlös.
+    const tage = (b.ek + ZUB) / b.paket;
     return `<tr><td>${esc(b.n)}<br><span class="lbl" style="color:var(--muted);font-size:0.8rem">${n2(b.l)} × ${n2(b.w)} m · ${b.k} Kinder</span></td>
-      <td class="n">${n2(fl)}</td><td class="n">${eur(b.ek)}</td>${cells}</tr>`;
+      <td class="n">${n2(fl)}</td><td class="n">${eur(b.ek)}</td>
+      <td class="n">${eur(b.tag)}</td><td class="n">${eur(b.we)}</td>
+      <td class="n"><strong>${eur(b.paket)}</strong></td><td class="n">${n2(b.paket / fl)}</td>
+      <td class="n">${tage.toFixed(1)}</td></tr>`;
   }).join("");
 }
 
@@ -335,5 +391,5 @@ function quellen() {
   $("quellen").innerHTML = `<p>Quellen sind die öffentlichen Seiten der Anbieter, gelesen am ${esc(W.stand)}: ${links.join(" · ")}. Anschaffungspreise aus unserem eigenen Katalog über Maße, Gewicht und Motiv zugeordnet. Die Regeln zu Fallschutz, Verankerung und Aufsicht stammen aus der Sammelmappe Betriebsanleitung Hüpfburgen und Spielmodule, Ausgabe Dezember 2023. Entfernungen sind Luftlinie aus den Ortskoordinaten, nicht Fahrstrecke. Lorenz-Preise sind netto und hier mit 19 % auf brutto umgerechnet; bei Münchner Hüpfer und Hüpfburg München sind die Preise als Endpreise angegeben.</p>`;
 }
 
-karte(); anbieter(); muster(); lorenz(); unsere(); quellen();
+karte(); anbieter(); muster(); pakete(); allin(); lorenz(); unsere(); quellen();
 </script>

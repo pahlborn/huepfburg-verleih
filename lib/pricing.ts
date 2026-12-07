@@ -1,6 +1,6 @@
 import type { Castle } from '@/lib/castles'
 import { addDays, weekdayOf, type ISODate } from '@/lib/dates'
-import { getExtra, sanitizeExtras } from '@/lib/extras'
+import { extraPrice, getExtra, sanitizeExtras } from '@/lib/extras'
 import { getHolidayName } from '@/lib/holidays'
 
 /**
@@ -318,7 +318,12 @@ export function calculatePrice(input: PriceInput): PriceResult {
   for (const id of sanitizeExtras(input.extras, fulfilment)) {
     const extra = getExtra(id)
     if (!extra) continue
-    lines.push({ id: `extra-${extra.id}`, label: `Zubehör: ${extra.name}`, detail: 'pro Miete', cents: toCents(extra.price) })
+    lines.push({
+      id: `extra-${extra.id}`,
+      label: `Zubehör: ${extra.name}`,
+      detail: 'pro Miete',
+      cents: toCents(extraPrice(extra, castle.size)),
+    })
   }
 
   return {

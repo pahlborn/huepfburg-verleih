@@ -1,21 +1,55 @@
 {
-  "stand": "5. Dezember 2026",
-  "wir": { "ort": "Haimhausen", "lat": 48.3103, "lon": 11.5536 },
+  "stand": "7. Dezember 2026",
+  "wir": {
+    "ort": "Haimhausen",
+    "lat": 48.3103,
+    "lon": 11.5536
+  },
   "zonen": [
-    { "km": 15, "text": "Zone 1 – Haimhausen, Dachau, Ober- und Unterschleißheim" },
-    { "km": 30, "text": "Zone 2 – München Stadtgebiet, Garching, Freising" },
-    { "km": 45, "text": "Zone 3 – Erding, Fürstenfeldbruck" }
+    {
+      "km": 15,
+      "text": "Zone 1 – Haimhausen, Dachau, Ober- und Unterschleißheim"
+    },
+    {
+      "km": 30,
+      "text": "Zone 2 – München Stadtgebiet, Garching, Freising"
+    },
+    {
+      "km": 45,
+      "text": "Zone 3 – Erding, Fürstenfeldbruck"
+    }
   ],
   "orte": [
-    { "n": "München", "lat": 48.1374, "lon": 11.5755 },
-    { "n": "Dachau", "lat": 48.26, "lon": 11.4342 },
-    { "n": "Freising", "lat": 48.4028, "lon": 11.7489 },
-    { "n": "Erding", "lat": 48.3064, "lon": 11.9065 }
+    {
+      "n": "München",
+      "lat": 48.1374,
+      "lon": 11.5755
+    },
+    {
+      "n": "Dachau",
+      "lat": 48.26,
+      "lon": 11.4342
+    },
+    {
+      "n": "Freising",
+      "lat": 48.4028,
+      "lon": 11.7489
+    },
+    {
+      "n": "Erding",
+      "lat": 48.3064,
+      "lon": 11.9065
+    }
   ],
   "anbieter": [
     {
-      "id": "hmuenchen", "name": "Hüpfburg München", "ort": "München Stadt",
-      "lat": 48.1374, "lon": 11.5755, "rolle": "direkt", "flotte": 20,
+      "id": "hmuenchen",
+      "name": "Hüpfburg München",
+      "ort": "München Stadt",
+      "lat": 48.1374,
+      "lon": 11.5755,
+      "rolle": "direkt",
+      "flotte": 20,
       "modell": "Drei pauschale Größenstufen, Preise brutto",
       "preise": "165 € klein, 249 € mittel, 349 € XXL",
       "lieferung": "Lieferung und Abholung im Stadtgebiet im Preis, Aufbau optional",
@@ -23,8 +57,13 @@
       "url": "https://huepfburg-muenchen.de/"
     },
     {
-      "id": "mhuepfer", "name": "Münchner Hüpfer", "ort": "Ismaning",
-      "lat": 48.2256, "lon": 11.6708, "rolle": "direkt", "flotte": 5,
+      "id": "mhuepfer",
+      "name": "Münchner Hüpfer",
+      "ort": "Ismaning",
+      "lat": 48.2256,
+      "lon": 11.6708,
+      "rolle": "direkt",
+      "flotte": 5,
       "modell": "Zwei Größenstufen, Service getrennt berechnet",
       "preise": "185 € klein, 220 € groß (Selbstabholung)",
       "lieferung": "Lieferung mit Aufbau 65 €, Abbau mit Abholung 90 €, bis 15 km; darüber Entfernungspauschale",
@@ -32,8 +71,13 @@
       "url": "https://www.muenchner-huepfer.de/preise-angebote"
     },
     {
-      "id": "lorenz", "name": "Lorenz Hüpfburg", "ort": "Eichenried (Moosinning)",
-      "lat": 48.2772, "lon": 11.8186, "rolle": "direkt", "flotte": 13,
+      "id": "lorenz",
+      "name": "Lorenz Hüpfburg",
+      "ort": "Eichenried (Moosinning)",
+      "lat": 48.2772,
+      "lon": 11.8186,
+      "rolle": "direkt",
+      "flotte": 13,
       "modell": "Vier Größenstufen, Preise netto zzgl. MwSt.",
       "preise": "90 / 180 / 220 / 330 € netto, das sind 107 / 214 / 262 / 393 € brutto",
       "lieferung": "50 € Grundpreis, ab 50 km zusätzlich 0,60 €/km; bei einzelnen Modulen Anlieferung bis 30 km ab Erding kostenfrei",
@@ -41,8 +85,13 @@
       "url": "http://lorenz-huepfburg.de/preisuebersicht/"
     },
     {
-      "id": "frosch", "name": "Hüpfburg Frosch", "ort": "Gilching",
-      "lat": 48.1106, "lon": 11.2992, "rolle": "regional", "flotte": null,
+      "id": "frosch",
+      "name": "Hüpfburg Frosch",
+      "ort": "Gilching",
+      "lat": 48.1106,
+      "lon": 11.2992,
+      "rolle": "regional",
+      "flotte": null,
       "modell": "Einzelpreise je Burg",
       "preise": "172,55 € für denselben Clown mit Dach wie unseren",
       "lieferung": "nach Anfrage",
@@ -50,8 +99,13 @@
       "url": null
     },
     {
-      "id": "lejo", "name": "LeJo Eventverleih", "ort": "München und Unterhaching",
-      "lat": 48.0656, "lon": 11.6169, "rolle": "regional", "flotte": null,
+      "id": "lejo",
+      "name": "LeJo Eventverleih",
+      "ort": "München und Unterhaching",
+      "lat": 48.0656,
+      "lon": 11.6169,
+      "rolle": "regional",
+      "flotte": null,
       "modell": "Angebot nach Absprache",
       "preise": "auf Anfrage",
       "lieferung": "Lieferung, Aufbau und Betreuung wahlweise",
@@ -59,8 +113,13 @@
       "url": "https://www.lejoeventverleih.de/huepfburgen/"
     },
     {
-      "id": "gaudi", "name": "Gaudihüpfer", "ort": "Garching an der Alz",
-      "lat": 48.1172, "lon": 12.5736, "rolle": "fern", "flotte": null,
+      "id": "gaudi",
+      "name": "Gaudihüpfer",
+      "ort": "Garching an der Alz",
+      "lat": 48.1172,
+      "lon": 12.5736,
+      "rolle": "fern",
+      "flotte": null,
       "modell": "Einzelpreise je Burg",
       "preise": "ab 120 €, bis 240 € pro Tag",
       "lieferung": "Preis nach Entfernung auf Anfrage, Aufbau 89 €",
@@ -68,8 +127,13 @@
       "url": "https://www.gaudihuepfer.de/huepfburg-mieten-erding/"
     },
     {
-      "id": "kjr", "name": "Kreisjugendring Dachau", "ort": "Dachau",
-      "lat": 48.26, "lon": 11.4342, "rolle": "nicht gewerblich", "flotte": 1,
+      "id": "kjr",
+      "name": "Kreisjugendring Dachau",
+      "ort": "Dachau",
+      "lat": 48.26,
+      "lon": 11.4342,
+      "rolle": "nicht gewerblich",
+      "flotte": 1,
       "modell": "Materialverleih für Gruppen",
       "preise": "150 € für eine THW-Hüpfburg 5 × 5 m",
       "lieferung": "keine Anlieferung",
@@ -77,8 +141,13 @@
       "url": "https://www.kjr-dachau.de/service/materialvermietung"
     },
     {
-      "id": "freising", "name": "Hüpfburg Freising", "ort": "Freising",
-      "lat": 48.4028, "lon": 11.7489, "rolle": "inaktiv", "flotte": null,
+      "id": "freising",
+      "name": "Hüpfburg Freising",
+      "ort": "Freising",
+      "lat": 48.4028,
+      "lon": 11.7489,
+      "rolle": "inaktiv",
+      "flotte": null,
       "modell": "unbekannt",
       "preise": "unbekannt",
       "lieferung": "unbekannt",
@@ -87,39 +156,348 @@
     }
   ],
   "qm": [
-    { "a": "Hüpfburg München", "m": "klein", "l": 3.65, "w": 2.65, "p": 165 },
-    { "a": "Hüpfburg München", "m": "mittel", "l": 4.0, "w": 5.0, "p": 249 },
-    { "a": "Hüpfburg München", "m": "XXL", "l": 5.0, "w": 6.0, "p": 349 },
-    { "a": "Münchner Hüpfer", "m": "Kroko klein", "l": 3.4, "w": 3.0, "p": 185 },
-    { "a": "Münchner Hüpfer", "m": "Dschungel", "l": 4.0, "w": 4.0, "p": 220 },
-    { "a": "Münchner Hüpfer", "m": "Feuerwehr", "l": 4.9, "w": 3.9, "p": 220 },
-    { "a": "Lorenz", "m": "Bambini", "l": 3.0, "w": 4.0, "p": 107.1 },
-    { "a": "Lorenz", "m": "Regenbogen", "l": 4.0, "w": 5.0, "p": 214.2 },
-    { "a": "Lorenz", "m": "Fußball", "l": 5.2, "w": 4.2, "p": 261.8 },
-    { "a": "Lorenz", "m": "Weltraum", "l": 5.0, "w": 6.0, "p": 261.8 },
-    { "a": "wir", "m": "Mini Zirkus", "l": 4.0, "w": 3.1, "p": 129 },
-    { "a": "wir", "m": "Party Standard", "l": 5.2, "w": 4.0, "p": 169 },
-    { "a": "wir", "m": "Clown", "l": 5.2, "w": 4.0, "p": 179 }
+    {
+      "a": "Hüpfburg München",
+      "m": "klein",
+      "l": 3.65,
+      "w": 2.65,
+      "p": 165,
+      "liefer": 0
+    },
+    {
+      "a": "Hüpfburg München",
+      "m": "mittel",
+      "l": 4.0,
+      "w": 5.0,
+      "p": 249,
+      "liefer": 0
+    },
+    {
+      "a": "Hüpfburg München",
+      "m": "XXL",
+      "l": 5.0,
+      "w": 6.0,
+      "p": 349,
+      "liefer": 0
+    },
+    {
+      "a": "Münchner Hüpfer",
+      "m": "Kroko klein",
+      "l": 3.4,
+      "w": 3.0,
+      "p": 185,
+      "liefer": 155
+    },
+    {
+      "a": "Münchner Hüpfer",
+      "m": "Dschungel",
+      "l": 4.0,
+      "w": 4.0,
+      "p": 220,
+      "liefer": 155
+    },
+    {
+      "a": "Münchner Hüpfer",
+      "m": "Feuerwehr",
+      "l": 4.9,
+      "w": 3.9,
+      "p": 220,
+      "liefer": 155
+    },
+    {
+      "a": "Lorenz",
+      "m": "Bambini",
+      "l": 3.0,
+      "w": 4.0,
+      "p": 107.1,
+      "liefer": 50
+    },
+    {
+      "a": "Lorenz",
+      "m": "Regenbogen",
+      "l": 4.0,
+      "w": 5.0,
+      "p": 214.2,
+      "liefer": 50
+    },
+    {
+      "a": "Lorenz",
+      "m": "Fußball",
+      "l": 5.2,
+      "w": 4.2,
+      "p": 261.8,
+      "liefer": 50
+    },
+    {
+      "a": "Lorenz",
+      "m": "Weltraum",
+      "l": 5.0,
+      "w": 6.0,
+      "p": 261.8,
+      "liefer": 50
+    },
+    {
+      "a": "wir",
+      "m": "Mini-Zirkus",
+      "l": 4.0,
+      "w": 3.1,
+      "p": 99,
+      "liefer": 109
+    },
+    {
+      "a": "wir",
+      "m": "Partyburg",
+      "l": 5.2,
+      "w": 4.0,
+      "p": 119,
+      "liefer": 109
+    },
+    {
+      "a": "wir",
+      "m": "Clown XL",
+      "l": 6.0,
+      "w": 5.0,
+      "p": 135,
+      "liefer": 109
+    }
+  ],
+  "liefer": {
+    "hinweis": "Lieferpauschale je Zone, Auf- und Abbau inklusive. Für die Vergleichsrechnung ist Zone 2 (München Stadt) angesetzt.",
+    "zonen": [
+      {
+        "z": "Zone 1 bis 10 km",
+        "p": 79
+      },
+      {
+        "z": "Zone 2 bis 25 km, München Stadt",
+        "p": 109
+      },
+      {
+        "z": "Zone 3 bis 40 km",
+        "p": 139
+      }
+    ]
+  },
+  "pakete": [
+    {
+      "n": "Safety-Set 1",
+      "inhalt": "Fallschutzmatten für den Einstieg (klein 5, groß 6 Matten), 2 Warnwesten, Handwindmesser",
+      "klein": 58,
+      "gross": 68,
+      "rechnung": "10 € je Matte, Westen und Windmesser pauschal 8 € und nicht getrennt ausgewiesen",
+      "wann": "Empfehlung bei jeder Miete, auch auf Rasen"
+    },
+    {
+      "n": "Safety-Set 2 für harten Boden",
+      "inhalt": "Alles aus Set 1 und dazu Wassersäcke mit 160 kg je Ankerpunkt",
+      "klein": 132,
+      "gross": 179,
+      "rechnung": "Set 1 plus 10 % des Brutto-Einkaufspreises der Säcke; JB-Sack 40 kg = 46,41 € brutto, 4 Säcke je Ankerpunkt. Annahme: klein 4 Punkte (16 Säcke), groß 6 Punkte (24 Säcke) – aus den Handbüchern noch zu bestätigen",
+      "wann": "Pflicht auf Pflaster, Asphalt, Beton und in der Halle"
+    }
+  ],
+  "allin": [
+    {
+      "a": "wir",
+      "burg": "Mini-Zirkus",
+      "m2": 12.4,
+      "miete": 129,
+      "liefer": 109,
+      "set": 58,
+      "zeit": "Fr bis So",
+      "fallschutz": true
+    },
+    {
+      "a": "wir",
+      "burg": "Partyburg",
+      "m2": 20.8,
+      "miete": 149,
+      "liefer": 109,
+      "set": 68,
+      "zeit": "Fr bis So",
+      "fallschutz": true
+    },
+    {
+      "a": "wir",
+      "burg": "Clown XL",
+      "m2": 30.0,
+      "miete": 169,
+      "liefer": 109,
+      "set": 68,
+      "zeit": "Fr bis So",
+      "fallschutz": true
+    },
+    {
+      "a": "Lorenz",
+      "burg": "Regenbogen",
+      "m2": 20.0,
+      "miete": 214.2,
+      "liefer": 50,
+      "set": null,
+      "zeit": "Abholung am Vortag, Rückgabe bis 12 Uhr",
+      "fallschutz": false
+    },
+    {
+      "a": "Lorenz",
+      "burg": "Weltraum",
+      "m2": 30.0,
+      "miete": 261.8,
+      "liefer": 50,
+      "set": null,
+      "zeit": "Abholung am Vortag, Rückgabe bis 12 Uhr",
+      "fallschutz": false
+    },
+    {
+      "a": "Hüpfburg München",
+      "burg": "mittel",
+      "m2": 20.0,
+      "miete": 249,
+      "liefer": 0,
+      "set": null,
+      "zeit": "Mietdauer nicht veröffentlicht",
+      "fallschutz": false
+    },
+    {
+      "a": "Münchner Hüpfer",
+      "burg": "Dschungel",
+      "m2": 16.0,
+      "miete": 220,
+      "liefer": 155,
+      "set": null,
+      "zeit": "ein Tag, 9 bis 20 Uhr",
+      "fallschutz": false
+    }
   ],
   "unsere": [
-    { "n": "Mini Zirkus mit Dach", "l": 4.0, "w": 3.1, "k": 4, "ek": 1220, "stufen": [129, 149, 161] },
-    { "n": "Party Standard", "l": 5.2, "w": 4.0, "k": 10, "ek": 1588, "stufen": [169, 199, 229] },
-    { "n": "klatschender Clown Standard", "l": 5.2, "w": 4.0, "k": 10, "ek": 1985, "stufen": [179, 209, 239] }
+    {
+      "n": "Mini-Zirkus mit Dach",
+      "l": 4.0,
+      "w": 3.1,
+      "k": 4,
+      "ek": 1220,
+      "tag": 89,
+      "we": 99,
+      "paket": 129
+    },
+    {
+      "n": "Partyburg (Party Standard)",
+      "l": 5.2,
+      "w": 4.0,
+      "k": 10,
+      "ek": 1588,
+      "tag": 109,
+      "we": 119,
+      "paket": 149
+    },
+    {
+      "n": "Clown XL",
+      "l": 6.0,
+      "w": 5.0,
+      "k": 10,
+      "ek": 1985,
+      "tag": 119,
+      "we": 135,
+      "paket": 169
+    }
   ],
   "lorenzburgen": [
-    { "n": "Bambini", "l": 3.0, "w": 4.0, "h": 2.0, "netto": 90 },
-    { "n": "Regenbogen", "l": 4.0, "w": 5.0, "h": 5.0, "netto": 180 },
-    { "n": "Ritter", "l": 4.5, "w": 5.5, "h": 5.0, "netto": 180 },
-    { "n": "Ritter 2", "l": 4.0, "w": 5.0, "h": 5.0, "netto": 180 },
-    { "n": "Western", "l": 5.0, "w": 5.0, "h": 5.0, "netto": 180 },
-    { "n": "Fußball", "l": 5.2, "w": 4.2, "h": 5.0, "netto": 220 },
-    { "n": "Dschungel mit Dach", "l": 4.7, "w": 5.7, "h": 5.0, "netto": 220 },
-    { "n": "Feuerwehrauto", "l": 5.25, "w": 5.5, "h": 5.0, "netto": 220 },
-    { "n": "Weltraum", "l": 5.0, "w": 6.0, "h": 5.0, "netto": 220 },
-    { "n": "Auto", "l": 5.0, "w": 6.0, "h": 5.0, "netto": 220 },
-    { "n": "Magentafarbig", "l": 5.0, "w": 6.0, "h": 5.0, "netto": 220 },
-    { "n": "Prinzessin", "l": 5.0, "w": 6.0, "h": 5.0, "netto": 220 },
-    { "n": "Clown Rutsche", "l": 3.0, "w": 5.5, "h": 4.8, "netto": 220 },
-    { "n": "Hindernislauf", "l": 4.6, "w": 12.0, "h": 4.0, "netto": 330 }
+    {
+      "n": "Bambini",
+      "l": 3.0,
+      "w": 4.0,
+      "h": 2.0,
+      "netto": 90
+    },
+    {
+      "n": "Regenbogen",
+      "l": 4.0,
+      "w": 5.0,
+      "h": 5.0,
+      "netto": 180
+    },
+    {
+      "n": "Ritter",
+      "l": 4.5,
+      "w": 5.5,
+      "h": 5.0,
+      "netto": 180
+    },
+    {
+      "n": "Ritter 2",
+      "l": 4.0,
+      "w": 5.0,
+      "h": 5.0,
+      "netto": 180
+    },
+    {
+      "n": "Western",
+      "l": 5.0,
+      "w": 5.0,
+      "h": 5.0,
+      "netto": 180
+    },
+    {
+      "n": "Fußball",
+      "l": 5.2,
+      "w": 4.2,
+      "h": 5.0,
+      "netto": 220
+    },
+    {
+      "n": "Dschungel mit Dach",
+      "l": 4.7,
+      "w": 5.7,
+      "h": 5.0,
+      "netto": 220
+    },
+    {
+      "n": "Feuerwehrauto",
+      "l": 5.25,
+      "w": 5.5,
+      "h": 5.0,
+      "netto": 220
+    },
+    {
+      "n": "Weltraum",
+      "l": 5.0,
+      "w": 6.0,
+      "h": 5.0,
+      "netto": 220
+    },
+    {
+      "n": "Auto",
+      "l": 5.0,
+      "w": 6.0,
+      "h": 5.0,
+      "netto": 220
+    },
+    {
+      "n": "Magentafarbig",
+      "l": 5.0,
+      "w": 6.0,
+      "h": 5.0,
+      "netto": 220
+    },
+    {
+      "n": "Prinzessin",
+      "l": 5.0,
+      "w": 6.0,
+      "h": 5.0,
+      "netto": 220
+    },
+    {
+      "n": "Clown Rutsche",
+      "l": 3.0,
+      "w": 5.5,
+      "h": 4.8,
+      "netto": 220
+    },
+    {
+      "n": "Hindernislauf",
+      "l": 4.6,
+      "w": 12.0,
+      "h": 4.0,
+      "netto": 330
+    }
   ]
 }

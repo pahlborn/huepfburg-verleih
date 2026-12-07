@@ -11,7 +11,7 @@ import type { BookingSelection } from '@/lib/booking-selection'
 import { getRangeSelectability } from '@/lib/booking-rules'
 import type { Castle } from '@/lib/castles'
 import { formatRange, type ISODate } from '@/lib/dates'
-import { availableExtras, sanitizeExtras } from '@/lib/extras'
+import { availableExtras, extraPrice, sanitizeExtras } from '@/lib/extras'
 import { formatCents } from '@/lib/format'
 import {
   calculatePrice,
@@ -64,7 +64,13 @@ export function BookingPanel({ castle, bookedDates, today, initialDate, initialE
   )
 
   function toggleExtra(id: string, on: boolean) {
-    setChosenExtras((current) => (on ? [...new Set([...current, id])] : current.filter((entry) => entry !== id)))
+    // Die beiden Safety-Sets schließen sich aus: Set 2 enthält Set 1 schon.
+    const other = id === 'safety-set-1' ? 'safety-set-2' : id === 'safety-set-2' ? 'safety-set-1' : null
+    setChosenExtras((current) =>
+      on
+        ? [...new Set([...current.filter((entry) => entry !== other), id])]
+        : current.filter((entry) => entry !== id),
+    )
   }
 
   const selection: BookingSelection | null =
@@ -183,9 +189,18 @@ export function BookingPanel({ castle, bookedDates, today, initialDate, initialE
                   <span className="flex-1">
                     <span className="flex items-baseline justify-between gap-3">
                       <span className="font-heading text-lg leading-snug font-semibold">{extra.name}</span>
-                      <span className="font-semibold whitespace-nowrap">+ {formatCents(extra.price * 100)}</span>
+                      <span className="font-semibold whitespace-nowrap">+ {formatCents(extraPrice(extra, castle.size) * 100)}</span>
                     </span>
                     <span className="mt-0.5 block text-sm leading-snug text-muted-foreground">{extra.description}</span>
+                    {extra.contents ? (
+                      <span className="mt-2 block space-y-1 text-sm leading-snug text-muted-foreground">
+                        {extra.contents.map((item) => (
+                          <span key={item} className="block">
+                            · {item}
+                          </span>
+                        ))}
+                      </span>
+                    ) : null}
                   </span>
                 </label>
               ))}
