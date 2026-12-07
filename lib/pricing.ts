@@ -47,13 +47,13 @@ export const pricingConfig = {
   maxRentalDays: 14,
 
   /**
-   * Wochenendpreis: Liegt der Zeitraum innerhalb eines Wochenendes (Fr bis So), kostet er höchstens
+   * Wochenendpreis: Liegt der Zeitraum innerhalb eines Wochenendes (Sa und So), kostet er höchstens
    * den Wochenendpreis der Burg (castle.pricing.weekendPackage).
    */
   weekendCap: {
     enabled: true,
     label: 'Wochenendpreis',
-    description: 'Freitag bis Sonntag zum Pauschalpreis: Abholung am Freitag, Rückgabe am Sonntagabend oder Montagfrüh.',
+    description: 'Samstag und Sonntag zum Pauschalpreis: Übergabe am Samstag, Rückgabe am Sonntagabend oder Montagfrüh.',
   },
 
   /**
@@ -151,24 +151,23 @@ export function getRentalDates(start: ISODate, end: ISODate = start): ISODate[] 
   return dates
 }
 
-/** Freitag des Wochenendes, zu dem der Tag gehört (nur für Fr, Sa, So). */
-function weekendFriday(date: ISODate): ISODate | undefined {
+/** Samstag des Wochenendes, zu dem der Tag gehört (nur für Sa und So). */
+function weekendSaturday(date: ISODate): ISODate | undefined {
   const weekday = weekdayOf(date)
-  if (weekday === 5) return date
-  if (weekday === 6) return addDays(date, -1)
-  if (weekday === 0) return addDays(date, -2)
+  if (weekday === 6) return date
+  if (weekday === 0) return addDays(date, -1)
   return undefined
 }
 
-/** Liegt der ganze Zeitraum innerhalb eines Wochenendes (Fr bis So)? */
+/** Liegt der ganze Zeitraum innerhalb eines Wochenendes (Sa und So)? */
 export function isWithinOneWeekend(start: ISODate, end: ISODate): boolean {
-  const friday = weekendFriday(start)
-  return friday !== undefined && end <= addDays(friday, 2)
+  const saturday = weekendSaturday(start)
+  return saturday !== undefined && end <= addDays(saturday, 1)
 }
 
-/** Ist der Zeitraum genau Freitag bis Sonntag? */
+/** Ist der Zeitraum genau Samstag und Sonntag? */
 export function isFullWeekend(start: ISODate, end: ISODate): boolean {
-  return weekdayOf(start) === 5 && end === addDays(start, 2)
+  return weekdayOf(start) === 6 && end === addDays(start, 1)
 }
 
 export type RangeCheck = 'ok' | 'end-before-start' | 'too-long'
@@ -260,29 +259,40 @@ export function calculatePrice(input: PriceInput): PriceResult {
   const dayTotal = firstLine.cents + (extraLine?.cents ?? 0)
   const weekendCents = toCents(castle.pricing.weekendPackage)
 
-  // Wochenendpreis als Obergrenze: Die Tage eines Wochenendes (Fr bis So) im Zeitraum kosten zusammen höchstens
+  // Genau Samstag und Sonntag: Dafür gilt der Wochenendpreis als eigener Pauschalpreis,
+  // unabhängig davon, ob er über oder unter Tagespreis plus Folgetag liegt.
+  const fixedWeekend = pricingConfig.weekendCap.enabled && isFullWeekend(date, endDate)
+
+  // Wochenendpreis als Obergrenze: Die Tage eines Wochenendes (Sa und So) im Zeitraum kosten zusammen höchstens
   // den Wochenendpreis. Gilt auch, wenn der Zeitraum über das Wochenende hinausgeht.
   let weekendDiscount = 0
-  if (pricingConfig.weekendCap.enabled) {
+  if (pricingConfig.weekendCap.enabled && !fixedWeekend) {
     const blocks = new Map<ISODate, number>()
     days.forEach((day, index) => {
-      const friday = weekendFriday(day)
-      if (!friday) return
+      const saturday = weekendSaturday(day)
+      if (!saturday) return
       const cents = index === 0 ? firstLine.cents : toCents(extraDayPrice(castle, day))
-      blocks.set(friday, (blocks.get(friday) ?? 0) + cents)
+      blocks.set(saturday, (blocks.get(saturday) ?? 0) + cents)
     })
-    for (const [friday, cents] of blocks) {
-      const blockDays = days.filter((day) => weekendFriday(day) === friday).length
+    for (const [saturday, cents] of blocks) {
+      const blockDays = days.filter((day) => weekendSaturday(day) === saturday).length
       if (blockDays > 1 && cents > weekendCents) weekendDiscount += cents - weekendCents
     }
   }
-  const weekendRateApplied = weekendDiscount > 0
+  const weekendRateApplied = fixedWeekend || weekendDiscount > 0
 
-  if (weekendRateApplied && isWithinOneWeekend(date, endDate)) {
+  if (fixedWeekend) {
     lines.push({
       id: 'rental',
       label: `Miete: ${pricingConfig.weekendCap.label}`,
-      detail: isFullWeekend(date, endDate) ? 'Freitag bis Sonntag' : 'günstiger als die einzelnen Tage',
+      detail: 'Samstag und Sonntag zusammen',
+      cents: weekendCents,
+    })
+  } else if (weekendRateApplied && isWithinOneWeekend(date, endDate)) {
+    lines.push({
+      id: 'rental',
+      label: `Miete: ${pricingConfig.weekendCap.label}`,
+      detail: 'günstiger als die einzelnen Tage',
       cents: dayTotal - weekendDiscount,
     })
   } else {
@@ -292,7 +302,7 @@ export function calculatePrice(input: PriceInput): PriceResult {
       lines.push({
         id: 'rental-weekend',
         label: 'Abzug Wochenendpreis',
-        detail: `Fr bis So höchstens ${formatEuroPlain(castle.pricing.weekendPackage)}`,
+        detail: `Sa und So höchstens ${formatEuroPlain(castle.pricing.weekendPackage)}`,
         cents: -weekendDiscount,
       })
     }

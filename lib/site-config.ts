@@ -104,7 +104,7 @@ export const siteConfig = {
     handoverTimes: {
       dayPickupFrom: '[Platzhalter: 9:00 Uhr]',
       dayReturnBy: '[Platzhalter: 10:00 Uhr am Folgetag]',
-      weekendPickup: '[Platzhalter: Freitag ab 15:00 Uhr]',
+      weekendPickup: '[Platzhalter: Samstag ab 9:00 Uhr]',
       weekendReturn: '[Platzhalter: Montag bis 10:00 Uhr]',
     },
     accessWidthMeters: 1.5,

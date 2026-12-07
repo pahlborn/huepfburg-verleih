@@ -62,7 +62,7 @@ export const faqItems: FaqItem[] = [
     id: 'abholzeiten',
     category: 'Buchung und Abholung',
     question: 'Wann hole ich die Burg ab und wann bringe ich sie zurück?',
-    answer: `Bei der Tagesmiete holen Sie die Burg ab ${handover.dayPickupFrom} ab und bringen sie bis ${handover.dayReturnBy} zurück. Wenn Sie Freitag bis Sonntag mieten, holen Sie sie ${handover.weekendPickup} ab und bringen sie ${handover.weekendReturn} zurück. Bei mehreren Tagen bringen Sie sie am Tag nach dem letzten Miettag zurück. Die genaue Uhrzeit stimmen wir nach der Buchung mit Ihnen ab.`,
+    answer: `Bei der Tagesmiete holen Sie die Burg ab ${handover.dayPickupFrom} ab und bringen sie bis ${handover.dayReturnBy} zurück. Wenn Sie das Wochenende mieten, holen Sie sie ${handover.weekendPickup} ab und bringen sie ${handover.weekendReturn} zurück. Bei mehreren Tagen bringen Sie sie am Tag nach dem letzten Miettag zurück. Die genaue Uhrzeit stimmen wir nach der Buchung mit Ihnen ab.`,
   },
   {
     id: 'vorabend',
@@ -330,7 +330,7 @@ export const faqItems: FaqItem[] = [
     category: 'Zahlung und Stornierung',
     question: 'Was kostet ein komplettes Wochenende?',
     answer:
-      `Freitag bis Sonntag kostet die Wochenendpauschale: ${weekendList}. Dazu kommen die Liefergebühr Ihrer Zone und, wenn Sie möchten, ein Safety-Set. Alle Beträge stehen beim Buchen untereinander, bevor Sie bestellen – es kommt nichts im Telefonat dazu.`,
+      `Samstag und Sonntag zusammen kosten die Wochenendpauschale: ${weekendList}. Dazu kommen die Liefergebühr Ihrer Zone und, wenn Sie möchten, ein Safety-Set. Alle Beträge stehen beim Buchen untereinander, bevor Sie bestellen – es kommt nichts im Telefonat dazu.`,
     featured: true,
   },
   {

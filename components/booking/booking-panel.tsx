@@ -109,7 +109,7 @@ export function BookingPanel({ castle, bookedDates, today, initialDate, initialE
             an. Jeder Folgetag kostet {Math.round(pricingConfig.extraDayFactor * 100)} % seines Tagespreises, ab{' '}
             {formatCents(Math.round(castle.pricing.weekday * pricingConfig.extraDayFactor) * 100)}.
             {pricingConfig.weekendCap.enabled
-              ? ` Freitag bis Sonntag kostet höchstens den Wochenendpreis von ${formatCents(castle.pricing.weekendPackage * 100)}.`
+              ? ` Samstag und Sonntag zusammen kosten höchstens den Wochenendpreis von ${formatCents(castle.pricing.weekendPackage * 100)}.`
               : ''}
           </p>
           <AvailabilityCalendar start={date} end={endDate} onChange={handleRange} bookedDates={bookedDates} today={today} />

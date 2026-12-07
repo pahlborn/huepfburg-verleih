@@ -32,10 +32,9 @@ export default function PricesPage() {
             Mietpreise
           </h2>
           <p className="max-w-3xl leading-relaxed text-muted-foreground">
-            Montag bis Donnerstag gilt der Wochentag-Preis, Freitag bis Sonntag und an gesetzlichen Feiertagen der
-            Wochenend-Preis. Sie können auch mehrere Tage am Stück mieten: Jeder Folgetag kostet{' '}
-            {Math.round(pricingConfig.extraDayFactor * 100)} % seines Tagespreises. Freitag bis Sonntag kostet höchstens
-            den {pricingConfig.weekendCap.label}. {pricingConfig.weekendCap.description}
+            Der Tagespreis gilt an jedem Wochentag. Sie können auch mehrere Tage am Stück mieten: Jeder Folgetag kostet{' '}
+            {Math.round(pricingConfig.extraDayFactor * 100)} % des Tagespreises. Samstag und Sonntag zusammen kosten
+            höchstens den {pricingConfig.weekendCap.label}. {pricingConfig.weekendCap.description}
           </p>
           <div
             className="overflow-x-auto rounded-3xl border bg-card"
@@ -51,16 +50,13 @@ export default function PricesPage() {
                     Hüpfburg
                   </th>
                   <th scope="col" className={headCell}>
-                    Mo bis Do
-                  </th>
-                  <th scope="col" className={headCell}>
-                    Fr bis So / Feiertag
+                    Tagespreis
                   </th>
                   <th scope="col" className={headCell}>
                     Folgetag
                   </th>
                   <th scope="col" className={headCell}>
-                    Fr bis So zusammen
+                    Sa + So zusammen
                   </th>
                   <th scope="col" className={headCell}>
                     Kaution
@@ -74,10 +70,8 @@ export default function PricesPage() {
                       {castle.name}
                       <span className="block text-sm font-normal text-muted-foreground">Größe: {castle.size}</span>
                     </th>
-                    <td className={cell}>{formatEuro(castle.pricing.weekday)}</td>
                     <td className={cell}>{formatEuro(castle.pricing.weekend)}</td>
                     <td className={cell}>
-                      {formatEuro(Math.round(castle.pricing.weekday * pricingConfig.extraDayFactor))} bis{' '}
                       {formatEuro(Math.round(castle.pricing.weekend * pricingConfig.extraDayFactor))}
                     </td>
                     <td className={cell}>{formatEuro(castle.pricing.weekendPackage)}</td>

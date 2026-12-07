@@ -151,7 +151,7 @@ footer { color: var(--muted); font-size: 0.82rem; max-width: 96ch; }
     <div class="card">
       <div class="controls">
         <label class="ctrl"><span>Mietzeitraum</span>
-          <select id="zeit"><option value="1" selected>1 Tag</option><option value="3">Freitag bis Sonntag</option></select></label>
+          <select id="zeit"><option value="1" selected>1 Tag</option><option value="2">Samstag und Sonntag</option></select></label>
         <label class="ctrl"><span>Übergabe</span>
           <select id="uebergabe"><option value="liefer" selected>geliefert mit Auf- und Abbau</option><option value="selbst">Selbstabholung</option></select></label>
         <label class="ctrl"><span>Lieferort</span><select id="ziel"></select></label>
@@ -414,8 +414,8 @@ function rechne() {
   const tag = Number($("p-tag").value), we = Number($("p-we").value), paket = Number($("p-paket").value);
 
   const mein = [];
-  if (tage === 3) mein.push(["Wochenendpauschale Fr–So", paket]);
-  else mein.push(["Mietpreis 1 Tag (Fr–So)", we]);
+  if (tage === 2) mein.push(["Wochenendpauschale Sa + So", paket]);
+  else mein.push(["Mietpreis 1 Tag", we]);
   if (liefern) mein.push([`Lieferung inkl. Auf- und Abbau`, Number($("ziel").value)]);
   const pk = $("paket").value;
   if (pk) {
@@ -431,8 +431,8 @@ function rechne() {
   const basis = (b.gl != null && liefern) ? b.gl : b.p;
   const tagpreis = ust ? basis * 1.19 : basis;
   const ihr = [];
-  const tageTxt = tage === 3 ? `${b.pa}, 3 Tage (Folgetage ${Math.round(f * 100)} %)` : b.pa;
-  const mietsumme = tage === 3 ? tagpreis * (1 + 2 * f) : tagpreis;
+  const tageTxt = tage === 2 ? `${b.pa}, 2 Tage (Folgetag ${Math.round(f * 100)} %)` : b.pa;
+  const mietsumme = tage === 2 ? tagpreis * (1 + f) : tagpreis;
   ihr.push([`${b.n} – ${tageTxt}${ust ? ", aus netto" : ""}`, mietsumme]);
   if (liefern && b.gl == null) {
     const z = a.id === "lo" ? 50 : a.id === "ing" ? 100 : a.id === "hm" ? 0 : null;
@@ -450,8 +450,8 @@ function rechne() {
       ? `Wir sind <strong style="color:var(--good)">${eur(-diff)} günstiger</strong> als ${esc(a.name)} – ${eur(sWir)} gegen ${eur(sSie)}.`
       : `Wir sind <strong style="color:var(--bad)">${eur(diff)} teurer</strong> als ${esc(a.name)} – ${eur(sWir)} gegen ${eur(sSie)}.`;
   $("annahmen").textContent =
-    `Annahmen in dieser Rechnung: ${tage === 3 ? "drei Miettage" : "ein Miettag"}; ` +
-    `bei uns gilt für Fr–So die Pauschale, beim Wettbewerber ${Math.round(f * 100)} % des Tagespreises je Folgetag, weil keiner der drei direkten Wettbewerber einen Wochenendpreis veröffentlicht. ` +
+    `Annahmen in dieser Rechnung: ${tage === 2 ? "zwei Miettage, Samstag und Sonntag" : "ein Miettag"}; ` +
+    `bei uns gilt für Sa + So die Pauschale, beim Wettbewerber ${Math.round(f * 100)} % des Tagespreises für den Folgetag, weil keiner der direkten Wettbewerber einen Wochenendpreis veröffentlicht. ` +
     `${b.st === "netto" ? "Die Preise dieses Anbieters sind netto" + ($("umust").value === "1" ? " und hier mit 19 % auf brutto gerechnet." : " und werden unverändert angezeigt.") : "Die Preise dieses Anbieters sind Endpreise."} ` +
     `Der einzige Anbieter in der Liste mit veröffentlichtem Wochenendpreis ist Ingolstadt: 270 € für Sa + So gegen 170 € am Tag, also 159 % von einem Tagespreis. ` +
     `Wir weisen als Kleinunternehmer nach § 19 UStG keine Umsatzsteuer aus. Kaution und Betreuung sind in keiner der beiden Spalten enthalten.`;
