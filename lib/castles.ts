@@ -138,36 +138,37 @@ export const castles: Castle[] = [
     ],
   },
   {
-    // Quelle: kiddyfun.de, "Hüpfburg 6x5 m - Clown" (Lieferumfang: "Clown XL"), Stand 21.10.2026.
-    // Gebläse ist beim Händler nicht dabei und wird separat gekauft (empfohlen: 1,1 kW Abgabeleistung).
+    // Quelle: huepfburgenwelt.de, "Hüpfburg klatschender Clown Standard" (JB Inflatables,
+    // Art. 01.020.034.001), Stand 07.12.2026. Vorher war hier die Kiddyfun-Burg 6 × 5 m
+    // eingetragen; nach der Umstellung auf JB sind Maße, Gewicht und Kapazität korrigiert.
+    // ACHTUNG: Die beiden Bilder zeigen noch die alte Kiddyfun-Burg und müssen ersetzt werden.
     slug: 'clown-xl',
-    name: 'Clown XL',
+    name: 'Clown',
     size: 'groß',
     isPlaceholder: false,
-    teaser: 'Unsere große Burg mit Clown auf dem Dach und viel Sprungfläche.',
+    teaser: 'Unsere große Burg mit klatschendem Clown auf dem Dach, für bis zu 10 Kinder.',
     description:
       'Der Clown oben auf der Burg lacht den Kindern schon von Weitem entgegen. Die große Sprungfläche bietet viel Platz, das Dach schützt bei starker Sonne und leichtem Regen. Ideal für größere Kindergeburtstage, Vereins- und Gartenfeste.',
-    highlights: ['Große Sprungfläche, 6 × 5 m', 'Mit Dach als Sonnen- und Regenschutz', 'Für größere Feste', 'Lieferung mit Aufbau empfohlen'],
-    // Händler: "6m x 5m x 4,5m", Achsen nicht beschriftet.
-    dimensionsMeters: { length: 6, width: 5, height: 4.5 },
-    // Kiddyfun nennt weder Personenzahl noch Alter [PRÜFEN nach Kauf].
+    highlights: ['Bis zu 10 Kinder gleichzeitig', 'Mit Dach und 3D-Clown', 'Aufbau in ca. 10 Minuten', 'Zertifikat einer Prüfstelle nach EN 14960'],
+    // Händler: "5,2 x 4 x 5,2 m", Achsen nicht beschriftet. Höhe inklusive Clownfigur.
+    dimensionsMeters: { length: 5.2, width: 4, height: 5.2 },
     ageRange: null,
-    maxPersons: null,
-    spaceRequired: 'Burg 6 × 5 m, dazu rundum mind. 1,8 m frei und vor dem Eingang mind. 3,5 m (Vorgabe nach EN 14960)',
+    maxPersons: 10,
+    spaceRequired: 'Burg 5,2 × 4 m, dazu rundum mind. 1,8 m frei und vor dem Eingang mind. 3,5 m (Vorgabe nach EN 14960)',
     power: '230 V, 1 Gebläse (1,1 kW)',
-    weightKg: 150,
-    packSize: 'ca. 120 × 80 × 80 cm',
-    transport: 'Packmaß ca. 120 × 80 × 80 cm, ca. 150 kg: Transporter oder Anhänger und drei Personen zum Tragen. Wir empfehlen die Lieferung mit Aufbau',
-    // Händler nennt keine Aufbauzeit; Richtwert anderer Verleiher für 6 × 5 m [PRÜFEN].
-    setupTime: 'ca. 20 bis 30 Minuten',
-    material: 'PVC 0,55 mm, mehrfach vernäht, große verdeckte Reißverschlüsse zum Ablassen der Luft',
-    safety: 'gefertigt nach DIN EN 14960 (laut Händler), jährliche Prüfung durch unabhängige Prüfstelle',
+    weightKg: 95,
+    packSize: 'ca. 70 × 100 cm',
+    transport: 'Packmaß ca. 70 × 100 cm, 95 kg: Kombi oder Transporter, zwei Personen zum Tragen',
+    setupTime: 'ca. 10 Minuten',
+    material: 'PVC-Plane mit 9×9-Gewebe, mehrfach vernäht und verstärkt',
+    safety: 'nach EN 14960, mit Zertifikat einer Prüfstelle, Zulassungsbescheinigung im Lieferumfang, jährliche Prüfung durch unabhängige Prüfstelle',
     included: [...standardIncluded, 'Reparaturset'],
     // Preise 07.12.2026: Wochenendpauschale 169 €.
     pricing: { weekday: 119, weekend: 135, weekendPackage: 169, deposit: 200 },
     images: [
+      // PLATZHALTER: zeigen noch die Kiddyfun-Burg 6 × 5 m, nicht den JB-Clown.
       { src: '/castles/clown-xl/1.jpg', alt: 'Große Hüpfburg mit Dach in Rot, Blau und Gelb, obenauf ein Clown mit blauem Hut und Händen', credit: kiddyfun },
-      { src: '/castles/clown-xl/2.jpg', alt: 'Clown XL von hinten mit Gebläseanschluss', credit: kiddyfun },
+      { src: '/castles/clown-xl/2.jpg', alt: 'Clown-Hüpfburg von hinten mit Gebläseanschluss', credit: kiddyfun },
     ],
   },
 ]

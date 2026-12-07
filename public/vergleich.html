@@ -1,0 +1,1679 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Wettbewerbsvergleich Hüpfburgen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>
+/* Wettbewerbsvergleich: Rohdaten der Anbieter, OpenStreetMap-Karte, Rechner.
+   Die Tabelle enthält nur veröffentlichte Angaben. Alles Gerechnete steht im Rechner und ist dort als solches gekennzeichnet. */
+:root {
+  --bg: #f5f7fa; --surface: #ffffff; --fg: #172033; --muted: #5b6577; --line: #dde3ec;
+  --accent: #1d5fc4; --accent-soft: #e3ecfb; --sun: #f2b705; --sun-soft: #fdf3cf;
+  --good: #1f8a4c; --good-soft: #e1f3e8; --warn: #a86a00; --warn-soft: #fbefd6; --bad: #b42318; --bad-soft: #fde7e5;
+  --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Instrument Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-data: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f141d; --surface: #161d29; --fg: #e7ecf4; --muted: #9aa6b8; --line: #2a3446;
+    --accent: #6fa3ff; --accent-soft: #1c2b47; --sun: #f5c842; --sun-soft: #3a3115;
+    --good: #5fd18e; --good-soft: #15301f; --warn: #f0b44c; --warn-soft: #36290f; --bad: #ff8a7a; --bad-soft: #3a1714;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f141d; --surface: #161d29; --fg: #e7ecf4; --muted: #9aa6b8; --line: #2a3446;
+  --accent: #6fa3ff; --accent-soft: #1c2b47; --sun: #f5c842; --sun-soft: #3a3115;
+  --good: #5fd18e; --good-soft: #15301f; --warn: #f0b44c; --warn-soft: #36290f; --bad: #ff8a7a; --bad-soft: #3a1714;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.55; padding-inline: 16px; padding-block: 20px 48px; margin: 0; }
+.wrap { max-width: 1180px; margin-inline: auto; display: flex; flex-direction: column; gap: 26px; }
+h1, h2, h3 { font-family: var(--font-display); margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+h1 { font-size: clamp(1.7rem, 3.6vw, 2.5rem); font-weight: 800; line-height: 1.08; }
+h2 { font-size: 1.35rem; font-weight: 700; }
+h3 { font-size: 1rem; font-weight: 700; }
+p { margin: 0; }
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.num { font-family: var(--font-data); font-variant-numeric: tabular-nums; }
+.eyebrow { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
+.lead { color: var(--muted); max-width: 86ch; }
+.topnav { display: flex; flex-wrap: wrap; gap: 6px; }
+.topnav a { text-decoration: none; font-weight: 600; font-size: 0.88rem; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
+.topnav a[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+header { display: flex; flex-direction: column; gap: 8px; }
+section { display: flex; flex-direction: column; gap: 14px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+#map { height: 520px; border-radius: 12px; z-index: 0; }
+.leaflet-container { font-family: var(--font-body); background: var(--bg); }
+.pin { border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end; }
+.ctrl { display: flex; flex-direction: column; gap: 4px; }
+.ctrl > span { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; }
+select, input[type="text"], input[type="number"] { font: inherit; font-size: 0.9rem; padding: 6px 9px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
+input[type="number"] { width: 7.5rem; font-family: var(--font-data); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font: inherit; font-size: 0.82rem; font-weight: 600; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip .n { font-family: var(--font-data); opacity: 0.7; font-weight: 400; }
+.table-box { overflow: auto; max-height: 72vh; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.86rem; min-width: 900px; }
+th, td { text-align: left; padding: 8px 11px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { background: var(--bg); font-weight: 700; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); position: sticky; top: 0; z-index: 1; }
+th[data-sort] { cursor: pointer; user-select: none; white-space: nowrap; }
+th[data-sort]:hover { color: var(--fg); }
+tr:last-child td { border-bottom: 0; }
+td.n, th.n { text-align: right; font-family: var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.wir td { background: var(--good-soft); }
+.leer { color: var(--muted); }
+.tag { display: inline-block; font-size: 0.68rem; font-weight: 700; padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
+.tag.wir { background: var(--good-soft); color: var(--good); }
+.tag.direkt { background: var(--bad-soft); color: var(--bad); }
+.tag.regional { background: var(--accent-soft); color: var(--accent); }
+.tag.fern { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+.tag.nicht { background: var(--warn-soft); color: var(--warn); }
+.tag.inaktiv { background: var(--bg); color: var(--muted); border: 1px dashed var(--line); }
+.calc { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.side { border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; background: var(--bg); }
+.side.wir { background: var(--good-soft); border-color: var(--good); }
+.rows { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; }
+.row { display: flex; justify-content: space-between; gap: 12px; }
+.row span:last-child { font-family: var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.row.sum { border-top: 1px solid var(--line); margin-top: 5px; padding-top: 6px; font-weight: 700; font-size: 1.05rem; }
+.row.sub { color: var(--muted); font-size: 0.82rem; }
+.verdict { font-family: var(--font-display); font-size: 1.1rem; font-weight: 700; }
+.pricegrid { display: grid; grid-template-columns: 1fr auto auto auto; gap: 6px 10px; align-items: center; font-size: 0.86rem; }
+.pricegrid span { color: var(--muted); }
+.pricegrid input { width: 5.5rem; }
+.note { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--sun); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+footer { color: var(--muted); font-size: 0.82rem; max-width: 96ch; }
+@media (max-width: 640px) { #map { height: 380px; } }
+</style>
+</head>
+<body>
+
+
+<div class="wrap">
+  <nav class="topnav" aria-label="Einkaufsseiten">
+    <a href="einkauf-eu.html">Hüpfburgen kaufen</a>
+    <a href="zubehoer-eu.html">Zubehör und Gebläse</a>
+    <a href="merkliste.html">Merkliste</a>
+    <a href="korb.html">Korb</a>
+    <a href="wettbewerb.html">Wettbewerb</a>
+    <a href="vergleich.html" aria-current="page">Preisvergleich</a>
+  </nav>
+
+  <header>
+    <span class="eyebrow">Anbieter und Preise im Umland · Stand <span id="stand"></span></span>
+    <h1>Was die Nachbarn verlangen – Burg für Burg</h1>
+    <p class="lead">Jede Zeile ist eine Burg, die ein Anbieter tatsächlich vermietet, mit den Angaben, die auf seiner eigenen Seite stehen. Was dort fehlt, bleibt leer statt geschätzt. Gerechnet wird nur im Rechner unten, und dort bestimmst du die Annahmen selbst.</p>
+  </header>
+
+  <section aria-labelledby="h-karte">
+    <h2 id="h-karte">Karte</h2>
+    <div class="card">
+      <div id="map"></div>
+      <div class="controls">
+        <label class="ctrl"><span>Lieferzonen einblenden</span>
+          <select id="zonen"><option value="1">ja</option><option value="0">nein</option></select></label>
+        <p class="lead" style="flex:1;min-width:16rem;font-size:0.84rem">Grün ist unser Standort. Rot sind die drei direkten Wettbewerber unter 25 km, blau regionale Anbieter, grau weiter entfernte, gelb nicht gewerbliche Verleiher. Klick auf einen Punkt zeigt Preisbasis, Lieferung und Mietzeitraum.</p>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-tab">
+    <h2 id="h-tab">Alle Burgen im Umkreis</h2>
+    <div class="card">
+      <div class="controls">
+        <label class="ctrl"><span>Suche</span><input type="text" id="q" placeholder="Burgname oder Anbieter"></label>
+        <label class="ctrl"><span>Umkreis</span>
+          <select id="umkreis"><option value="999">alle</option><option value="25">bis 25 km</option><option value="40">bis 40 km</option><option value="60">bis 60 km</option></select></label>
+        <label class="ctrl"><span>Nur Zeilen mit</span>
+          <select id="nur"><option value="">allen Zeilen</option><option value="p">Preis</option><option value="k">Kinderzahl</option><option value="m">Maßen</option></select></label>
+        <label class="ctrl"><span>Nettopreise umrechnen</span>
+          <select id="umust"><option value="1">auf brutto (19 %)</option><option value="0">anzeigen wie veröffentlicht</option></select></label>
+      </div>
+      <div class="chips" id="f-anbieter"></div>
+      <div class="table-box"><table>
+        <thead><tr>
+          <th data-sort="a">Anbieter</th><th data-sort="n">Burg</th><th class="n" data-sort="km">km</th>
+          <th class="n" data-sort="fl">Maße</th><th class="n" data-sort="fl2">m²</th>
+          <th class="n" data-sort="k">Kinder</th><th class="n" data-sort="p">Preis</th><th>Basis</th>
+          <th class="n" data-sort="gl">geliefert</th><th class="n" data-sort="pk">€ je Kind</th><th>Anmerkung</th>
+        </tr></thead>
+        <tbody id="t-burgen"></tbody>
+      </table></div>
+      <p class="lead" style="font-size:0.84rem">„€ je Kind“ steht nur dort, wo der Anbieter selbst eine Kinderzahl nennt. <span id="kcount"></span></p>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-rechner">
+    <h2 id="h-rechner">Rechner: unser Angebot gegen eines ihrer Angebote</h2>
+    <p class="lead">Links unsere Burg mit unseren Preisen – die Felder sind änderbar, probiere aus, was passiert. Rechts eine beliebige Burg eines Wettbewerbers. Beide Seiten rechnen mit denselben Annahmen, die du darunter setzt.</p>
+    <div class="card">
+      <div class="controls">
+        <label class="ctrl"><span>Mietzeitraum</span>
+          <select id="zeit"><option value="1" selected>1 Tag</option><option value="3">Freitag bis Sonntag</option></select></label>
+        <label class="ctrl"><span>Übergabe</span>
+          <select id="uebergabe"><option value="liefer" selected>geliefert mit Auf- und Abbau</option><option value="selbst">Selbstabholung</option></select></label>
+        <label class="ctrl"><span>Lieferort</span><select id="ziel"></select></label>
+        <label class="ctrl"><span>Fallschutz bei uns</span>
+          <select id="paket"><option value="">ohne Paket</option><option value="set1" selected>Safety-Set 1</option><option value="set2">Safety-Set 2</option></select></label>
+        <label class="ctrl"><span>Folgetag beim Wettbewerber in % des Tagespreises</span>
+          <input type="number" id="faktor" value="100" min="0" max="200" step="5"></label>
+      </div>
+      <div class="calc">
+        <div class="side wir">
+          <h3>Wir</h3>
+          <label class="ctrl"><span>Burg</span><select id="meine"></select></label>
+          <div class="pricegrid" id="meinepreise"></div>
+          <div class="rows" id="r-wir"></div>
+        </div>
+        <div class="side">
+          <h3>Wettbewerber</h3>
+          <label class="ctrl"><span>Burg</span><select id="ihre"></select></label>
+          <div class="rows" id="r-sie"></div>
+        </div>
+      </div>
+      <p class="verdict" id="verdict"></p>
+      <p class="lead" style="font-size:0.84rem" id="annahmen"></p>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-luecken">
+    <h2 id="h-luecken">Was die Anbieter nicht veröffentlichen</h2>
+    <div class="table-box"><table>
+      <thead><tr><th>Anbieter</th><th class="n">km</th><th class="n">Burgen</th><th>Preisbasis</th><th>Lieferung</th><th>Mietzeitraum</th><th class="n">mit Kinderzahl</th><th class="n">mit Maßen</th></tr></thead>
+      <tbody id="t-anbieter"></tbody>
+    </table></div>
+  </section>
+
+  <footer id="quellen"></footer>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+const D = {
+ "stand": "7. Dezember 2026",
+ "wir": {
+  "ort": "Haimhausen",
+  "lat": 48.3103,
+  "lon": 11.5536
+ },
+ "zonen": [
+  {
+   "km": 10,
+   "n": "Zone 1",
+   "p": 79
+  },
+  {
+   "km": 25,
+   "n": "Zone 2",
+   "p": 109
+  },
+  {
+   "km": 40,
+   "n": "Zone 3",
+   "p": 139
+  }
+ ],
+ "pakete": [
+  {
+   "id": "set1",
+   "n": "Safety-Set 1",
+   "klein": 58,
+   "gross": 68,
+   "inhalt": "Fallschutzmatten (klein 5, groß 6), 2 Warnwesten, Windmesser"
+  },
+  {
+   "id": "set2",
+   "n": "Safety-Set 2 (harter Boden)",
+   "klein": 132,
+   "gross": 179,
+   "inhalt": "Set 1 plus Wassersäcke, 160 kg je Ankerpunkt"
+  }
+ ],
+ "unsere": [
+  {
+   "n": "Mini-Zirkus mit Dach",
+   "gr": "klein",
+   "tag": 89,
+   "we": 99,
+   "paket": 129,
+   "k": 4,
+   "ek": 1220
+  },
+  {
+   "n": "Partyburg",
+   "gr": "gross",
+   "tag": 109,
+   "we": 119,
+   "paket": 149,
+   "k": 10,
+   "ek": 1588
+  },
+  {
+   "n": "Clown Standard",
+   "gr": "gross",
+   "tag": 119,
+   "we": 135,
+   "paket": 169,
+   "k": 10,
+   "ek": 1985
+  }
+ ],
+ "anbieter": [
+  {
+   "id": "wir",
+   "name": "Hüpfburg-Verleih Ahlborn",
+   "ort": "Haimhausen",
+   "lat": 48.3103,
+   "lon": 11.5536,
+   "rolle": "wir",
+   "steuer": "keine USt. (Kleinunternehmer §19)",
+   "lieferung": "Zonenpauschale inkl. Auf- und Abbau: 79 € bis 10 km, 109 € bis 25 km, 139 € bis 40 km",
+   "zeitraum": "Mo–Do Tagespreis, Fr–So Tagespreis, Fr–So zusammen Wochenendpauschale",
+   "url": null
+  },
+  {
+   "id": "hm",
+   "name": "Hüpfburg München",
+   "ort": "München Stadt",
+   "lat": 48.1374,
+   "lon": 11.5755,
+   "rolle": "direkt",
+   "steuer": "brutto (inkl. 19 % USt.)",
+   "lieferung": "Lieferung und Abholung im Stadtgebiet München im Preis enthalten; Auf- und Abbauservice auf Anfrage zusätzlich",
+   "zeitraum": "pro Tag; Selbstabholung nach Absprache oft schon am Vorabend",
+   "url": "https://huepfburg-muenchen.de/"
+  },
+  {
+   "id": "mh",
+   "name": "Münchner Hüpfer",
+   "ort": "Ismaning",
+   "lat": 48.2256,
+   "lon": 11.6708,
+   "rolle": "direkt",
+   "steuer": "brutto",
+   "lieferung": "Im Umkreis 15 km: Lieferung/Aufbau 65 €, Abbau/Abholung 90 €; als Komplettpreis ausgewiesen. Darüber Entfernungspauschale",
+   "zeitraum": "pro Tag; Selbstabholung ab 9 Uhr, Rückgabe bis 20 Uhr; geliefert Aufbau ab 8–10 Uhr, Abbau bis 18 Uhr",
+   "url": "https://www.muenchner-huepfer.de/preise-angebote"
+  },
+  {
+   "id": "lo",
+   "name": "Lorenz Hüpfburg",
+   "ort": "Eichenried (Moosinning)",
+   "lat": 48.2772,
+   "lon": 11.8186,
+   "rolle": "direkt",
+   "steuer": "netto zzgl. USt.",
+   "lieferung": "Lieferservice inkl. Auf- und Abbau 50 € Grundpreis; ab 50 km zusätzlich 0,60 €/km, Hin- und Rückfahrt bei Mehrtagesbuchungen doppelt",
+   "zeitraum": "Tagespreise; Betreuung 35 €/Stunde und Person; Mengenrabatt auf Anfrage",
+   "url": "http://lorenz-huepfburg.de/preisuebersicht/"
+  },
+  {
+   "id": "lejo",
+   "name": "LeJo Eventverleih",
+   "ort": "Unterhaching",
+   "lat": 48.0656,
+   "lon": 11.6169,
+   "rolle": "regional",
+   "steuer": "keine Preise veröffentlicht",
+   "lieferung": "Lieferung, Aufbau und Betreuung nach Wunsch, keine Preise genannt",
+   "zeitraum": "nicht veröffentlicht",
+   "url": "https://www.lejoeventverleih.de/huepfburgen/"
+  },
+  {
+   "id": "frosch",
+   "name": "Hüpfburg Frosch",
+   "ort": "Gilching",
+   "lat": 48.1106,
+   "lon": 11.2992,
+   "rolle": "regional",
+   "steuer": "Einzelpreise je Burg",
+   "lieferung": "nach Anfrage",
+   "zeitraum": "nicht veröffentlicht",
+   "url": null
+  },
+  {
+   "id": "sf",
+   "name": "Spiel & Fest",
+   "ort": "Euernbach (Scheyern)",
+   "lat": 48.5033,
+   "lon": 11.4581,
+   "rolle": "regional",
+   "steuer": "keine Preise veröffentlicht",
+   "lieferung": "nach Absprache",
+   "zeitraum": "nicht veröffentlicht",
+   "url": "https://www.spielundfest.de/"
+  },
+  {
+   "id": "ing",
+   "name": "Ingolstadt Hüpfburgverleih",
+   "ort": "Ingolstadt",
+   "lat": 48.7665,
+   "lon": 11.4258,
+   "rolle": "fern",
+   "steuer": "brutto",
+   "lieferung": "100 € pauschal bis 30 km inkl. Auf- und Abbau, jeder weitere Kilometer 1 €; Fallschutzmatten im Eingangsbereich, Windmessung und Verankerung sind Teil des Aufbauservice",
+   "zeitraum": "Tagespreis und eigener Wochenendpreis (Sa + So)",
+   "url": "https://ingolstadt-huepfburgverleih.de/huepfburgen-mieten/"
+  },
+  {
+   "id": "lech",
+   "name": "Lechhüpfer",
+   "ort": "Penzing bei Landsberg",
+   "lat": 48.0581,
+   "lon": 10.9222,
+   "rolle": "fern",
+   "steuer": "„ab“-Preise, Steuerangabe fehlt",
+   "lieferung": "Lieferung und Aufbau im Raum Landsberg, Augsburg und Fürstenfeldbruck, keine Preise genannt",
+   "zeitraum": "pro Tag",
+   "url": "https://lechhuepfer.de/huepfburgen"
+  },
+  {
+   "id": "gaudi",
+   "name": "Gaudihüpfer",
+   "ort": "Garching an der Alz",
+   "lat": 48.1172,
+   "lon": 12.5736,
+   "rolle": "fern",
+   "steuer": "brutto",
+   "lieferung": "Preis nach Entfernung auf Anfrage, Aufbau 89 €",
+   "zeitraum": "pro Tag",
+   "url": "https://www.gaudihuepfer.de/huepfburg-mieten-erding/"
+  },
+  {
+   "id": "kjrd",
+   "name": "Kreisjugendring Dachau",
+   "ort": "Dachau",
+   "lat": 48.26,
+   "lon": 11.4342,
+   "rolle": "nicht gewerblich",
+   "steuer": "brutto",
+   "lieferung": "keine Anlieferung",
+   "zeitraum": "Materialverleih für Vereine und Jugendgruppen",
+   "url": "https://www.kjr-dachau.de/jugendverbaende/materialvermietung"
+  },
+  {
+   "id": "kjrp",
+   "name": "Kreisjugendring Pfaffenhofen",
+   "ort": "Pfaffenhofen a. d. Ilm",
+   "lat": 48.5311,
+   "lon": 11.5069,
+   "rolle": "nicht gewerblich",
+   "steuer": "nicht veröffentlicht",
+   "lieferung": "nicht veröffentlicht",
+   "zeitraum": "Verleih an Gruppen und Vereine",
+   "url": "https://kjr-pfaffenhofen.de/2024/05/03/huepfburgen/"
+  },
+  {
+   "id": "fs",
+   "name": "Hüpfburg Freising",
+   "ort": "Freising",
+   "lat": 48.4028,
+   "lon": 11.7489,
+   "rolle": "inaktiv",
+   "steuer": "unbekannt",
+   "lieferung": "unbekannt",
+   "zeitraum": "unbekannt",
+   "url": null
+  }
+ ],
+ "burgen": [
+  {
+   "a": "wir",
+   "n": "Mini-Zirkus mit Dach",
+   "l": 4.0,
+   "w": 3.1,
+   "h": 2.8,
+   "k": 4,
+   "kq": "Hersteller JB: max. 4 Personen",
+   "p": 129,
+   "pa": "Fr–So zusammen",
+   "st": "ohne USt.",
+   "gl": null,
+   "hw": null
+  },
+  {
+   "a": "wir",
+   "n": "Partyburg (Party Standard)",
+   "l": 5.2,
+   "w": 4.0,
+   "h": 5.5,
+   "k": 10,
+   "kq": "Hersteller JB: max. 10 Personen",
+   "p": 149,
+   "pa": "Fr–So zusammen",
+   "st": "ohne USt.",
+   "gl": null,
+   "hw": null
+  },
+  {
+   "a": "wir",
+   "n": "Clown Standard",
+   "l": 5.2,
+   "w": 4.0,
+   "h": 5.2,
+   "k": 10,
+   "kq": "Hersteller JB: max. 10 Personen",
+   "p": 169,
+   "pa": "Fr–So zusammen",
+   "st": "ohne USt.",
+   "gl": null,
+   "hw": null
+  },
+  {
+   "a": "hm",
+   "n": "Kleines Schlösschen",
+   "l": 3.65,
+   "w": 2.65,
+   "h": 2.0,
+   "k": 4,
+   "kq": "Kategorie-Text: max. 3–4 Kinder bis 4 Jahre",
+   "p": 165,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 165,
+   "hw": null
+  },
+  {
+   "a": "hm",
+   "n": "Abenteuerland",
+   "l": 5.6,
+   "w": 2.55,
+   "h": 1.9,
+   "k": 4,
+   "kq": "Kategorie-Text: max. 3–4 Kinder bis 4 Jahre",
+   "p": 165,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 165,
+   "hw": null
+  },
+  {
+   "a": "hm",
+   "n": "Kleine Lokomotive",
+   "l": 5.2,
+   "w": 2.45,
+   "h": 1.9,
+   "k": 4,
+   "kq": "Kategorie-Text: max. 3–4 Kinder bis 4 Jahre",
+   "p": 165,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 165,
+   "hw": null
+  },
+  {
+   "a": "hm",
+   "n": "Dalmatiner",
+   "l": 3.0,
+   "w": 4.0,
+   "h": null,
+   "k": 4,
+   "kq": "Kategorie-Text: max. 3–4 Kinder bis 4 Jahre",
+   "p": 165,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 165,
+   "hw": null
+  },
+  {
+   "a": "hm",
+   "n": "Paw Patrol",
+   "l": 4,
+   "w": 4,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": 249,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 249,
+   "hw": null
+  },
+  {
+   "a": "hm",
+   "n": "Hase",
+   "l": 4,
+   "w": 5,
+   "h": 4.5,
+   "k": null,
+   "kq": null,
+   "p": 249,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 249,
+   "hw": null
+  },
+  {
+   "a": "hm",
+   "n": "Einhorn",
+   "l": 4,
+   "w": 5,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": 249,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 249,
+   "hw": null
+  },
+  {
+   "a": "hm",
+   "n": "Mittelalterliche Ritterburg",
+   "l": 5,
+   "w": 3.5,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": 249,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 249,
+   "hw": null
+  },
+  {
+   "a": "hm",
+   "n": "Tiger",
+   "l": 3,
+   "w": 4,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": 249,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 249,
+   "hw": null
+  },
+  {
+   "a": "hm",
+   "n": "Elefant und seine Freunde",
+   "l": 4.5,
+   "w": 4,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": 249,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 249,
+   "hw": null
+  },
+  {
+   "a": "hm",
+   "n": "Feuerwehr-Auto mittelgroß",
+   "l": 3,
+   "w": 4,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": 249,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 249,
+   "hw": null
+  },
+  {
+   "a": "hm",
+   "n": "Feuerwehr-Einsatzstelle mittelgroß",
+   "l": 5,
+   "w": 3.5,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": 249,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 249,
+   "hw": null
+  },
+  {
+   "a": "hm",
+   "n": "Dalmatiner 4x4",
+   "l": 4,
+   "w": 4,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": 249,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 249,
+   "hw": null
+  },
+  {
+   "a": "hm",
+   "n": "Kuh mit Rutsche",
+   "l": 4,
+   "w": 4,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": 249,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 249,
+   "hw": null
+  },
+  {
+   "a": "hm",
+   "n": "Bayern",
+   "l": 4.9,
+   "w": 4,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": 249,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 249,
+   "hw": null
+  },
+  {
+   "a": "hm",
+   "n": "Circus",
+   "l": 4,
+   "w": 5,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": 249,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 249,
+   "hw": null
+  },
+  {
+   "a": "hm",
+   "n": "Flugzeug",
+   "l": 6.2,
+   "w": 6,
+   "h": 6,
+   "k": null,
+   "kq": null,
+   "p": 349,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 349,
+   "hw": "XXL benötigt ca. 10 × 10 m Platz"
+  },
+  {
+   "a": "hm",
+   "n": "Biene",
+   "l": 5,
+   "w": 6,
+   "h": 6,
+   "k": null,
+   "kq": null,
+   "p": 349,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 349,
+   "hw": "XXL benötigt ca. 10 × 10 m Platz"
+  },
+  {
+   "a": "hm",
+   "n": "Hochzeit",
+   "l": 5.5,
+   "w": 4,
+   "h": 5,
+   "k": null,
+   "kq": null,
+   "p": 349,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 349,
+   "hw": "XXL benötigt ca. 10 × 10 m Platz"
+  },
+  {
+   "a": "hm",
+   "n": "Affe",
+   "l": 5,
+   "w": 6,
+   "h": 5.5,
+   "k": null,
+   "kq": null,
+   "p": 349,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 349,
+   "hw": "XXL benötigt ca. 10 × 10 m Platz"
+  },
+  {
+   "a": "hm",
+   "n": "Fußball",
+   "l": 6,
+   "w": 6,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": 349,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 349,
+   "hw": "Durchmesser 6 m"
+  },
+  {
+   "a": "hm",
+   "n": "XXL-Fußball-Dart",
+   "l": null,
+   "w": null,
+   "h": 4,
+   "k": null,
+   "kq": null,
+   "p": 349,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 349,
+   "hw": "XXL benötigt ca. 10 × 10 m Platz"
+  },
+  {
+   "a": "hm",
+   "n": "Feuerwehr",
+   "l": 5,
+   "w": 7,
+   "h": 6,
+   "k": null,
+   "kq": null,
+   "p": 349,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 349,
+   "hw": "XXL benötigt ca. 10 × 10 m Platz"
+  },
+  {
+   "a": "hm",
+   "n": "Feuerwehr mit Seitenrutsche",
+   "l": 6,
+   "w": 6,
+   "h": 6,
+   "k": null,
+   "kq": null,
+   "p": 349,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 349,
+   "hw": "XXL benötigt ca. 10 × 10 m Platz"
+  },
+  {
+   "a": "hm",
+   "n": "Giraffe",
+   "l": 5,
+   "w": 6,
+   "h": 6.5,
+   "k": null,
+   "kq": null,
+   "p": 349,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 349,
+   "hw": "XXL benötigt ca. 10 × 10 m Platz"
+  },
+  {
+   "a": "hm",
+   "n": "Kuh",
+   "l": 5,
+   "w": 6,
+   "h": 5,
+   "k": null,
+   "kq": null,
+   "p": 349,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 349,
+   "hw": "XXL benötigt ca. 10 × 10 m Platz"
+  },
+  {
+   "a": "hm",
+   "n": "Cowboy",
+   "l": 5,
+   "w": 6,
+   "h": 5.5,
+   "k": null,
+   "kq": null,
+   "p": 349,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 349,
+   "hw": "XXL benötigt ca. 10 × 10 m Platz"
+  },
+  {
+   "a": "hm",
+   "n": "Ritterburg",
+   "l": 6,
+   "w": 7,
+   "h": 6,
+   "k": null,
+   "kq": null,
+   "p": 349,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": 349,
+   "hw": "XXL benötigt ca. 10 × 10 m Platz"
+  },
+  {
+   "a": "mh",
+   "n": "Kroko",
+   "l": null,
+   "w": null,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": 185,
+   "pa": "pro Tag Selbstabholung",
+   "st": "brutto",
+   "gl": 335,
+   "hw": "geliefert im Umkreis 15 km inkl. Auf- und Abbau"
+  },
+  {
+   "a": "mh",
+   "n": "kleine Einhorn",
+   "l": null,
+   "w": null,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": 185,
+   "pa": "pro Tag Selbstabholung",
+   "st": "brutto",
+   "gl": 335,
+   "hw": "geliefert im Umkreis 15 km inkl. Auf- und Abbau"
+  },
+  {
+   "a": "mh",
+   "n": "Einhorn",
+   "l": null,
+   "w": null,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": 220,
+   "pa": "pro Tag Selbstabholung",
+   "st": "brutto",
+   "gl": 375,
+   "hw": "geliefert im Umkreis 15 km inkl. Auf- und Abbau"
+  },
+  {
+   "a": "mh",
+   "n": "Feuerwehr",
+   "l": null,
+   "w": null,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": 220,
+   "pa": "pro Tag Selbstabholung",
+   "st": "brutto",
+   "gl": 375,
+   "hw": "geliefert im Umkreis 15 km inkl. Auf- und Abbau"
+  },
+  {
+   "a": "mh",
+   "n": "Dschungel",
+   "l": null,
+   "w": null,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": 220,
+   "pa": "pro Tag Selbstabholung",
+   "st": "brutto",
+   "gl": 375,
+   "hw": "geliefert im Umkreis 15 km inkl. Auf- und Abbau"
+  },
+  {
+   "a": "lo",
+   "n": "Bambini",
+   "l": 3.0,
+   "w": 4.0,
+   "h": 2.0,
+   "k": null,
+   "kq": null,
+   "p": 90,
+   "pa": "pro Tag",
+   "st": "netto",
+   "gl": null,
+   "hw": "Maße von der jeweiligen Produktseite"
+  },
+  {
+   "a": "lo",
+   "n": "Regenbogen",
+   "l": 4.0,
+   "w": 5.0,
+   "h": 5.0,
+   "k": null,
+   "kq": null,
+   "p": 180,
+   "pa": "pro Tag",
+   "st": "netto",
+   "gl": null,
+   "hw": "Maße von der jeweiligen Produktseite"
+  },
+  {
+   "a": "lo",
+   "n": "Ritter",
+   "l": 4.5,
+   "w": 5.5,
+   "h": 5.0,
+   "k": null,
+   "kq": null,
+   "p": 180,
+   "pa": "pro Tag",
+   "st": "netto",
+   "gl": null,
+   "hw": "Maße von der jeweiligen Produktseite"
+  },
+  {
+   "a": "lo",
+   "n": "Ritter 2",
+   "l": 4.0,
+   "w": 5.0,
+   "h": 5.0,
+   "k": null,
+   "kq": null,
+   "p": 180,
+   "pa": "pro Tag",
+   "st": "netto",
+   "gl": null,
+   "hw": "Maße von der jeweiligen Produktseite"
+  },
+  {
+   "a": "lo",
+   "n": "Western",
+   "l": 5.0,
+   "w": 5.0,
+   "h": 5.0,
+   "k": null,
+   "kq": null,
+   "p": 180,
+   "pa": "pro Tag",
+   "st": "netto",
+   "gl": null,
+   "hw": "Maße von der jeweiligen Produktseite"
+  },
+  {
+   "a": "lo",
+   "n": "Fußball",
+   "l": 5.2,
+   "w": 4.2,
+   "h": 5.0,
+   "k": null,
+   "kq": null,
+   "p": 220,
+   "pa": "pro Tag",
+   "st": "netto",
+   "gl": null,
+   "hw": "Maße von der jeweiligen Produktseite"
+  },
+  {
+   "a": "lo",
+   "n": "Dschungel mit Dach",
+   "l": 4.7,
+   "w": 5.7,
+   "h": 5.0,
+   "k": null,
+   "kq": null,
+   "p": 220,
+   "pa": "pro Tag",
+   "st": "netto",
+   "gl": null,
+   "hw": "Maße von der jeweiligen Produktseite"
+  },
+  {
+   "a": "lo",
+   "n": "Feuerwehrauto",
+   "l": 5.25,
+   "w": 5.5,
+   "h": 5.0,
+   "k": null,
+   "kq": null,
+   "p": 220,
+   "pa": "pro Tag",
+   "st": "netto",
+   "gl": null,
+   "hw": "Maße von der jeweiligen Produktseite"
+  },
+  {
+   "a": "lo",
+   "n": "Weltraum",
+   "l": 5.0,
+   "w": 6.0,
+   "h": 5.0,
+   "k": null,
+   "kq": null,
+   "p": 220,
+   "pa": "pro Tag",
+   "st": "netto",
+   "gl": null,
+   "hw": "Maße von der jeweiligen Produktseite"
+  },
+  {
+   "a": "lo",
+   "n": "Auto",
+   "l": 5.0,
+   "w": 6.0,
+   "h": 5.0,
+   "k": null,
+   "kq": null,
+   "p": 220,
+   "pa": "pro Tag",
+   "st": "netto",
+   "gl": null,
+   "hw": "Maße von der jeweiligen Produktseite"
+  },
+  {
+   "a": "lo",
+   "n": "Magentafarbig",
+   "l": 5.0,
+   "w": 6.0,
+   "h": 5.0,
+   "k": null,
+   "kq": null,
+   "p": 220,
+   "pa": "pro Tag",
+   "st": "netto",
+   "gl": null,
+   "hw": "Maße von der jeweiligen Produktseite"
+  },
+  {
+   "a": "lo",
+   "n": "Prinzessin",
+   "l": 5.0,
+   "w": 6.0,
+   "h": 5.0,
+   "k": null,
+   "kq": null,
+   "p": 220,
+   "pa": "pro Tag",
+   "st": "netto",
+   "gl": null,
+   "hw": "Maße von der jeweiligen Produktseite"
+  },
+  {
+   "a": "lo",
+   "n": "Clown Rutsche",
+   "l": 3.0,
+   "w": 5.5,
+   "h": 4.8,
+   "k": null,
+   "kq": null,
+   "p": 220,
+   "pa": "pro Tag",
+   "st": "netto",
+   "gl": null,
+   "hw": "Maße von der jeweiligen Produktseite"
+  },
+  {
+   "a": "lo",
+   "n": "Hindernislauf",
+   "l": 4.6,
+   "w": 12.0,
+   "h": 4.0,
+   "k": null,
+   "kq": null,
+   "p": 330,
+   "pa": "pro Tag",
+   "st": "netto",
+   "gl": null,
+   "hw": "Maße von der jeweiligen Produktseite"
+  },
+  {
+   "a": "ing",
+   "n": "Multiplay „Tigerrutsche“",
+   "l": 4.5,
+   "w": 5,
+   "h": 4.5,
+   "k": 12,
+   "kq": "Anbieterseite: „Für bis zu 12 Kinder“",
+   "p": 170,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": null,
+   "hw": "Wochenende Sa + So: 270 €"
+  },
+  {
+   "a": "ing",
+   "n": "Hüpfburg „Dschungel“",
+   "l": 5,
+   "w": 4.5,
+   "h": 4.3,
+   "k": 12,
+   "kq": "Anbieterseite: „Für bis zu 12 Kinder“",
+   "p": 170,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": null,
+   "hw": "Wochenende Sa + So: 270 €"
+  },
+  {
+   "a": "ing",
+   "n": "Hüpfburg „Koala“",
+   "l": 5,
+   "w": 4,
+   "h": 4.7,
+   "k": 10,
+   "kq": "Anbieterseite: „Für bis zu 10 Kinder“",
+   "p": 150,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": null,
+   "hw": "Wochenende Sa + So: 250 €"
+  },
+  {
+   "a": "ing",
+   "n": "Mini Multiplay „Beach“",
+   "l": 4.2,
+   "w": 4,
+   "h": 3.6,
+   "k": 8,
+   "kq": "Anbieterseite: „Für bis zu 8 Kinder“",
+   "p": 150,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": null,
+   "hw": "Wochenende Sa + So: 250 €"
+  },
+  {
+   "a": "ing",
+   "n": "Mini Multiplay „Bausteine“",
+   "l": 4.2,
+   "w": 4,
+   "h": 3.6,
+   "k": 8,
+   "kq": "Anbieterseite: „Für bis zu 8 Kinder“",
+   "p": 150,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": null,
+   "hw": "Wochenende Sa + So: 250 €"
+  },
+  {
+   "a": "lech",
+   "n": "Riesen XXL Fußball-Dart",
+   "l": null,
+   "w": null,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": 225,
+   "pa": "ab, pro Tag",
+   "st": "unklar",
+   "gl": null,
+   "hw": "Maße und Kinderzahl nicht veröffentlicht"
+  },
+  {
+   "a": "lech",
+   "n": "Drachenland mit Rutsche",
+   "l": null,
+   "w": null,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": 145,
+   "pa": "ab, pro Tag",
+   "st": "unklar",
+   "gl": null,
+   "hw": "Maße und Kinderzahl nicht veröffentlicht"
+  },
+  {
+   "a": "lech",
+   "n": "Safari",
+   "l": null,
+   "w": null,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": 135,
+   "pa": "ab, pro Tag",
+   "st": "unklar",
+   "gl": null,
+   "hw": "Maße und Kinderzahl nicht veröffentlicht"
+  },
+  {
+   "a": "lech",
+   "n": "Bajuwarische Bayern",
+   "l": null,
+   "w": null,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": 175,
+   "pa": "ab, pro Tag",
+   "st": "unklar",
+   "gl": null,
+   "hw": "Maße und Kinderzahl nicht veröffentlicht"
+  },
+  {
+   "a": "lech",
+   "n": "Prinzessinnen mit Rutsche",
+   "l": null,
+   "w": null,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": 185,
+   "pa": "ab, pro Tag",
+   "st": "unklar",
+   "gl": null,
+   "hw": "Maße und Kinderzahl nicht veröffentlicht"
+  },
+  {
+   "a": "lech",
+   "n": "Ritterhüpfburg mit Rutsche",
+   "l": null,
+   "w": null,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": 185,
+   "pa": "ab, pro Tag",
+   "st": "unklar",
+   "gl": null,
+   "hw": "Maße und Kinderzahl nicht veröffentlicht"
+  },
+  {
+   "a": "lejo",
+   "n": "Safari",
+   "l": null,
+   "w": null,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": null,
+   "pa": "nicht veröffentlicht",
+   "st": "—",
+   "gl": null,
+   "hw": "Preis, Maße und Kinderzahl nicht veröffentlicht"
+  },
+  {
+   "a": "lejo",
+   "n": "Feuerwehr",
+   "l": null,
+   "w": null,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": null,
+   "pa": "nicht veröffentlicht",
+   "st": "—",
+   "gl": null,
+   "hw": "Preis, Maße und Kinderzahl nicht veröffentlicht"
+  },
+  {
+   "a": "lejo",
+   "n": "Seaworld",
+   "l": null,
+   "w": null,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": null,
+   "pa": "nicht veröffentlicht",
+   "st": "—",
+   "gl": null,
+   "hw": "Preis, Maße und Kinderzahl nicht veröffentlicht"
+  },
+  {
+   "a": "lejo",
+   "n": "Jungle",
+   "l": null,
+   "w": null,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": null,
+   "pa": "nicht veröffentlicht",
+   "st": "—",
+   "gl": null,
+   "hw": "Preis, Maße und Kinderzahl nicht veröffentlicht"
+  },
+  {
+   "a": "lejo",
+   "n": "Einhorn",
+   "l": null,
+   "w": null,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": null,
+   "pa": "nicht veröffentlicht",
+   "st": "—",
+   "gl": null,
+   "hw": "Preis, Maße und Kinderzahl nicht veröffentlicht"
+  },
+  {
+   "a": "lejo",
+   "n": "Schloss",
+   "l": null,
+   "w": null,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": null,
+   "pa": "nicht veröffentlicht",
+   "st": "—",
+   "gl": null,
+   "hw": "Preis, Maße und Kinderzahl nicht veröffentlicht"
+  },
+  {
+   "a": "lejo",
+   "n": "Fußball",
+   "l": null,
+   "w": null,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": null,
+   "pa": "nicht veröffentlicht",
+   "st": "—",
+   "gl": null,
+   "hw": "Preis, Maße und Kinderzahl nicht veröffentlicht"
+  },
+  {
+   "a": "lejo",
+   "n": "Piraten",
+   "l": null,
+   "w": null,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": null,
+   "pa": "nicht veröffentlicht",
+   "st": "—",
+   "gl": null,
+   "hw": "Preis, Maße und Kinderzahl nicht veröffentlicht"
+  },
+  {
+   "a": "lejo",
+   "n": "Clown",
+   "l": null,
+   "w": null,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": null,
+   "pa": "nicht veröffentlicht",
+   "st": "—",
+   "gl": null,
+   "hw": "Preis, Maße und Kinderzahl nicht veröffentlicht"
+  },
+  {
+   "a": "frosch",
+   "n": "Clown mit Dach",
+   "l": null,
+   "w": null,
+   "h": null,
+   "k": null,
+   "kq": null,
+   "p": 172.55,
+   "pa": "pro Tag",
+   "st": "brutto",
+   "gl": null,
+   "hw": "einziger auffindbarer Preis"
+  }
+ ]
+};
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const eur = (n) => n.toLocaleString("de-DE", { style: "currency", currency: "EUR", maximumFractionDigits: 2 });
+const n2 = (n) => n.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const LEER = '<span class="leer">–</span>';
+const ROLLFARBE = { wir: "#1f8a4c", direkt: "#b42318", regional: "#1d5fc4", fern: "#5b6577", "nicht gewerblich": "#a86a00", inaktiv: "#8b94a4" };
+
+$("stand").textContent = D.stand;
+const AB = new Map(D.anbieter.map((a) => [a.id, a]));
+
+function km(a) {
+  const p = Math.PI / 180, R = 6371, w = D.wir;
+  const dla = (a.lat - w.lat) * p, dlo = (a.lon - w.lon) * p;
+  const x = Math.sin(dla / 2) ** 2 + Math.cos(w.lat * p) * Math.cos(a.lat * p) * Math.sin(dlo / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+D.anbieter.forEach((a) => { a.km = a.id === "wir" ? 0 : km(a); });
+
+// ---------- Karte ----------
+let karte, zonenLayer;
+function baueKarte() {
+  karte = L.map("map", { scrollWheelZoom: false }).setView([D.wir.lat, D.wir.lon], 9);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende',
+  }).addTo(karte);
+  zonenLayer = L.layerGroup().addTo(karte);
+  D.zonen.forEach((z) => {
+    L.circle([D.wir.lat, D.wir.lon], { radius: z.km * 1000, color: "#1f8a4c", weight: 1, fillOpacity: 0.04, dashArray: "5 5" })
+      .bindTooltip(`${z.n}: bis ${z.km} km, ${eur(z.p)}`).addTo(zonenLayer);
+  });
+  const punkte = [[D.wir.lat, D.wir.lon]];
+  D.anbieter.forEach((a) => {
+    const anzahl = D.burgen.filter((b) => b.a === a.id).length;
+    const farbe = ROLLFARBE[a.rolle] || "#5b6577";
+    const gr = a.id === "wir" ? 17 : 13;
+    L.marker([a.lat, a.lon], {
+      icon: L.divIcon({ className: "", html: `<div class="pin" style="width:${gr}px;height:${gr}px;background:${farbe}"></div>`, iconSize: [gr, gr], iconAnchor: [gr / 2, gr / 2] }),
+      title: a.name,
+    }).addTo(karte).bindPopup(
+      `<strong>${esc(a.name)}</strong><br>${esc(a.ort)} · ${n2(a.km)} km Luftlinie<br>` +
+      `${anzahl ? anzahl + " Burg(en) in der Liste" : "keine Burgen erfasst"}<br>` +
+      `<em>Preise:</em> ${esc(a.steuer)}<br><em>Lieferung:</em> ${esc(a.lieferung)}<br><em>Zeitraum:</em> ${esc(a.zeitraum)}` +
+      (a.url ? `<br><a href="${esc(a.url)}" target="_blank" rel="noopener">Anbieterseite</a>` : ""));
+    punkte.push([a.lat, a.lon]);
+  });
+  karte.fitBounds(L.latLngBounds(punkte).pad(0.12));
+}
+$("zonen").onchange = (e) => { if (e.target.value === "1") zonenLayer.addTo(karte); else karte.removeLayer(zonenLayer); };
+
+// ---------- Tabelle ----------
+const state = { anbieter: new Set(), sort: "km", dir: 1 };
+const brutto = (b) => (b.p == null ? null : b.st === "netto" && $("umust").value === "1" ? b.p * 1.19 : b.p);
+const geliefert = (b) => (b.gl == null ? null : b.st === "netto" && $("umust").value === "1" ? b.gl * 1.19 : b.gl);
+const flaeche = (b) => (b.l && b.w ? b.l * b.w : null);
+
+function chips() {
+  $("f-anbieter").innerHTML = D.anbieter
+    .filter((a) => D.burgen.some((b) => b.a === a.id))
+    .sort((x, y) => x.km - y.km)
+    .map((a) => `<button type="button" class="chip" aria-pressed="false" data-v="${a.id}">${esc(a.name)} <span class="n">${D.burgen.filter((b) => b.a === a.id).length}</span></button>`)
+    .join("");
+  $("f-anbieter").querySelectorAll(".chip").forEach((c) => {
+    c.onclick = () => {
+      const v = c.dataset.v;
+      if (state.anbieter.has(v)) state.anbieter.delete(v); else state.anbieter.add(v);
+      c.setAttribute("aria-pressed", state.anbieter.has(v) ? "true" : "false");
+      tabelle();
+    };
+  });
+}
+
+function sichtbar() {
+  const q = $("q").value.trim().toLowerCase();
+  const max = Number($("umkreis").value);
+  const nur = $("nur").value;
+  return D.burgen.filter((b) => {
+    const a = AB.get(b.a);
+    if (state.anbieter.size && !state.anbieter.has(b.a)) return false;
+    if (a.km > max) return false;
+    if (nur === "p" && b.p == null) return false;
+    if (nur === "k" && b.k == null) return false;
+    if (nur === "m" && !flaeche(b)) return false;
+    if (q && !(b.n + " " + a.name).toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+
+function wert(b, s) {
+  const a = AB.get(b.a);
+  if (s === "a") return a.name;
+  if (s === "n") return b.n;
+  if (s === "km") return a.km;
+  if (s === "fl" || s === "fl2") return flaeche(b) ?? -1;
+  if (s === "k") return b.k ?? -1;
+  if (s === "p") return brutto(b) ?? -1;
+  if (s === "gl") return geliefert(b) ?? -1;
+  if (s === "pk") return b.k && brutto(b) ? brutto(b) / b.k : -1;
+  return 0;
+}
+
+function tabelle() {
+  const rows = sichtbar().slice().sort((x, y) => {
+    const vx = wert(x, state.sort), vy = wert(y, state.sort);
+    const c = typeof vx === "string" ? vx.localeCompare(vy, "de") : vx - vy;
+    return c * state.dir || AB.get(x.a).name.localeCompare(AB.get(y.a).name, "de") || x.n.localeCompare(y.n, "de");
+  });
+  $("t-burgen").innerHTML = rows.map((b) => {
+    const a = AB.get(b.a), fl = flaeche(b), p = brutto(b), gl = geliefert(b);
+    const masse = b.l && b.w ? `${n2(b.l)} × ${n2(b.w)}${b.h ? " × " + n2(b.h) : ""} m` : LEER;
+    const umger = b.st === "netto" && $("umust").value === "1";
+    return `<tr${b.a === "wir" ? ' class="wir"' : ""}>
+      <td>${esc(a.name)} <span class="tag ${a.rolle === "nicht gewerblich" ? "nicht" : esc(a.rolle)}">${esc(a.rolle)}</span></td>
+      <td>${esc(b.n)}</td>
+      <td class="n">${n2(a.km)}</td>
+      <td class="n">${masse}</td>
+      <td class="n">${fl ? n2(fl) : LEER}</td>
+      <td class="n">${b.k != null ? b.k : LEER}</td>
+      <td class="n">${p != null ? eur(p) : LEER}${umger ? '<br><span class="leer" style="font-size:0.75rem">aus netto</span>' : ""}</td>
+      <td>${esc(b.pa)}${b.st === "netto" ? " · netto" : b.st === "unklar" ? " · Steuer unklar" : ""}</td>
+      <td class="n">${gl != null ? eur(gl) : LEER}</td>
+      <td class="n">${b.k && p ? eur(p / b.k) : LEER}</td>
+      <td style="font-size:0.82rem;color:var(--muted)">${b.kq ? esc(b.kq) + (b.hw ? " · " : "") : ""}${esc(b.hw || "")}</td>
+    </tr>`;
+  }).join("");
+  const mitK = rows.filter((b) => b.k != null).length;
+  $("kcount").textContent = `Von ${rows.length} angezeigten Burgen nennen ${mitK} eine Kinderzahl, ${rows.filter((b) => flaeche(b)).length} nennen Maße.`;
+}
+document.querySelectorAll("th[data-sort]").forEach((th) => {
+  th.onclick = () => {
+    const s = th.dataset.sort;
+    state.dir = state.sort === s ? -state.dir : (s === "a" || s === "n" ? 1 : -1);
+    state.sort = s;
+    tabelle();
+  };
+});
+["q", "umkreis", "nur", "umust"].forEach((id) => { $(id).oninput = () => { tabelle(); rechne(); }; });
+
+// ---------- Anbieterübersicht ----------
+function anbietertabelle() {
+  $("t-anbieter").innerHTML = D.anbieter.slice().sort((x, y) => x.km - y.km).map((a) => {
+    const bs = D.burgen.filter((b) => b.a === a.id);
+    return `<tr${a.id === "wir" ? ' class="wir"' : ""}>
+      <td>${a.url ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)}</a>` : esc(a.name)}
+        <span class="tag ${a.rolle === "nicht gewerblich" ? "nicht" : esc(a.rolle)}">${esc(a.rolle)}</span>
+        <br><span style="color:var(--muted);font-size:0.82rem">${esc(a.ort)}</span></td>
+      <td class="n">${n2(a.km)}</td><td class="n">${bs.length || LEER}</td>
+      <td>${esc(a.steuer)}</td><td style="font-size:0.84rem">${esc(a.lieferung)}</td><td style="font-size:0.84rem">${esc(a.zeitraum)}</td>
+      <td class="n">${bs.length ? bs.filter((b) => b.k != null).length + " / " + bs.length : LEER}</td>
+      <td class="n">${bs.length ? bs.filter((b) => flaeche(b)).length + " / " + bs.length : LEER}</td></tr>`;
+  }).join("");
+}
+
+// ---------- Rechner ----------
+function fuelleRechner() {
+  $("meine").innerHTML = D.unsere.map((u, i) => `<option value="${i}">${esc(u.n)} · ${u.k} Kinder</option>`).join("");
+  $("meine").value = "1";
+  $("ziel").innerHTML = D.zonen.map((z) => `<option value="${z.p}">${esc(z.n)} (bis ${z.km} km): ${eur(z.p)}</option>`).join("");
+  $("ziel").value = String(D.zonen[1].p);
+  const mit = D.burgen.filter((b) => b.a !== "wir" && b.p != null);
+  $("ihre").innerHTML = mit.map((b) => {
+    const a = AB.get(b.a);
+    return `<option value="${D.burgen.indexOf(b)}">${esc(a.name)} · ${esc(b.n)} · ${eur(b.p)} ${b.st === "netto" ? "netto" : ""}</option>`;
+  }).join("");
+  const vor = mit.find((b) => b.a === "lo" && b.n === "Regenbogen");
+  if (vor) $("ihre").value = String(D.burgen.indexOf(vor));
+  preisfelder();
+}
+function preisfelder() {
+  const u = D.unsere[Number($("meine").value)];
+  $("meinepreise").innerHTML = `
+    <span>Mo–Do je Tag</span><input type="number" id="p-tag" value="${u.tag}" step="5">
+    <span>Fr–So je Tag</span><input type="number" id="p-we" value="${u.we}" step="5">
+    <span>Fr–So zusammen</span><input type="number" id="p-paket" value="${u.paket}" step="5">
+    <span>Kinder laut Hersteller</span><span class="num">${u.k}</span>`;
+  ["p-tag", "p-we", "p-paket"].forEach((id) => { $(id).oninput = rechne; });
+}
+$("meine").onchange = () => { preisfelder(); rechne(); };
+["ihre", "zeit", "uebergabe", "ziel", "paket", "faktor"].forEach((id) => { $(id).oninput = rechne; });
+
+function zeilen(el, items, kinder) {
+  const summe = items.reduce((s, i) => s + i[1], 0);
+  el.innerHTML = items.map(([l, v, sub]) => `<div class="row${sub ? " sub" : ""}"><span>${esc(l)}</span><span>${eur(v)}</span></div>`).join("") +
+    `<div class="row sum"><span>Gesamt</span><span>${eur(summe)}</span></div>` +
+    (kinder ? `<div class="row sub"><span>je Kind (${kinder} Kinder)</span><span>${eur(summe / kinder)}</span></div>`
+            : `<div class="row sub"><span>je Kind</span><span>Anbieter nennt keine Zahl</span></div>`);
+  return summe;
+}
+
+function rechne() {
+  const tage = Number($("zeit").value);
+  const liefern = $("uebergabe").value === "liefer";
+  const u = D.unsere[Number($("meine").value)];
+  const tag = Number($("p-tag").value), we = Number($("p-we").value), paket = Number($("p-paket").value);
+
+  const mein = [];
+  if (tage === 3) mein.push(["Wochenendpauschale Fr–So", paket]);
+  else mein.push(["Mietpreis 1 Tag (Fr–So)", we]);
+  if (liefern) mein.push([`Lieferung inkl. Auf- und Abbau`, Number($("ziel").value)]);
+  const pk = $("paket").value;
+  if (pk) {
+    const p = D.pakete.find((x) => x.id === pk);
+    mein.push([p.n, u.gr === "klein" ? p.klein : p.gross]);
+  }
+  const sWir = zeilen($("r-wir"), mein, u.k);
+
+  const b = D.burgen[Number($("ihre").value)];
+  const a = AB.get(b.a);
+  const f = Number($("faktor").value) / 100;
+  const ust = b.st === "netto" && $("umust").value === "1";
+  const basis = (b.gl != null && liefern) ? b.gl : b.p;
+  const tagpreis = ust ? basis * 1.19 : basis;
+  const ihr = [];
+  const tageTxt = tage === 3 ? `${b.pa}, 3 Tage (Folgetage ${Math.round(f * 100)} %)` : b.pa;
+  const mietsumme = tage === 3 ? tagpreis * (1 + 2 * f) : tagpreis;
+  ihr.push([`${b.n} – ${tageTxt}${ust ? ", aus netto" : ""}`, mietsumme]);
+  if (liefern && b.gl == null) {
+    const z = a.id === "lo" ? 50 : a.id === "ing" ? 100 : a.id === "hm" ? 0 : null;
+    if (z != null) ihr.push([z === 0 ? "Lieferung laut Anbieter im Preis enthalten" : "Lieferung laut Anbieter", z]);
+    else ihr.push(["Lieferung: Anbieter nennt keinen Preis", 0, true]);
+  } else if (liefern) {
+    ihr.push(["Lieferpreis ist im Burgpreis oben enthalten", 0, true]);
+  }
+  const sSie = zeilen($("r-sie"), ihr, b.k);
+
+  const diff = sWir - sSie;
+  $("verdict").innerHTML = Math.abs(diff) < 0.5
+    ? `Gleichstand: beide ${eur(sWir)}.`
+    : diff < 0
+      ? `Wir sind <strong style="color:var(--good)">${eur(-diff)} günstiger</strong> als ${esc(a.name)} – ${eur(sWir)} gegen ${eur(sSie)}.`
+      : `Wir sind <strong style="color:var(--bad)">${eur(diff)} teurer</strong> als ${esc(a.name)} – ${eur(sWir)} gegen ${eur(sSie)}.`;
+  $("annahmen").textContent =
+    `Annahmen in dieser Rechnung: ${tage === 3 ? "drei Miettage" : "ein Miettag"}; ` +
+    `bei uns gilt für Fr–So die Pauschale, beim Wettbewerber ${Math.round(f * 100)} % des Tagespreises je Folgetag, weil keiner der drei direkten Wettbewerber einen Wochenendpreis veröffentlicht. ` +
+    `${b.st === "netto" ? "Die Preise dieses Anbieters sind netto" + ($("umust").value === "1" ? " und hier mit 19 % auf brutto gerechnet." : " und werden unverändert angezeigt.") : "Die Preise dieses Anbieters sind Endpreise."} ` +
+    `Der einzige Anbieter in der Liste mit veröffentlichtem Wochenendpreis ist Ingolstadt: 270 € für Sa + So gegen 170 € am Tag, also 159 % von einem Tagespreis. ` +
+    `Wir weisen als Kleinunternehmer nach § 19 UStG keine Umsatzsteuer aus. Kaution und Betreuung sind in keiner der beiden Spalten enthalten.`;
+}
+
+function quellen() {
+  const links = D.anbieter.filter((a) => a.url).map((a) => `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)}</a>`);
+  $("quellen").innerHTML = `<p>Alle Angaben stammen von den öffentlichen Seiten der Anbieter, gelesen am ${esc(D.stand)}: ${links.join(" · ")}. ` +
+    `Maße und Preise sind übernommen wie veröffentlicht; fehlende Angaben bleiben leer. Die Maße der Lorenz-Burgen stammen von den jeweiligen Produktseiten, die Preise von der Preisübersicht. ` +
+    `Unsere eigenen Burgdaten stammen aus dem Herstellerkatalog von JB Inflatables. Entfernungen sind Luftlinie aus den Ortskoordinaten, nicht Fahrstrecke. ` +
+    `Kartendaten: OpenStreetMap-Mitwirkende, Darstellung über Leaflet.</p>`;
+}
+
+baueKarte(); chips(); tabelle(); anbietertabelle(); fuelleRechner(); rechne(); quellen();
+</script>
+
+</body>
+</html>
