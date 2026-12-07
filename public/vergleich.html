@@ -66,6 +66,8 @@ input[type="number"] { width: 7.5rem; font-family: var(--font-data); }
 .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .chip .n { font-family: var(--font-data); opacity: 0.7; font-weight: 400; }
 .table-box { overflow: auto; max-height: 72vh; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.table-box.gruppe { max-height: 52vh; }
+tr.wir td { position: sticky; top: 33px; z-index: 2; background: var(--good-soft); border-bottom: 2px solid var(--good); font-weight: 600; }
 table { border-collapse: collapse; width: 100%; font-size: 0.86rem; min-width: 900px; }
 th, td { text-align: left; padding: 8px 11px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { background: var(--bg); font-weight: 700; font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); position: sticky; top: 0; z-index: 1; }
@@ -73,7 +75,6 @@ th[data-sort] { cursor: pointer; user-select: none; white-space: nowrap; }
 th[data-sort]:hover { color: var(--fg); }
 tr:last-child td { border-bottom: 0; }
 td.n, th.n { text-align: right; font-family: var(--font-data); font-variant-numeric: tabular-nums; white-space: nowrap; }
-tr.wir td { background: var(--good-soft); }
 .leer { color: var(--muted); }
 .tag { display: inline-block; font-size: 0.68rem; font-weight: 700; padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
 .tag.wir { background: var(--good-soft); color: var(--good); }
@@ -131,27 +132,24 @@ footer { color: var(--muted); font-size: 0.82rem; max-width: 96ch; }
   </section>
 
   <section aria-labelledby="h-tab">
-    <h2 id="h-tab">Alle Burgen im Umkreis</h2>
+    <h2 id="h-tab">Drei Vergleiche, einer je Burg</h2>
+    <p class="lead">Jede Tabelle beginnt mit unserer Burg. Die Zeile bleibt beim Scrollen oben stehen, darunter stehen nur Burgen mit ähnlicher Grundfläche. „Ähnlich“ heißt: Grundfläche innerhalb der Spanne, die du rechts einstellst. Burgen ohne veröffentlichte Maße lassen sich nicht einsortieren und stehen ganz unten.</p>
     <div class="card">
       <div class="controls">
         <label class="ctrl"><span>Suche</span><input type="text" id="q" placeholder="Burgname oder Anbieter"></label>
         <label class="ctrl"><span>Umkreis</span>
           <select id="umkreis"><option value="999">alle</option><option value="30">bis 30 km</option><option value="40">bis 40 km</option><option value="60">bis 60 km</option></select></label>
+        <label class="ctrl"><span>Ähnlich heißt</span>
+          <select id="tol"><option value="15">± 15 % Grundfläche</option><option value="25" selected>± 25 % Grundfläche</option><option value="40">± 40 % Grundfläche</option></select></label>
         <label class="ctrl"><span>Nur Zeilen mit</span>
-          <select id="nur"><option value="">allen Zeilen</option><option value="p">Preis</option><option value="k">Kinderzahl</option><option value="m">Maßen</option></select></label>
+          <select id="nur"><option value="">allen Zeilen</option><option value="p">Preis</option><option value="k">Kinderzahl</option></select></label>
         <label class="ctrl"><span>Nettopreise umrechnen</span>
           <select id="umust"><option value="1">auf brutto (19 %)</option><option value="0">anzeigen wie veröffentlicht</option></select></label>
+        <label class="ctrl"><span>Sortierung</span>
+          <select id="sortwahl"><option value="p">Preis aufsteigend</option><option value="km">Entfernung</option><option value="fl">Grundfläche</option><option value="pk">€ je Kind</option></select></label>
       </div>
       <div class="chips" id="f-anbieter"></div>
-      <div class="table-box"><table>
-        <thead><tr>
-          <th data-sort="a">Anbieter</th><th data-sort="n">Burg</th><th class="n" data-sort="km">km</th>
-          <th class="n" data-sort="fl">Maße</th><th class="n" data-sort="fl2">m²</th>
-          <th class="n" data-sort="k">Kinder</th><th class="n" data-sort="p">Preis</th><th>Basis</th>
-          <th class="n" data-sort="gl">geliefert</th><th class="n" data-sort="pk">€ je Kind</th><th>Anmerkung</th>
-        </tr></thead>
-        <tbody id="t-burgen"></tbody>
-      </table></div>
+      <div id="gruppen"></div>
       <p class="lead" style="font-size:0.84rem">„€ je Kind“ steht nur dort, wo der Anbieter selbst eine Kinderzahl nennt. <span id="kcount"></span></p>
     </div>
   </section>
@@ -1754,7 +1752,7 @@ function baueKarte() {
 $("zonen").onchange = (e) => { if (e.target.value === "1") zonenLayer.addTo(karte); else karte.removeLayer(zonenLayer); };
 
 // ---------- Tabelle ----------
-const state = { anbieter: new Set(), sort: "km", dir: 1 };
+const state = { anbieter: new Set() };
 const brutto = (b) => (b.p == null ? null : b.st === "netto" && $("umust").value === "1" ? b.p * 1.19 : b.p);
 const geliefert = (b) => (b.gl == null ? null : b.st === "netto" && $("umust").value === "1" ? b.gl * 1.19 : b.gl);
 const flaeche = (b) => (b.l && b.w ? b.l * b.w : null);
@@ -1785,8 +1783,7 @@ function sichtbar() {
     if (a.km > max) return false;
     if (nur === "p" && b.p == null) return false;
     if (nur === "k" && b.k == null) return false;
-    if (nur === "m" && !flaeche(b)) return false;
-    if (q && !(b.n + " " + a.name).toLowerCase().includes(q)) return false;
+      if (q && !(b.n + " " + a.name).toLowerCase().includes(q)) return false;
     return true;
   });
 }
@@ -1804,42 +1801,70 @@ function wert(b, s) {
   return 0;
 }
 
-function tabelle() {
-  const rows = sichtbar().slice().sort((x, y) => {
-    const vx = wert(x, state.sort), vy = wert(y, state.sort);
-    const c = typeof vx === "string" ? vx.localeCompare(vy, "de") : vx - vy;
-    return c * state.dir || AB.get(x.a).name.localeCompare(AB.get(y.a).name, "de") || x.n.localeCompare(y.n, "de");
-  });
-  $("t-burgen").innerHTML = rows.map((b) => {
-    const a = AB.get(b.a), fl = flaeche(b), p = brutto(b), gl = geliefert(b);
-    const masse = b.l && b.w ? `${n2(b.l)} × ${n2(b.w)}${b.h ? " × " + n2(b.h) : ""} m` : LEER;
-    const umger = b.st === "netto" && $("umust").value === "1";
-    return `<tr${b.a === "wir" ? ' class="wir"' : ""}>
-      <td>${esc(a.name)} <span class="tag ${a.rolle === "nicht gewerblich" ? "nicht" : esc(a.rolle)}">${esc(a.rolle)}</span></td>
-      <td>${esc(b.n)}</td>
-      <td class="n">${n2(a.km)}</td>
-      <td class="n">${masse}</td>
-      <td class="n">${fl ? n2(fl) : LEER}</td>
-      <td class="n">${b.k != null ? b.k : LEER}</td>
-      <td class="n">${p != null ? eur(p) : LEER}${umger ? '<br><span class="leer" style="font-size:0.75rem">aus netto</span>' : ""}</td>
-      <td>${esc(b.pa)}${b.st === "netto" ? " · netto" : b.st === "unklar" ? " · Steuer unklar" : ""}</td>
-      <td class="n">${gl != null ? eur(gl) : LEER}</td>
-      <td class="n">${b.k && p ? eur(p / b.k) : LEER}</td>
-      <td style="font-size:0.82rem;color:var(--muted)">${b.kq ? esc(b.kq) + (b.hw ? " · " : "") : ""}${esc(b.hw || "")}</td>
-    </tr>`;
-  }).join("");
-  const mitK = rows.filter((b) => b.k != null).length;
-  $("kcount").textContent = `Von ${rows.length} angezeigten Burgen nennen ${mitK} eine Kinderzahl, ${rows.filter((b) => flaeche(b)).length} nennen Maße.`;
+const UNSERE = D.burgen.filter((b) => b.a === "wir").sort((x, y) => flaeche(x) - flaeche(y));
+
+function zeile(b, bezugFlaeche) {
+  const a = AB.get(b.a), fl = flaeche(b), p = brutto(b), gl = geliefert(b);
+  const masse = b.l && b.w ? `${n2(b.l)} × ${n2(b.w)}${b.h ? " × " + n2(b.h) : ""} m` : LEER;
+  const umger = b.st === "netto" && $("umust").value === "1";
+  const abw = fl && bezugFlaeche ? (fl / bezugFlaeche - 1) * 100 : null;
+  return `<tr${b.a === "wir" ? ' class="wir"' : ""}>
+    <td>${esc(a.name)}${b.a === "wir" ? "" : ` <span class="tag ${a.rolle === "nicht gewerblich" ? "nicht" : esc(a.rolle)}">${esc(a.rolle)}</span>`}</td>
+    <td>${esc(b.n)}</td>
+    <td class="n">${n2(a.km)}</td>
+    <td class="n">${masse}</td>
+    <td class="n">${fl ? n2(fl) : LEER}</td>
+    <td class="n">${abw == null ? LEER : b.a === "wir" ? "Bezug" : (abw >= 0 ? "+" : "") + Math.round(abw) + " %"}</td>
+    <td class="n">${b.k != null ? b.k : LEER}</td>
+    <td class="n">${p != null ? eur(p) : LEER}${umger ? '<br><span class="leer" style="font-size:0.75rem">aus netto</span>' : ""}</td>
+    <td>${esc(b.pa)}${b.st === "netto" ? " · netto" : b.st === "unklar" ? " · Steuer unklar" : ""}</td>
+    <td class="n">${gl != null ? eur(gl) : LEER}</td>
+    <td class="n">${b.k && p ? eur(p / b.k) : LEER}</td>
+    <td style="font-size:0.82rem;color:var(--muted)">${b.kq ? esc(b.kq) + (b.hw ? " · " : "") : ""}${esc(b.hw || "")}</td>
+  </tr>`;
 }
-document.querySelectorAll("th[data-sort]").forEach((th) => {
-  th.onclick = () => {
-    const s = th.dataset.sort;
-    state.dir = state.sort === s ? -state.dir : (s === "a" || s === "n" ? 1 : -1);
-    state.sort = s;
-    tabelle();
-  };
-});
-["q", "umkreis", "nur", "umust"].forEach((id) => { $(id).oninput = () => { tabelle(); rechne(); }; });
+
+const KOPF = `<thead><tr>
+  <th>Anbieter</th><th>Burg</th><th class="n">km</th><th class="n">Maße</th><th class="n">m²</th>
+  <th class="n">zu uns</th><th class="n">Kinder</th><th class="n">Preis</th><th>Basis</th>
+  <th class="n">geliefert</th><th class="n">€ je Kind</th><th>Anmerkung</th>
+</tr></thead>`;
+
+function sortiere(rows) {
+  const s = $("sortwahl").value;
+  return rows.slice().sort((x, y) => {
+    const vx = wert(x, s), vy = wert(y, s);
+    const fehltX = vx < 0, fehltY = vy < 0;
+    if (fehltX !== fehltY) return fehltX ? 1 : -1;
+    return (vx - vy) || AB.get(x.a).name.localeCompare(AB.get(y.a).name, "de");
+  });
+}
+
+function tabelle() {
+  const tol = Number($("tol").value) / 100;
+  const alle = sichtbar().filter((b) => b.a !== "wir");
+  const zugeordnet = new Set();
+  const bloecke = UNSERE.map((u) => {
+    const fu = flaeche(u), lo = fu * (1 - tol), hi = fu * (1 + tol);
+    const rows = alle.filter((b) => { const f = flaeche(b); return f && f >= lo && f <= hi; });
+    rows.forEach((b) => zugeordnet.add(b));
+    return `<h3 style="margin-top:6px">${esc(u.n)} · ${n2(fu)} m² · ${u.k} Kinder
+        <span style="font-weight:400;color:var(--muted);font-size:0.86rem">— verglichen mit ${rows.length} Burgen von ${n2(lo)} bis ${n2(hi)} m²</span></h3>
+      <div class="table-box gruppe"><table>${KOPF}<tbody>${zeile(u, fu)}${
+        rows.length ? sortiere(rows).map((b) => zeile(b, fu)).join("")
+          : `<tr><td colspan="12" class="leer">Keine Burg in dieser Spanne – Filter weiter stellen oder Spanne vergrößern.</td></tr>`
+      }</tbody></table></div>`;
+  });
+  const rest = alle.filter((b) => !zugeordnet.has(b));
+  const restBlock = rest.length
+    ? `<details style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">${rest.length} Burgen passen in keine der drei Spannen oder nennen keine Maße</summary>
+       <div class="table-box gruppe" style="margin-top:10px"><table>${KOPF}<tbody>${sortiere(rest).map((b) => zeile(b, null)).join("")}</tbody></table></div></details>`
+    : "";
+  $("gruppen").innerHTML = bloecke.join("") + restBlock;
+  const sichtbarAlle = sichtbar();
+  $("kcount").textContent = `${sichtbarAlle.length} Burgen im Filter, davon ${sichtbarAlle.filter((b) => b.k != null).length} mit Kinderzahl und ${sichtbarAlle.filter((b) => flaeche(b)).length} mit Maßen. Die Spalte „zu uns“ ist der Unterschied der Grundfläche zur Burg oben in der Tabelle.`;
+}
+["q", "umkreis", "nur", "umust", "tol", "sortwahl"].forEach((id) => { $(id).oninput = () => { tabelle(); rechne(); }; });
 
 // ---------- Anbieterübersicht ----------
 function anbietertabelle() {
