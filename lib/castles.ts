@@ -126,8 +126,8 @@ export const castles: Castle[] = [
     material: 'PVC-Plane mit 9×9-Gewebe, mehrfach vernäht und verstärkt',
     safety: 'nach EN 14960, mit Zertifikat einer Prüfstelle, jährliche Prüfung durch unabhängige Prüfstelle',
     included: standardIncluded,
-    // Preise 07.12.2026: Tagespreis 179 €, Wochenende (Sa + So) 339 €.
-    pricing: { weekday: 179, weekend: 179, weekendPackage: 339, deposit: 150 },
+    // Preise 07.12.2026: Tagespreis 199 €, Wochenende (Sa + So) 339 €.
+    pricing: { weekday: 199, weekend: 199, weekendPackage: 339, deposit: 150 },
     images: [
       { src: '/castles/partyburg/1.jpg', alt: 'Bunte Hüpfburg mit Dach und großer Partyfigur mit Hütchen obenauf', credit: jb },
       { src: '/castles/partyburg/2.jpg', alt: 'Partyburg aufgebaut im Freien, Ansicht schräg von vorn', credit: jb },
@@ -164,8 +164,8 @@ export const castles: Castle[] = [
     material: 'PVC-Plane mit 9×9-Gewebe, mehrfach vernäht und verstärkt',
     safety: 'nach EN 14960, mit Zertifikat einer Prüfstelle, Zulassungsbescheinigung im Lieferumfang, jährliche Prüfung durch unabhängige Prüfstelle',
     included: [...standardIncluded, 'Reparaturset'],
-    // Preise 07.12.2026: Tagespreis 189 €, Wochenende (Sa + So) 349 €.
-    pricing: { weekday: 189, weekend: 189, weekendPackage: 349, deposit: 200 },
+    // Preise 07.12.2026: Tagespreis 209 €, Wochenende (Sa + So) 349 €.
+    pricing: { weekday: 209, weekend: 209, weekendPackage: 349, deposit: 200 },
     images: [
       // PLATZHALTER: zeigen noch die Kiddyfun-Burg 6 × 5 m, nicht den JB-Clown.
       { src: '/castles/clown-xl/1.jpg', alt: 'Große Hüpfburg mit Dach in Rot, Blau und Gelb, obenauf ein Clown mit blauem Hut und Händen', credit: kiddyfun },
