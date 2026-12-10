@@ -81,7 +81,7 @@ export function PriceSummary({ price, date, endDate }: PriceSummaryProps) {
           <dd className="font-heading text-xl font-semibold">{formatCents(price.depositCents)}</dd>
         </dl>
         <p className="mt-1 text-sm text-muted-foreground">
-          Die Kaution ist nicht im Gesamtpreis enthalten. Sie wird bei Übernahme fällig und nach ordnungsgemäßer Rückgabe
+          Die Kaution ist nicht im Gesamtpreis enthalten. Sie wird bei Übernahme in bar fällig und nach ordnungsgemäßer Rückgabe
           zurückgegeben.
         </p>
       </div>

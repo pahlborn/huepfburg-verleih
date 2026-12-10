@@ -243,9 +243,10 @@ export default function RentalTermsPage() {
 
             <LegalSection id="kaution" title="Kaution">
               <p>
-                Die Kaution ist bei Übernahme fällig, in bar oder per Überweisung (Höhe je Burg, z. B.{' '}
-                <Placeholder>100 Euro</Placeholder>). Sie wird nach ordnungsgemäßer Rückgabe erstattet. Berechtigte Forderungen
-                wie Reinigung oder Schäden können mit der Kaution verrechnet werden.
+                Die Kaution ist bei Übernahme in bar fällig (Höhe je Burg, z. B.{' '}
+                <Placeholder>100 Euro</Placeholder>). Bitte bringen Sie den Betrag passend mit. Sie wird nach
+                ordnungsgemäßer Rückgabe in bar zurückgegeben. Berechtigte Forderungen wie Reinigung oder Schäden können
+                mit der Kaution verrechnet werden.
               </p>
             </LegalSection>
 

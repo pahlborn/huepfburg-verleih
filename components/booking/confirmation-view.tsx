@@ -108,7 +108,7 @@ export function ConfirmationView() {
         <li>
           Wir melden uns zur Abstimmung der genauen Uhrzeit für {selection.fulfilment === 'delivery' ? 'die Lieferung' : 'die Übergabe'}.
         </li>
-        <li>Die Kaution bringen Sie zur Übernahme mit (bar oder per Überweisung nach Absprache).</li>
+        <li>Die Kaution bringen Sie zur Übernahme in bar und möglichst passend mit.</li>
       </ol>
 
       <p className="mt-8 text-muted-foreground">

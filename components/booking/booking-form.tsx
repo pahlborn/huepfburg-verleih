@@ -258,7 +258,7 @@ export function BookingForm({ castle, selection, price }: BookingFormProps) {
               />
             ))}
             <SummaryRow label="Gesamtpreis" value={formatCents(readyPrice.totalCents)} strong />
-            <SummaryRow label="Kaution (bei Übernahme, zusätzlich)" value={formatCents(readyPrice.depositCents)} />
+            <SummaryRow label="Kaution (bar bei Übernahme, zusätzlich)" value={formatCents(readyPrice.depositCents)} />
           </dl>
           <p className="mt-4 text-sm text-muted-foreground">
             Mit dem Klick auf „Zahlungspflichtig buchen“ buchen Sie verbindlich und verpflichten sich, den Gesamtpreis von{' '}

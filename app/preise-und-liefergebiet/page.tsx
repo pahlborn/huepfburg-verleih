@@ -83,7 +83,7 @@ export default function PricesPage() {
           </div>
           <p className="flex items-start gap-2 text-sm text-muted-foreground">
             <HandCoins className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            Die Kaution wird bei Übernahme fällig und nach ordnungsgemäßer Rückgabe zurückerstattet. Sie ist nicht Teil des
+            Die Kaution wird bei Übernahme in bar fällig und nach ordnungsgemäßer Rückgabe in bar zurückgegeben. Sie ist nicht Teil des
             Mietpreises und wird immer getrennt ausgewiesen.
           </p>
         </section>
