@@ -27,6 +27,7 @@ for(const name of ['dates','site-config','castles','booking-rules','booking-vali
 }
 modules['google-calendar']=fs.readFileSync('worker/google-calendar.js','utf8')
 modules.pdf=fs.readFileSync('worker/pdf.js','utf8')
+modules['direct-payment']=fs.readFileSync('worker/direct-payment.js','utf8')
 modules.booking=fs.readFileSync('worker/service.js','utf8')
 const factories=Object.entries(modules).map(([k,v])=>JSON.stringify(k)+':(module,exports,require)=>{'+v+'\n}').join(',\n')
 const manifest=fs.readFileSync('.openai/hosting.json','utf8')

@@ -1,5 +1,7 @@
 // Server-only booking service. Google Calendar owns availability.
 // Customer records and the accepted terms are stored separately from calendar reads.
+const { startCheckout, reconcile } = require('direct-payment')
+const { updatePaidCalendar } = require('google-calendar')
 const { getCastle } = require('@/lib/castles')
 const { getRangeSelectability } = require('@/lib/booking-rules')
 const { googleDays, ensureReservationEvent } = require('google-calendar')
@@ -106,12 +108,27 @@ async function api(request, env, termsText) {
   const url=new URL(request.url),path=url.pathname
   if(!env.BUCKET) return fail('Der Buchungsspeicher ist nicht verbunden.',503)
   const test=mode(env)==='test', prefix=test?'test/':'live/'
+  const directAvailable = test && /^test_[A-Za-z0-9]+$/.test(env.MOLLIE_TEST_KEY || '')
+  if (path === '/api/mollie/webhook' && request.method === 'POST' && directAvailable) {
+    const id = new URLSearchParams(await request.text()).get('id') || ''
+    await reconcile(env,id,updatePaidCalendar,sendNotice)
+    return new Response(null,{status:200})
+  }
+  if (path === '/api/mollie/status' && request.method === 'GET' && directAvailable) {
+    const token = url.searchParams.get('vorgang')
+    if (!keyPattern.test(token)) return fail('Unbekannter Vorgang.',404)
+    const owner = await hash(token)
+    const checkout = await read(env.BUCKET,'test/checkout/' + owner)
+    if (!checkout.value) return fail('Zahlung noch nicht zugeordnet.',404)
+    const order = await reconcile(env, checkout.value.id,updatePaidCalendar,sendNotice)
+    return json({reference:order.reference,status:order.status, payment:order.payment?.status || 'offen'})
+  }
   const slug=url.searchParams.get('burg')
   if(path==='/api/termine' && request.method==='GET' && getCastle(slug)){
     const today=todayISO(), winter=new Set()
     try {
       const days=await googleDays(env,slug,today,latestBookableDate(today),winter)
-      return json({days:[...days].sort(),winter:[...winter].sort(),mode:test?'test':'live'})
+      return json({days:[...days].sort(),winter:[...winter].sort(),directAvailable,mode:test?'test':'live'})
     } catch (error) {
       console.error('Kalender lesen:', error.message)
       return fail('Der Buchungskalender steht derzeit nicht zur Verfügung.',503)
@@ -130,7 +147,9 @@ async function api(request, env, termsText) {
     if(typeof v[field]!==typeof initial || (typeof initial==='string' && v[field].length>1000)) return fail('Ungültige Formulardaten.')
   }
   if(Object.keys(validateBookingForm(v,s.fulfilment)).length||!Array.isArray(s.extras)||s.fulfilment==='delivery' && (v.otherDelivery?v.venuePostal:v.addressPostal)!==s.postalCode) return fail('Bitte Angaben und Zubehör prüfen.')
-  const digest=await hash(JSON.stringify([s,v,data.totalCents])), owner=await hash(key)
+  const direct = data.paymentMethod === 'direct'
+  if (direct && !directAvailable) return fail('Sofortzahlung ist derzeit nicht verfügbar.',503)
+  const digest=await hash(JSON.stringify(direct ? [s,v,data.totalCents,'direct'] : [s,v,data.totalCents])), owner=await hash(key)
   const orderKey=prefix+'orders/'+owner
   let order=(await read(env.BUCKET,orderKey)).value
   if(order && order.digest!==digest) return fail('Die Bestellung wurde bereits mit anderen Angaben begonnen.',409)
@@ -143,11 +162,15 @@ async function api(request, env, termsText) {
     const termsHash=await hash(termsText)
     await env.BUCKET.put('terms/'+termsHash,termsText,{onlyIf:new Headers({'If-None-Match':'*'})})
     const reference=(test?'TEST-':'HB-')+crypto.randomUUID().toUpperCase()
-    order={digest,reference,status:'ausstehend',v,s,price,issued:todayISO(),castle:castle.name,termsHash,test,taxId:test?'':env.INVOICE_TAX_ID}
+    order={digest,reference,...(direct ? {paymentMethod:'direct'} : {}),status:'ausstehend',v,s,price,issued:todayISO(),castle:castle.name,termsHash,test,taxId:test?'':env.INVOICE_TAX_ID}
     if(!await env.BUCKET.put(orderKey,JSON.stringify(order),{onlyIf:new Headers({'If-None-Match':'*'})})){
       order=(await read(env.BUCKET,orderKey)).value
       if(order.digest!==digest) return fail('Bitte Bestellung erneut prüfen.',409)
     }
+  }
+  if (direct && order.status !== 'ausstehend') {
+    if (order.status === 'reserviert') return json({checkout:await startCheckout(env,order,owner,key,url.origin)})
+    return json({checkout:url.origin + '/zahlung/?vorgang=' + key})
   }
   try {
     const result = await reserveInCalendar(env, order)
@@ -156,12 +179,17 @@ async function api(request, env, termsText) {
     if (result === 'changed') return fail('Diese Reservierung wurde im Kalender geändert oder aufgehoben. Bitte prüfen Sie den aktuellen Termin.',409)
     if (order.status !== 'reserviert') {
       order.status = 'reserviert'
-      await env.BUCKET.put(orderKey, JSON.stringify(order))
+      const latest = await read(env.BUCKET,orderKey)
+      if (latest.value.status === 'ausstehend') {
+        const saved = await env.BUCKET.put(orderKey, JSON.stringify(order),{onlyIf:new Headers({'If-Match':'"' + latest.etag + '"'})})
+        if (!saved) return fail('Bitte Vorgang erneut prüfen.',503)
+      }
     }
   } catch (error) {
     console.error('Kalenderreservierung:', error.message)
     return fail('Der Kalender konnte Ihre Reservierung nicht bestätigen. Bitte versuchen Sie es mit denselben Angaben erneut.',503)
   }
+  if (direct) return json({checkout:await startCheckout(env,order,owner,key,url.origin)})
   return reservationReceipt(env,order)
 }
 module.exports={api}

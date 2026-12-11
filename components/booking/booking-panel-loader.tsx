@@ -9,6 +9,7 @@ import { todayISO, type ISODate } from '@/lib/dates'
 
 interface LoadedState {
   mode: 'test' | 'live'
+  directAvailable?: boolean
   today: ISODate
   winter: ISODate[]
   bookedDates: ISODate[]
@@ -28,9 +29,9 @@ export function BookingPanelLoader({ castle }: { castle: Castle }) {
     let cancelled = false
     const params = new URLSearchParams(window.location.search)
     const range = parseRange({ datum: params.get('datum'), bis: params.get('bis') })
-    getCalendar(castle.slug).then(({days: bookedDates, winter, mode}) => {
+    getCalendar(castle.slug).then(({days: bookedDates, winter, mode, directAvailable}) => {
       if (cancelled) return
-      setState({ mode, today: todayISO(), winter, bookedDates, initialDate: range?.date, initialEndDate: range?.endDate })
+      setState({ mode, directAvailable, today: todayISO(), winter, bookedDates, initialDate: range?.date, initialEndDate: range?.endDate })
     }).catch(() => { if (!cancelled) setFailed(true) })
     return () => {
       cancelled = true
@@ -41,5 +42,5 @@ export function BookingPanelLoader({ castle }: { castle: Castle }) {
   if (!state) {
     return <p className="py-10 text-center text-muted-foreground">Kalender wird geladen …</p>
   }
-  return <BookingPanel winter={state.winter} mode={state.mode} castle={castle} bookedDates={state.bookedDates} today={state.today} initialDate={state.initialDate} initialEndDate={state.initialEndDate} />
+  return <BookingPanel directAvailable={state.directAvailable} winter={state.winter} mode={state.mode} castle={castle} bookedDates={state.bookedDates} today={state.today} initialDate={state.initialDate} initialEndDate={state.initialEndDate} />
 }

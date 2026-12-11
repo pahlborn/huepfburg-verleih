@@ -39,6 +39,7 @@ const textareaClass =
   'min-h-24 w-full rounded-lg border border-input bg-white px-3 py-2 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20'
 
 interface BookingPanelProps {
+  directAvailable?: boolean
   mode: 'test' | 'live'
   castle: Castle
   winter: ISODate[]
@@ -62,7 +63,8 @@ function Step({ number, title, children }: { number: number; title: string; chil
   )
 }
 
-export function BookingPanel({ winter, mode, castle, bookedDates, today, initialDate, initialEndDate }: BookingPanelProps) {
+export function BookingPanel({ directAvailable, winter, mode, castle, bookedDates, today, initialDate, initialEndDate }: BookingPanelProps) {
+  const [paymentMethod,setPaymentMethod] = useState<'reserve'|'direct'>('reserve')
   const [values, setValues] = useState<BookingFormValues>(emptyBookingForm)
   const [errors, setErrors] = useState<BookingFormErrors>({})
   const [reviewed, setReviewed] = useState('')
@@ -125,7 +127,7 @@ export function BookingPanel({ winter, mode, castle, bookedDates, today, initial
     if (errors[key]) setErrors((current) => ({ ...current, [key]: undefined }))
   }
 
-  const payload = JSON.stringify({selection,values,totalCents:price?.status === 'ok' ? price.totalCents : null})
+  const payload = JSON.stringify({selection,values,paymentMethod,totalCents:price?.status === 'ok' ? price.totalCents : null})
   const confirmed = reviewed === payload
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -149,6 +151,7 @@ export function BookingPanel({ winter, mode, castle, bookedDates, today, initial
       const result = await fetch('/api/bestellen', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...JSON.parse(payload),key:attempt.current.key})})
       const data = await result.json()
       if (!result.ok) throw new Error(data.message)
+      if (data.checkout) { window.location.assign(data.checkout); return }
       setReceipt(data)
       window.requestAnimationFrame(() => document.getElementById('bestaetigt')?.focus())
     } catch (error) {
@@ -427,10 +430,17 @@ export function BookingPanel({ winter, mode, castle, bookedDates, today, initial
             <PriceSummary removeExtra={(id) => toggleExtra(id, false)} price={price} date={date} endDate={endDate} />
           </div>
           {price?.status === 'ok' && price.days > 1 && !values.business && <small>{privateOfferNote}</small>}
+          {directAvailable && <fieldset className="grid gap-3 rounded-xl border p-4">
+            <legend className="px-1 font-heading font-semibold">Wie möchten Sie buchen?</legend>
+            <label className="flex items-start gap-3"><input type="radio" name="payment" checked={paymentMethod === 'reserve'} onChange={() => setPaymentMethod('reserve')} />
+              <span>Reservierung anfragen<small className="block">Wir prüfen Ihre Anfrage persönlich.</small></span></label>
+            <label className="flex items-start gap-3"><input type="radio" name="payment" checked={paymentMethod === 'direct'} onChange={() => setPaymentMethod('direct')} />
+              <span>Sofort online bezahlen<small className="block">Kartenzahlung mit Mollie. Mit erfolgreicher Zahlung ist Ihre Hüpfburg verbindlich gebucht. Im Testmodus wird kein Geld eingezogen.</small></span></label>
+          </fieldset>}
           {notice && <p role="alert" className="text-destructive">{notice}</p>}
           <button type="submit" disabled={!selection || busy || price?.status !== 'ok' || price.totalCents == null}
             className="min-h-12 w-full rounded-full bg-primary px-4 py-3 font-heading font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
-            {busy ? 'Buchung wird gespeichert …' : !confirmed ? 'Buchung prüfen' : mode === 'test' ? 'Testbuchung abschließen' : 'Zahlungspflichtig bestellen'}
+            {busy ? 'Buchung wird gespeichert …' : !confirmed ? 'Buchung prüfen' : paymentMethod === 'direct' ? 'Verbindlich buchen und Testzahlung starten' : mode === 'test' ? 'Testbuchung abschließen' : 'Zahlungspflichtig bestellen'}
           </button>
         </div>
       </aside>

@@ -114,3 +114,27 @@ async function ensureReservationEvent(env, order, signal) {
   await env.BUCKET.put(marker, id)
 }
 module.exports = {googleDays,blockedDays,ensureReservationEvent}
+
+async function updatePaidCalendar(env, order, paid) {
+  const marker = await env.BUCKET.head('google-events/' + order.reference)
+  if (!marker) throw Error('Kalenderreservierung fehlt')
+  const id = 'ab' + order.reference.split('-').slice(1).join('').toLowerCase()
+  const url = 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(calendarId) + '/events/' + id
+  const signal = AbortSignal.timeout(15000)
+  const token = await accessToken(JSON.parse(env.GOOGLE_CALENDAR_SERVICE_ACCOUNT), signal)
+  const headers = {Authorization:'Bearer ' + token,'Content-Type':'application/json'}
+  const found = await fetch(url,{headers,signal})
+  if (!paid && [404,410].includes(found.status)) return
+  if (!found.ok) throw Error('Kalendereintrag nicht lesbar')
+  const event = await found.json()
+  if (!paid && event.status === 'cancelled') return
+  if (event.extendedProperties?.private?.reservation !== order.reference || event.status === 'cancelled'
+    || event.start?.date !== order.s.date || event.end?.date !== addDays(order.s.endDate,1)) throw Error('Geänderte Kalenderreservierung')
+  const summary = event.summary.replace('] RESERVIERT ·', '] GEBUCHT ·')
+  if (paid && summary === event.summary && summary.includes('] GEBUCHT ·')) return
+  if (!event.summary.includes('] RESERVIERT ·')) throw Error('Unbekannter Kalenderstatus')
+  const result = await fetch(url + '?sendUpdates=none', {method:paid?'PATCH':'DELETE',
+    headers:{...headers,'If-Match':event.etag},signal,body:paid?JSON.stringify({summary}):undefined})
+  if (!result.ok) throw Error('Kalenderänderung fehlgeschlagen: ' + result.status)
+}
+module.exports.updatePaidCalendar = updatePaidCalendar
