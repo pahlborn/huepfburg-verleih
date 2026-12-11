@@ -19,10 +19,16 @@ async function read(bucket,key) {
   return object ? {value:await object.json(),etag:object.etag} : {value:null,etag:null}
 }
 function mode(env) {
-  return env.BOOKING_LIVE === 'yes' && env.GOOGLE_MAIL_URL && env.BOOKING_MAIL_SECRET && env.INVOICE_TAX_ID && env.BOOKING_TAX_MODE === 'small-business' ? 'live' : 'test'
+  return env.BOOKING_LIVE === 'yes' && (env.sendBookingMail || (env.GOOGLE_MAIL_URL && env.BOOKING_MAIL_SECRET)) && env.INVOICE_TAX_ID && env.BOOKING_TAX_MODE === 'small-business' ? 'live' : 'test'
 }
 async function sendNotice(env, order, kind, to, subject, text) {
-  if (!env.GOOGLE_MAIL_URL || !env.BOOKING_MAIL_SECRET || !to) return 'nicht eingerichtet'
+  if (!to) return 'nicht eingerichtet'
+  if (env.sendBookingMail) {
+    return env.sendBookingMail(order.reference + '-' + kind, {
+      to, subject: (order.test ? 'TEST · ' : '') + subject + ' · ' + order.reference, text
+    })
+  }
+  if (!env.GOOGLE_MAIL_URL || !env.BOOKING_MAIL_SECRET) return 'nicht eingerichtet'
   const id = order.reference + '-' + kind
   const key = 'mail/' + id
   if (await env.BUCKET.head(key)) return 'zum Versand angenommen'

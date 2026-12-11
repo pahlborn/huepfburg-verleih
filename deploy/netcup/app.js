@@ -1,4 +1,5 @@
 const http = require('node:http')
+const { createBookingMailer } = require('./mailer.cjs')
 const { createPool } = require('mysql2/promise')
 const { bookingStore } = require('./storage.cjs')
 
@@ -13,6 +14,9 @@ async function start() {
     user: process.env.DB_USER, password: process.env.DB_PASSWORD, connectionLimit: 5
   })
   const env = { ...process.env, BUCKET: bookingStore(db) }
+  if (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASSWORD) {
+    env.sendBookingMail = createBookingMailer(env, env.BUCKET)
+  }
   const server = http.createServer(async (req, res) => {
     try {
       if (!req.url.startsWith('/') || req.url.startsWith('//')) {
