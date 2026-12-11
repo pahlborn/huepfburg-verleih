@@ -1093,10 +1093,9 @@ async function reservationReceipt(env, order) {
     v.separateBilling ? [v.street, v.postalCode, v.city, v.billingEmail, v.billingPhone].filter(Boolean).join(', ') : '',
     v.notes ? 'Hinweise: ' + v.notes : '',
   ].filter(Boolean).join('\n')
-  const testTo = env.TEST_ORDER_RECIPIENT
   const [customerMail] = await Promise.all([
-    sendNotice(env, order, 'eingang', order.test ? testTo : v.email, 'Ihre Reservierung ist eingegangen', customerText),
-    sendNotice(env, order, 'vermieter', order.test ? testTo : env.ORDER_RECIPIENT, 'Neue Reservierung zur Prüfung', operatorText),
+    sendNotice(env, order, 'eingang', v.email.trim(), 'Ihre Reservierung ist eingegangen', customerText),
+    sendNotice(env, order, 'vermieter', env.ORDER_RECIPIENT, 'Neue Reservierung zur Prüfung', operatorText),
   ])
   return json({reference, mail: customerMail, test: order.test})
 }
