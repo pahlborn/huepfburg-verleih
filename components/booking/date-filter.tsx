@@ -1,10 +1,12 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CalendarSearch } from 'lucide-react'
-import { earliestBookableDate, latestBookableDate } from '@/lib/booking-rules'
-import { addDays, type ISODate } from '@/lib/dates'
-import { pricingConfig } from '@/lib/pricing'
+import { getRangeSelectability } from '@/lib/booking-rules'
+import { getCalendar } from '@/lib/availability'
+import { castles } from '@/lib/castles'
+import { RentalDates } from './rental-dates'
+import { todayISO, type ISODate } from '@/lib/dates'
 import { cn } from '@/lib/utils'
 import { withBasePath } from '@/lib/base-path'
 
@@ -18,24 +20,21 @@ interface DateFilterProps {
   className?: string
 }
 
-const inputClass =
-  'h-12 w-full rounded-xl border border-input bg-background px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50'
-
-/**
- * Kurzfilter mit Zeitraum. Funktioniert ohne JavaScript als normales GET-Formular auf /huepfburgen.
- * "Bis" ist optional: leer gelassen bedeutet ein einzelner Tag.
- */
-export function DateFilter({ today, defaultDate, defaultEndDate, inputId, anchorId, className }: DateFilterProps) {
+export function DateFilter({ today, defaultDate, defaultEndDate, anchorId, className }: DateFilterProps) {
   const [from, setFrom] = useState<string>(defaultDate ?? '')
-  const [to, setTo] = useState<string>(defaultEndDate && defaultEndDate !== defaultDate ? defaultEndDate : '')
-  const fromRef = useRef<HTMLInputElement>(null)
-  // Kommt der Besucher über "Verfügbarkeit prüfen" von einer anderen Seite, steht der Cursor gleich im Feld "Von".
+  const [to, setTo] = useState<string>(defaultEndDate || defaultDate || '')
+  const [data,setData] = useState<{calendars:Set<string>[], winter:Set<string>} | null>(null)
+  const [error,setError] = useState(false)
+  const [currentDay,setCurrentDay] = useState(today)
   useEffect(() => {
-    if (anchorId && window.location.hash === `#${anchorId}`) fromRef.current?.focus({ preventScroll: true })
-  }, [anchorId])
-  const minTo = from || earliestBookableDate(today)
-  const maxTo = from ? addDays(from, pricingConfig.maxRentalDays - 1) : latestBookableDate(today)
-
+    let active = true
+    setCurrentDay(todayISO())
+    Promise.all(castles.map(castle => getCalendar(castle.slug))).then(results => {
+      if (active) setData({calendars:results.map(r => new Set(r.days)), winter:new Set(results[0]?.winter)})
+    }).catch(() => { if (active) setError(true) })
+    return () => {active = false}
+  }, [])
+  const valid = from && data?.calendars.some(days => getRangeSelectability(from,to || from,days,currentDay) === 'ok')
   return (
     <form
       action={withBasePath(process.env.NEXT_PUBLIC_BASE_PATH ? '/huepfburgen/' : '/huepfburgen')}
@@ -45,48 +44,14 @@ export function DateFilter({ today, defaultDate, defaultEndDate, inputId, anchor
     >
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-2 font-heading text-lg font-semibold">Wann brauchen Sie die Hüpfburg?</legend>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={`${inputId}-von`} className="text-sm font-semibold">
-              Von
-            </label>
-            <input
-              id={`${inputId}-von`}
-              ref={fromRef}
-              name="datum"
-              type="date"
-              required
-              min={earliestBookableDate(today)}
-              max={latestBookableDate(today)}
-              value={from}
-              onChange={(event) => {
-                const next = event.target.value
-                setFrom(next)
-                if (to && next && (to < next || to > addDays(next, pricingConfig.maxRentalDays - 1))) setTo('')
-              }}
-              className={inputClass}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={`${inputId}-bis`} className="text-sm font-semibold">
-              Bis <span className="font-normal text-muted-foreground">(leer = ein Tag)</span>
-            </label>
-            <input
-              id={`${inputId}-bis`}
-              name={to ? 'bis' : undefined}
-              type="date"
-              min={minTo}
-              max={maxTo}
-              value={to}
-              onChange={(event) => setTo(event.target.value)}
-              className={inputClass}
-            />
-          </div>
-        </div>
+        {data ? <RentalDates today={currentDay} calendars={data.calendars} winter={data.winter} from={from} to={to} change={(start,end) => {setFrom(start);setTo(end)}} /> :
+          <p role="status">{error ? 'Der Kalender ist gerade nicht erreichbar. Bitte laden Sie die Seite erneut.' : 'Freie Termine werden geladen …'}</p>}
+        <input type="hidden" name="datum" value={from}/>
+        {to && <input type="hidden" name="bis" value={to}/>}
       </fieldset>
       <button
-        type="submit"
-        className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-primary px-6 font-heading text-base font-medium whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary/90"
+        type="submit" disabled={!valid}
+        className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-primary px-6 font-heading text-base font-medium whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-60"
       >
         <CalendarSearch className="size-5" aria-hidden="true" />
         Freie Burgen anzeigen

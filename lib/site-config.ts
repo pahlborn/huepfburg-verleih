@@ -16,7 +16,7 @@ export const siteConfig = {
   /** Name unter dem Icon auf dem Home-Bildschirm (kurz halten, max. ca. 12 Zeichen). */
   homeScreenName: 'Hüpfburgen',
   /** Produktions-URL für Sitemap, Canonical und JSON-LD. */
-  url: 'https://www.example.de',
+  url: 'https://xn--hpfburg-verleih-ahlborn-cpc.de',
   tagline: 'Hüpfburgen mieten im Raum München, Dachau, Freising und Erding',
   description:
     'Hüpfburg mieten für Kindergeburtstag, Vereinsfest oder Firmenfeier: Verfügbarkeit und Preis sofort sehen, online buchen. Selbstabholung oder Lieferung im Raum München, Dachau, Freising und Erding.',
@@ -34,7 +34,7 @@ export const siteConfig = {
       'Gebucht wird bequem online: Sie sehen freie Termine und den Preis sofort, und Ihr Termin ist mit der Buchung fest reserviert. Für Fragen sind wir gerne telefonisch oder per E-Mail für Sie da.',
     phone: '0000 000000',
     phoneHref: 'tel:+490000000000',
-    email: 'info@example.de',
+    email: 'info@hüpfburg-verleih-ahlborn.de',
     availability: 'Mo bis Fr 17:00 bis 20:00 Uhr, Sa 10:00 bis 14:00 Uhr [Platzhalter]',
   },
 
@@ -42,7 +42,7 @@ export const siteConfig = {
     owner: 'Peter Ahlborn',
     street: 'Hochstr. 13E',
     postalCode: '85778',
-    city: 'Haimhausen OT Ottershausen',
+    city: 'Haimhausen',
     region: 'Bayern',
     countryCode: 'DE',
   },
@@ -55,6 +55,7 @@ export const siteConfig = {
   },
 
   pickup: {
+    previousDayNote: 'Nach Absprache können Sie die Hüpfburg schon am Vortag abholen. So können die Kinder am nächsten Morgen gleich loshüpfen.',
     /** Übernahme-/Rückgabezeiten bei Selbstabholung (Platzhalter). */
     handoverNote:
       'Übergabe und Rückgabe nach Terminabsprache an unserem Standort. Die genaue Adresse erhalten Sie mit der Buchungsbestätigung.',
@@ -83,6 +84,9 @@ export const siteConfig = {
     },
     /** Kostenlose Umbuchung/Stornierung bei schlechtem Wetter bis X Stunden vor Mietbeginn. */
     weatherChangeHoursBefore: 24,
+    lateWeatherPercent: 50,
+    cancellationDelivery: 'Bei einer kostenpflichtigen Absage mit gebuchter Lieferung berechnen wir zusätzlich nur den bereits entstandenen Aufwand für Vorbereitung, Fahrt, Auf- oder Abbau. Wir schlüsseln ihn auf. Der Betrag ist auf den vereinbarten Lieferpreis begrenzt. Bereits in der Stornopauschale enthaltener Aufwand wird nicht nochmals berechnet.',
+    cancellationEvidence: 'Sie können nachweisen, dass uns kein Schaden oder ein wesentlich geringerer Schaden als die Pauschale entstanden ist.',
     /** Hitze zählt wie schlechtes Wetter ab dieser Temperatur laut Vorhersage (Platzhalter, hüpfburg.de nutzt 32 °C). */
     heatLimitCelsius: 32,
     /** Einmalige kostenlose Umbuchung ohne Wettergrund (Platzhalter). */
@@ -104,7 +108,7 @@ export const siteConfig = {
     handoverTimes: {
       dayPickupFrom: '[Platzhalter: 9:00 Uhr]',
       dayReturnBy: '[Platzhalter: 10:00 Uhr am Folgetag]',
-      weekendPickup: '[Platzhalter: Samstag ab 9:00 Uhr]',
+      weekendPickup: '[Platzhalter: Freitag ab 15:00 Uhr]',
       weekendReturn: '[Platzhalter: Montag bis 10:00 Uhr]',
     },
     accessWidthMeters: 1.5,
@@ -117,12 +121,11 @@ export const siteConfig = {
     minPersonsForSetup: 2,
     /** Bei Lieferung: so viele Helfer stellt der Mieter zum Tragen vom Fahrzeug zum Aufstellort. */
     deliveryHelpers: 1,
-    /** Stornostaffel bei Stornierung durch den Mieter (außer Schlechtwetter). Platzhalter. */
+    /** Stornostaffel bei Stornierung durch den Mieter (außer Schlechtwetter). */
     cancellationTiers: [
-      { daysBefore: 14, label: 'bis 14 Tage vor Mietbeginn', percent: 0 },
-      { daysBefore: 7, label: '13 bis 7 Tage vor Mietbeginn', percent: 30 },
-      { daysBefore: 3, label: '6 bis 3 Tage vor Mietbeginn', percent: 50 },
-      { daysBefore: 0, label: 'weniger als 3 Tage vor Mietbeginn', percent: 90 },
+      { daysBefore: 14, label: 'Mindestens 14 Tage vor Übergabe', percent: 0 },
+      { daysBefore: 3, label: 'Weniger als 14 Tage, mindestens 3 Tage vor Übergabe', percent: 50 },
+      { daysBefore: 0, label: 'Weniger als 3 Tage vor Übergabe', percent: 70 },
     ],
   },
 
@@ -156,8 +159,8 @@ export const siteConfig = {
       id: 'instruction',
       icon: 'hand-helping',
       title: 'Persönliche Einweisung',
-      text: 'Kurze Erklärung zu Aufbau, Verankerung und Sicherheit bei der Übergabe.',
-      confirmed: false,
+      text: 'Bei jeder Übergabe erklären wir Aufbau, Verankerung, sicheren Betrieb und Abbau.',
+      confirmed: true,
     },
   ],
 } as const
@@ -168,7 +171,7 @@ export const fullAddress = `${siteConfig.address.street}, ${siteConfig.address.p
 
 export const navigation = [
   { href: '/huepfburgen', label: 'Hüpfburgen' },
-  { href: '/preise-und-liefergebiet', label: 'Preise & Liefergebiet' },
+  { href: '/preise-und-liefergebiet', label: 'Preise und Liefergebiete' },
   { href: '/faq', label: 'FAQ' },
   { href: '/kontakt', label: 'Kontakt' },
 ] as const
@@ -176,7 +179,7 @@ export const navigation = [
 export const footerLinks = {
   service: [
     { href: '/huepfburgen', label: 'Alle Hüpfburgen' },
-    { href: '/preise-und-liefergebiet', label: 'Preise & Liefergebiet' },
+    { href: '/preise-und-liefergebiet', label: 'Preise und Liefergebiete' },
     { href: '/faq', label: 'Häufige Fragen' },
     { href: '/kontakt', label: 'Kontakt' },
   ],

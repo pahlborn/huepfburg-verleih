@@ -3,7 +3,7 @@ import { FaqList } from '@/components/common/faq-list'
 import { JsonLd } from '@/components/common/json-ld'
 import { LinkButton } from '@/components/common/link-button'
 import { PageHero } from '@/components/common/page-hero'
-import { contactHint, faqCategories, faqItems } from '@/lib/faq'
+import { faqCategories, faqItems } from '@/lib/faq'
 
 export const metadata: Metadata = {
   title: 'Häufige Fragen zur Hüpfburg-Miete',
@@ -28,7 +28,7 @@ export default function FaqPage() {
       <PageHero
         eyebrow="FAQ"
         title="Häufige Fragen"
-        intro="Alles Wichtige zu Platz, Strom, Wetter und Ablauf. Die genauen Regeln stehen in den Mietbedingungen."
+        intro="Passt die Burg in unseren Garten? Was bringen wir zur Abholung mit? Hier finden Sie Antworten für die Planung Ihres Festes."
       />
       <div className="mx-auto flex max-w-3xl flex-col gap-12 px-4 py-12 sm:px-6">
         {faqCategories.map((category) => (
@@ -41,7 +41,7 @@ export default function FaqPage() {
         ))}
 
         <div className="flex flex-col items-start gap-4 rounded-3xl bg-secondary/60 p-6">
-          <p className="text-lg">{contactHint}</p>
+          <p className="text-lg">Ihre Frage ist noch offen? Schreiben Sie uns gerne.</p>
           <LinkButton href="/kontakt">Zum Kontakt</LinkButton>
         </div>
       </div>

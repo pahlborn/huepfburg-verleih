@@ -1,381 +1,441 @@
-import { siteConfig } from '@/lib/site-config'
-import { castles } from '@/lib/castles'
-import { extraPriceRange, extras } from '@/lib/extras'
-import { formatEuro } from '@/lib/format'
-
-const { rentalTerms } = siteConfig
-const times = rentalTerms.handlingTimes
-const handover = rentalTerms.handoverTimes
-const extraList = extras
-  .filter((extra) => extra.enabled)
-  .map((extra) => {
-    const { min, max } = extraPriceRange(extra)
-    return `${extra.name} (${min === max ? formatEuro(min) : `${formatEuro(min)} bis ${formatEuro(max)}`})`
-  })
-  .join(', ')
-const weekendList = castles
-  .map((castle) => `${formatEuro(castle.pricing.weekendPackage)} für ${castle.name}`)
-  .join(', ')
-
 export interface FaqItem {
   id: string
   category: string
   question: string
   answer: string
-  /** Wird auf der Startseite im FAQ-Auszug gezeigt. */
+  links?: { href: string; label: string }[]
   featured?: boolean
 }
 
-// Reihenfolge der Kategorien = Reihenfolge auf der FAQ-Seite.
-// Fragen gesammelt aus den FAQ mehrerer Hüpfburg-Verleiher; Platzhalter vor dem Start ersetzen.
 export const faqItems: FaqItem[] = [
-  // --- Buchung und Abholung ---
   {
     id: 'verfuegbarkeit',
     category: 'Buchung und Abholung',
     question: 'Woher weiß ich, ob die Hüpfburg an meinem Termin frei ist?',
-    answer:
-      'Bei jeder Burg sehen Sie einen Kalender mit allen freien Tagen. Sie wählen das Datum, sehen sofort den Preis und können direkt buchen. Eine Anfrage und das Warten auf eine Antwort entfallen.',
+    answer: "Haben Sie schon einen Termin für Ihr Fest? Wählen Sie ihn in der Übersicht aus. Dort sehen Sie gleich, welche Burgen während der gesamten Mietzeit frei sind.",
+    links: [
+      { href: "/huepfburgen/", label: "Hüpfburgen ansehen" },
+    ],
     featured: true,
   },
   {
     id: 'buchung',
     category: 'Buchung und Abholung',
     question: 'Wie läuft die Buchung ab?',
-    answer:
-      'Burg und Datum wählen, Selbstabholung oder Lieferung auswählen, bei Bedarf Zubehör dazunehmen, Ihre Daten eintragen und verbindlich buchen. Sie erhalten eine Bestätigung per E-Mail. Die Abstimmung der genauen Uhrzeit folgt danach.',
+    answer: "Suchen Sie sich Ihre Lieblingsburg aus und wählen Sie den Zeitraum. Anschließend können Sie Zubehör ergänzen und entscheiden, ob Sie die Burg abholen oder von uns liefern lassen möchten. Bevor Sie buchen, sehen Sie alles noch einmal im Überblick.",
+    links: [
+      { href: "/huepfburgen/", label: "Hüpfburgen ansehen" },
+    ],
   },
   {
     id: 'telefonisch',
     category: 'Buchung und Abholung',
     question: 'Kann ich auch telefonisch buchen?',
-    answer: siteConfig.contact.bookingNote,
+    answer: "Ihre Wunschburg buchen Sie online. Falls beim Ausfüllen eine Frage auftaucht, helfen wir Ihnen gerne persönlich weiter.",
+    links: [
+      { href: "/kontakt/", label: "Kontakt aufnehmen" },
+    ],
   },
   {
     id: 'zielgruppe',
     category: 'Buchung und Abholung',
     question: 'An wen vermieten Sie?',
-    answer:
-      'An Privatpersonen für Kindergeburtstage und Gartenfeste ebenso wie an Vereine, Kindergärten, Schulen, Firmen und Gemeinden.',
+    answer: "Wir vermieten an Familien, Vereine und Unternehmen. Ob Geburtstag im Garten, Sommerfest im Verein oder Familienfeier im Betrieb – suchen Sie sich die Burg aus, die zu Ihren Gästen passt.",
+  },
+  {
+    id: 'mehrtagesrabatt',
+    category: 'Buchung und Abholung',
+    question: 'Wie viel kostet jeder weitere Miettag?',
+    answer: "Wenn Sie über mehrere Tage feiern, wählen Sie im Formular den ganzen Mietzeitraum und geben Sie an, für wen Sie buchen. Ihr Warenkorb zeigt Ihnen dann den Gesamtpreis einschließlich eines möglichen Mehrtagesrabatts.",
+    links: [
+      { href: "/preise-und-liefergebiet/#mietpreise", label: "Zur Mietpreisübersicht" },
+    ],
   },
   {
     id: 'abholzeiten',
     category: 'Buchung und Abholung',
     question: 'Wann hole ich die Burg ab und wann bringe ich sie zurück?',
-    answer: `Bei der Tagesmiete holen Sie die Burg ab ${handover.dayPickupFrom} ab und bringen sie bis ${handover.dayReturnBy} zurück. Wenn Sie das Wochenende mieten, holen Sie sie ${handover.weekendPickup} ab und bringen sie ${handover.weekendReturn} zurück. Bei mehreren Tagen bringen Sie sie am Tag nach dem letzten Miettag zurück. Die genaue Uhrzeit stimmen wir nach der Buchung mit Ihnen ab.`,
+    answer: "Die Uhrzeiten für Abholung und Rückgabe vereinbaren wir persönlich mit Ihnen. So wissen Sie schon vor der Feier, wann Sie die Burg bei uns abholen und zurückbringen können.",
   },
   {
     id: 'vorabend',
     category: 'Buchung und Abholung',
-    question: 'Kann ich die Burg schon am Vorabend abholen?',
-    answer:
-      'Ja, nach Absprache, sofern die Burg am Vortag nicht vermietet ist. Sprechen Sie uns nach der Buchung einfach darauf an.',
+    question: 'Kann ich die Hüpfburg schon am Vortag abholen?',
+    answer: "Ihre Feier beginnt schon am Vormittag? Fragen Sie uns gerne nach einer Abholung am Vortag. Wir schauen, ob Ihre Wunschburg dann schon frei ist.",
+    links: [
+      { href: "/kontakt/", label: "Kontakt aufnehmen" },
+    ],
   },
   {
     id: 'standort',
     category: 'Buchung und Abholung',
     question: 'Wo hole ich die Burg ab?',
-    answer: `Bei uns in ${siteConfig.address.city} (Landkreis Dachau). Die genaue Adresse erhalten Sie mit der Buchungsbestätigung.`,
+    answer: "Sie holen Ihre Hüpfburg bei uns in Haimhausen ab. Die Adresse schicken wir Ihnen mit der Buchungsbestätigung, damit Sie Ihre Fahrt planen können.",
+    links: [
+      { href: "/preise-und-liefergebiet/#selbstabholung", label: "Informationen zur Selbstabholung" },
+    ],
   },
   {
     id: 'liefergebiet',
     category: 'Buchung und Abholung',
     question: 'Liefern Sie auch zu mir?',
-    answer: `Wir liefern im ${siteConfig.serviceArea.headline}. Den Lieferpreis sehen Sie beim Buchen sofort, wenn Sie die Postleitzahl des Aufstellorts eingeben. Weiter entfernte Orte auf Anfrage.`,
+    answer: "Gerne bringen wir die Burg zu Ihrem Fest, bauen sie auf und nach der Feier wieder ab. In der Lieferübersicht finden Sie die Orte und Fahrtkosten. Ihr Fest findet etwas weiter weg statt? Schreiben Sie uns gerne.",
+    links: [
+      { href: "/preise-und-liefergebiet/#zonen", label: "Liefergebiete und Fahrtkosten ansehen" },
+    ],
   },
   {
     id: 'transport',
     category: 'Buchung und Abholung',
     question: 'Welches Fahrzeug brauche ich zur Abholung?',
-    answer:
-      'Je nach Burg reicht ein Kombi oder es ist ein Transporter oder Anhänger nötig. Packmaß und Gewicht stehen bei jeder Burg. Die Burgen sind zusammengerollt und schwer: Kommen Sie bitte mindestens zu zweit, bei schweren Burgen besser zu dritt.',
+    answer: "Unter „Maße und techn. Details“ finden Sie Packmaß und Gewicht Ihrer Wunschburg. So können Sie vorab prüfen, ob sie in Ihr Fahrzeug passt. Am einfachsten klappt das Einladen, wenn die Ladefläche schon frei ist.",
+    links: [
+      { href: "/huepfburgen/", label: "Hüpfburgen ansehen" },
+    ],
   },
   {
     id: 'mitbringen',
     category: 'Buchung und Abholung',
     question: 'Was muss ich zur Abholung mitbringen?',
-    answer:
-      'Ihren Personalausweis, die Buchungsbestätigung und die Kaution. Außerdem ein leeres Fahrzeug: Kindersitze, Kisten und Gepäck bitte vorher ausräumen. Kommen Sie mindestens zu zweit, damit Sie die Burg gemeinsam tragen können.',
+    answer: "Bitte bringen Sie Ihren Personalausweis, die Buchungsbestätigung und die Kaution mit. Denken Sie auch an jemanden, der Ihnen beim Einladen der gerollten Burg hilft.",
+    links: [
+      { href: "/mietbedingungen/#abholung", label: "Abholung und Übernahme" },
+    ],
   },
   {
     id: 'abholung-dritte',
     category: 'Buchung und Abholung',
     question: 'Darf jemand anderes die Burg für mich abholen?',
-    answer:
-      'Ja. Geben Sie der Person eine kurze Vollmacht, ein Foto Ihres Ausweises und die Buchungsbestätigung mit. Vertragspartner bleiben Sie.',
+    answer: "Ja, gerne kann jemand die Burg für Sie abholen. Welche Vollmacht und Unterlagen Sie der Person mitgeben, erfahren Sie unter „Abholung und Übernahme“.",
+    links: [
+      { href: "/mietbedingungen/#abholung", label: "Abholung und Übernahme" },
+    ],
   },
-
-  // --- Aufbau und Abbau ---
   {
     id: 'aufbau',
     category: 'Aufbau und Abbau',
     question: 'Wer baut die Hüpfburg auf und ab?',
-    answer: `Standard ist die Selbstabholung: Sie holen die Burg bei uns ab und bauen sie nach Anleitung selbst auf und ab. Dafür sind mindestens ${rentalTerms.minPersonsForSetup} Personen und ein passendes Fahrzeug nötig. Alternativ liefern wir die Burg und übernehmen Aufbau und Abbau nach Terminabsprache gegen Kostenerstattung nach Liefer-Zone. Bitte halten Sie dann eine erwachsene Person bereit, die beim Tragen hilft.`,
+    answer: "Holen Sie die Burg selbst ab, zeigen wir Ihnen bei der Übergabe, wie Sie sie auf- und abbauen. Bei gebuchter Lieferung erledigen wir beides für Sie. Wir brauchen vor Ort lediglich Hilfe beim Tragen.",
+    links: [
+      { href: "/mietbedingungen/#aufbau", label: "Aufbau, Abbau und Lieferung" },
+    ],
   },
   {
     id: 'aufbaudauer',
     category: 'Aufbau und Abbau',
     question: 'Wie lange dauert der Aufbau?',
-    answer: `Insgesamt ${times.setupTotal}: Plane auslegen, Burg ausrollen, Gebläse anschließen, aufblasen und verankern. Die Zeit bei jeder Burg nennt den reinen Aufbau laut Hersteller. Planen Sie beim ersten Mal etwas Puffer ein.`,
+    answer: "Eine gute Orientierung gibt Ihnen die Aufbauzeit unter „Maße und techn. Details“ bei Ihrer Wunschburg. Rechnen Sie für Ihren Zeitplan auch das Ausladen, den Weg bis zum Aufstellort und unsere Einweisung mit ein.",
+    links: [
+      { href: "/huepfburgen/", label: "Hüpfburgen ansehen" },
+    ],
     featured: true,
   },
   {
     id: 'aufblasen',
     category: 'Aufbau und Abbau',
     question: 'Wie lange dauert das Aufblasen?',
-    answer: `Mit dem mitgelieferten Gebläse ist die Burg in ${times.inflate} prall. Das Gebläse bleibt danach eingeschaltet, solange die Burg genutzt wird.`,
+    answer: "Je nach Modell dauert das Aufblasen unterschiedlich lange. Bei der Übergabe zeigen wir Ihnen, woran Sie erkennen, dass die Burg vollständig aufgeblasen ist und die Kinder loshüpfen dürfen.",
   },
   {
     id: 'abbaudauer',
     category: 'Aufbau und Abbau',
     question: 'Wie lange dauern Luft ablassen und Abbau?',
-    answer: `Das Luft ablassen dauert ${times.deflate}, Zusammenlegen und Einrollen ${times.fold}. Rechnen Sie mit etwa einer halben Stunde und mindestens ${rentalTerms.minPersonsForSetup} Personen.`,
+    answer: "Zum Abbau gehören auch das Trocknen, Einrollen und Verladen. Wenn Sie den Platz nach der Feier zu einer festen Uhrzeit räumen müssen, sprechen Sie uns bei der Übergabe an. Dann können wir den Ablauf für Ihre Burg mit Ihnen durchgehen.",
   },
   {
     id: 'zusammenlegen',
     category: 'Aufbau und Abbau',
     question: 'Wie lege ich die Burg richtig zusammen?',
-    answer:
-      'Gebläse ausschalten und abziehen, Luftauslässe öffnen und die Restluft ohne Schuhe aus der Burg drücken. Dann die Seiten zur Mitte falten und die Burg in Richtung der offenen Auslässe straff einrollen, damit die letzte Luft entweicht. Mit den Gurten sichern und in die Tasche packen. Die Burg muss dabei trocken sein. Eine bebilderte Anleitung liegt bei.',
+    answer: "Das zeigen wir Ihnen bei der Übergabe direkt an Ihrer Burg. Sie erfahren, wie Sie die Luft ablassen und die trockene Burg einrollen. Für zu Hause geben wir Ihnen die passende Anleitung mit.",
   },
   {
     id: 'einweisung',
     category: 'Aufbau und Abbau',
     question: 'Bekomme ich eine Einweisung?',
-    answer:
-      'Ja. Bei der Übergabe zeigen wir Ihnen Aufbau, Verankerung und Abbau. Zusätzlich liegt eine schriftliche Anleitung bei.',
+    answer: "Ja, natürlich. Bei der Übergabe zeigen wir Ihnen, wie Sie Ihre Burg aufbauen, sicher verankern, betreiben und wieder abbauen. Zum Nachlesen geben wir Ihnen die Anleitung mit.",
   },
   {
     id: 'lieferumfang',
     category: 'Aufbau und Abbau',
     question: 'Was ist bei der Miete dabei?',
-    answer:
-      'Hüpfburg, Gebläse, Erdnägel zum Verankern, Unterlegplane, Transporttasche und Aufbauanleitung. Für harten Untergrund und mehr Komfort können Sie Zubehör dazubuchen.',
+    answer: "Auf der Seite Ihrer Wunschburg finden Sie unter „Bei jeder Miete dabei“ alles, was Sie mitbekommen. Auch die persönliche Einweisung in Aufbau, Betrieb und Abbau gehört dazu.",
+    links: [
+      { href: "/huepfburgen/", label: "Hüpfburgen ansehen" },
+    ],
   },
   {
     id: 'zubehoer',
     category: 'Aufbau und Abbau',
     question: 'Welches Zubehör kann ich dazubuchen?',
-    answer: `Beim Buchen können Sie auswählen: ${extraList}. Die Preise gelten pro Miete, auch bei mehreren Tagen, und erscheinen sofort im Gesamtpreis.`,
+    answer: "Ein guter Ausgangspunkt ist die Fläche, auf der Ihre Burg stehen soll. In der Zubehörübersicht können Sie sehen, welches Safety-Set dazu passt, was es enthält und welche Extras Sie dazubuchen können.",
+    links: [
+      { href: "/preise-und-liefergebiet/#zubehoer", label: "Safety-Sets und Zubehör ansehen" },
+    ],
   },
-
-  // --- Aufstellort und Strom ---
   {
     id: 'platzbedarf',
     category: 'Aufstellort und Strom',
     question: 'Wie viel Platz brauche ich für eine Hüpfburg?',
-    answer: `Das hängt von der Burg ab: Neben der Burg selbst brauchen Sie rundherum einen Sicherheitsabstand zu Zäunen, Hecken, Bäumen und Mauern. Den genauen Platzbedarf finden Sie bei jeder Burg. Außerdem muss der Zugang zum Aufstellort ebenerdig und mindestens ca. ${String(rentalTerms.accessWidthMeters).replace('.', ',')} m breit sein.`,
+    answer: "Am besten messen Sie die freie Fläche dort aus, wo die Kinder hüpfen sollen. Denken Sie dabei auch an den Platz vor dem Einstieg. Unter „Maße und techn. Details“ sehen Sie, wie viel Raum Ihre Wunschburg insgesamt braucht.",
+    links: [
+      { href: "/huepfburgen/", label: "Hüpfburgen ansehen" },
+    ],
     featured: true,
   },
   {
     id: 'untergrund',
     category: 'Aufstellort und Strom',
     question: 'Auf welchem Untergrund kann die Burg stehen?',
-    answer: `Ideal ist ein ebener, sauberer und möglichst steinfreier Rasen. Das Gefälle darf höchstens ca. ${rentalTerms.maxSlopeDegrees} Grad betragen. Auf Sand, Kies oder losem Boden darf die Burg nicht stehen. Unter die Burg kommt immer die Unterlegplane.`,
+    answer: "Ein ebener, sauberer Rasen eignet sich gut. Wichtig sind auch ein geeigneter Zugang und eine sichere Verankerung. Wenn Sie wegen eines Gefälles oder der Bodenbeschaffenheit unsicher sind, beschreiben Sie uns gerne den Platz.",
+    links: [
+      { href: "/mietbedingungen/#aufstellort", label: "Anforderungen an den Aufstellort" },
+    ],
     featured: true,
   },
   {
     id: 'pflaster',
     category: 'Aufstellort und Strom',
     question: 'Geht das auch auf Pflaster, Asphalt oder Beton?',
-    answer:
-      'Ja, aber nur mit Safety-Set 2. Auf hartem Boden halten keine Erdnägel, die Burg muss mit Wassersäcken beschwert werden, und vor dem Einstieg sind Fallschutzmatten vorgeschrieben. Genau das steckt in Safety-Set 2, das Sie beim Buchen dazunehmen. Ohne diese Absicherung können wir auf Pflaster, Asphalt oder Beton nicht aufstellen. Geben Sie den Untergrund bitte bei der Buchung an.',
+    answer: "Ja, sofern sich die Burg dort sicher verankern lässt. Wählen Sie bei der Buchung bitte „Hartfläche“. Hier ist das Safety-Set mit Wassersäcken für die Verankerung und Matten für eine weiche Landung erforderlich.",
+    links: [
+      { href: "/preise-und-liefergebiet/#zubehoer", label: "Safety-Sets und Zubehör ansehen" },
+    ],
   },
   {
     id: 'indoor',
     category: 'Aufstellort und Strom',
     question: 'Kann ich die Burg in einer Halle oder Turnhalle aufstellen?',
-    answer:
-      'Ja, wenn die Halle hoch genug ist. Die Höhe der Burg steht bei den Maßen, darüber braucht es noch etwas Abstand zur Decke und zu Lampen. Der Hallenboden ist harter Boden, deshalb brauchen Sie Safety-Set 2 mit Wassersäcken statt Erdnägeln. Ein Gebläse-Schallschutz macht es drinnen zusätzlich deutlich leiser. Fragen Sie im Zweifel vorher bei uns nach.',
+    answer: "Eine Halle kann gut geeignet sein. Neben der freien Bodenfläche zählen auch die Höhe bis zur nächsten Lampe oder zum nächsten Sportgerät und die Möglichkeit, die Burg sicher zu verankern. Besprechen Sie Ihren Standort gerne vorab mit uns.",
+    links: [
+      { href: "/mietbedingungen/#aufstellort", label: "Anforderungen an den Aufstellort" },
+    ],
   },
   {
     id: 'strom',
     category: 'Aufstellort und Strom',
     question: 'Brauche ich Strom?',
-    answer:
-      'Ja. Das Gebläse braucht eine normale 230-V-Haushaltssteckdose in Reichweite. Einen besonderen Anschluss brauchen Sie nicht. Den Strom stellen Sie.',
+    answer: "Ja, das Gebläse braucht während der gesamten Nutzung Strom. Schauen Sie am besten schon bei der Platzwahl, wo die nächste geeignete Steckdose ist. Die benötigte Leistung finden Sie bei Ihrer Wunschburg.",
+    links: [
+      { href: "/mietbedingungen/#strom", label: "Vorgaben zum Stromanschluss" },
+    ],
     featured: true,
   },
   {
     id: 'kabel',
     category: 'Aufstellort und Strom',
     question: 'Darf ich ein Verlängerungskabel benutzen?',
-    answer: `Ja, bis ca. ${rentalTerms.maxCableMeters} m. Ein längeres Kabel liefert oft zu wenig Strom, dann bläst sich die Burg nicht richtig auf. Nutzen Sie ein für draußen geeignetes Kabel und rollen Sie eine Kabeltrommel immer vollständig ab, sonst kann sie heiß werden. Verlegen Sie das Kabel so, dass niemand darüber stolpert.`,
+    answer: "Ja, Sie können eine geeignete Verlängerung verwenden. Bitte rollen Sie die Kabeltrommel vollständig ab und führen Sie das Kabel so, dass niemand darüber stolpert.",
+    links: [
+      { href: "/mietbedingungen/#strom", label: "Vorgaben zum Stromanschluss" },
+    ],
   },
   {
     id: 'geblaese',
     category: 'Aufstellort und Strom',
     question: 'Muss das Gebläse die ganze Zeit laufen?',
-    answer:
-      'Ja. Die Burg verliert ständig etwas Luft über die Nähte, das ist so gewollt und völlig normal. Das Gebläse gleicht das aus. Wird es ausgeschaltet, sackt die Burg in kurzer Zeit zusammen, deshalb müssen dann sofort alle Kinder heraus.',
+    answer: "Ja, denn das laufende Gebläse hält die Burg aufgeblasen. Fällt der Strom aus, müssen alle Kinder die Burg sofort verlassen.",
+    links: [
+      { href: "/mietbedingungen/#strom", label: "Vorgaben zum Stromanschluss" },
+    ],
   },
-
-  // --- Nutzung und Sicherheit ---
   {
     id: 'alter',
     category: 'Nutzung und Sicherheit',
     question: 'Für welches Alter und wie viele Kinder sind die Burgen gedacht?',
-    answer:
-      'Bei jeder Burg stehen die Altersempfehlung und für wie viele Kinder gleichzeitig sie gedacht ist. Bitte halten Sie beides ein und lassen Sie möglichst Kinder ähnlicher Größe zusammen hüpfen.',
+    answer: "Wie viele Kinder gleichzeitig hüpfen dürfen, hängt von der Burg ab. Die Angaben finden Sie bei Ihrem Lieblingsmodell unter „Maße und techn. Details“. Wenn Sie uns das Alter Ihrer Gäste nennen, helfen wir Ihnen gerne bei der Auswahl.",
+    links: [
+      { href: "/huepfburgen/", label: "Hüpfburgen ansehen" },
+    ],
     featured: true,
   },
   {
     id: 'erwachsene',
     category: 'Nutzung und Sicherheit',
     question: 'Dürfen auch Erwachsene in die Hüpfburg?',
-    answer: 'Nein. Unsere Burgen sind nur für Kinder gedacht. Das Gewicht von Erwachsenen überlastet die Burg und gefährdet die Kinder.',
+    answer: "Das Hüpfen ist bei unseren Burgen den Kindern vorbehalten. Die Nutzungsvorgaben für Ihre Burg können Sie vor der Feier in Ruhe nachlesen.",
+    links: [
+      { href: "/mietbedingungen/#nutzung", label: "Nutzung und Aufsicht" },
+    ],
   },
   {
     id: 'aufsicht',
     category: 'Nutzung und Sicherheit',
     question: 'Muss jemand aufpassen?',
-    answer:
-      'Ja. Solange die Burg aufgebaut ist, muss ständig eine volljährige, nüchterne Person dabei sein und auf die Kinder achten. Eltern haften für ihre Kinder.',
+    answer: "Ja. Während des Betriebs muss immer eine erwachsene, nüchterne Aufsichtsperson an der Burg bleiben. Am besten sprechen Sie schon vor dem Fest ab, wer diese Aufgabe übernimmt.",
+    links: [
+      { href: "/mietbedingungen/#nutzung", label: "Nutzung und Aufsicht" },
+    ],
   },
   {
     id: 'schuhe',
     category: 'Nutzung und Sicherheit',
     question: 'Was ist in der Burg nicht erlaubt?',
-    answer:
-      'Schuhe, Brillen, Schmuck, Gürtel und spitze Gegenstände bleiben draußen. Gehüpft wird in Socken oder barfuß. Essen, Trinken, Kaugummi, Konfetti, Farbe und Silly String sind in der Burg tabu.',
+    answer: "Vor dem Hüpfen ziehen die Kinder ihre Schuhe aus, legen Schmuck ab und leeren die Taschen. Für Essen und Getränke machen die Kinder draußen eine Pause. Die Spielregeln können Sie vor der Feier gemeinsam durchgehen.",
+    links: [
+      { href: "/mietbedingungen/#verhalten", label: "Spielregeln für die Hüpfburg" },
+    ],
   },
   {
     id: 'betreuung',
     category: 'Nutzung und Sicherheit',
     question: 'Kann ich eine Betreuung dazubuchen?',
-    answer:
-      '[Platzhalter: Ja, nach Absprache gegen Aufpreis pro Stunde / Nein, die Aufsicht übernimmt der Mieter.]',
+    answer: "Wenn Sie für Ihr Fest Betreuung suchen, sprechen Sie uns bitte vor der Buchung darauf an. So können Sie rechtzeitig klären, wer während der Feier auf die Kinder achtet.",
+    links: [
+      { href: "/kontakt/", label: "Kontakt aufnehmen" },
+    ],
   },
   {
     id: 'pruefung',
     category: 'Nutzung und Sicherheit',
     question: 'Sind die Hüpfburgen geprüft?',
-    answer:
-      'Unsere Burgen sind Profi-Geräte aus robuster PVC-Plane, gebaut nach der Norm EN 14960 für aufblasbare Spielgeräte. Jede Burg trägt ein fest angebrachtes Typenschild mit Hersteller, Seriennummer, maximaler Nutzerzahl und Altersangabe, dazu das CE-Kennzeichen als Bestätigung der EU-Konformität. Zusätzlich lassen wir jede Burg einmal jährlich von einer unabhängigen Prüfstelle nach EN 14960 durchchecken – ohne bestandene Jahresprüfung setzen wir kein Gerät ein. Billige Nylon-Burgen aus dem Spielwarenhandel vermieten wir nicht.',
+    answer: "Die Angaben zur Sicherheit finden Sie auf der Seite Ihrer Burg unter „Maße und techn. Details“. Brauchen Sie für die Schule, den Verein oder den Veranstaltungsort einen Prüfnachweis? Dann melden Sie sich gerne bei uns.",
+    links: [
+      { href: "/huepfburgen/", label: "Hüpfburgen ansehen" },
+    ],
   },
   {
     id: 'versicherung',
     category: 'Nutzung und Sicherheit',
     question: 'Sind die Burgen versichert?',
-    answer:
-      '[Platzhalter: Wir sind als Vermieter haftpflichtversichert.] Für Schäden durch unsachgemäße Nutzung haftet der Mieter. Prüfen Sie für größere Feste, ob Ihre private Haftpflicht- oder eine Veranstaltungsversicherung greift.',
+    answer: "Fragen zu unserem Versicherungsschutz beantworten wir Ihnen gerne persönlich. Welche Verantwortung Sie bei der Miete übernehmen, können Sie unter „Haftung“ nachlesen. Ob Ihr eigenes Fest versichert ist, erfahren Sie bei Ihrem Versicherer.",
+    links: [
+      { href: "/mietbedingungen/#haftung", label: "Haftung bei Schäden" },
+    ],
   },
-
-  // --- Wetter ---
   {
     id: 'wetter',
     category: 'Wetter',
     question: 'Was passiert bei schlechtem Wetter?',
-    answer: `Bei Regen, Gewitter und ab Windstärke ${rentalTerms.windLimit.beaufort} (${rentalTerms.windLimit.kmh}) darf die Burg nicht betrieben werden. Bei schlechtem Wetter am Miettag können Sie bis ${rentalTerms.weatherChangeHoursBefore} Stunden vorher kostenfrei umbuchen oder stornieren. Bei gebuchter Lieferung mit Auf- und Abbau sind die dafür anfallenden Kosten ggf. trotzdem zu tragen.`,
+    answer: "Wenn für Ihren Aufstellort schlechtes Wetter angekündigt ist, melden Sie sich bitte möglichst früh bei uns. Unsere Bedingungen für Wetterabsagen zeigen Ihnen, bis wann Sie kostenlos absagen oder umbuchen können und was bei gebuchter Lieferung gilt.",
+    links: [
+      { href: "/mietbedingungen/#wetterabsage", label: "Stornierung wegen Schlechtwetters" },
+    ],
     featured: true,
   },
   {
     id: 'regen-party',
     category: 'Wetter',
     question: 'Was mache ich, wenn es während der Feier zu regnen beginnt?',
-    answer:
-      'Alle Kinder aus der Burg holen, das Gebläse ausschalten und den Stecker ziehen. Die Burg zusammensacken lassen und am besten mit einer Plane abdecken. Ist der Schauer vorbei, einfach wieder aufblasen: Durch die Luft trocknet die Burg von selbst.',
+    answer: "Bitte unterbrechen Sie das Hüpfen sofort und holen Sie alle Kinder aus der Burg. Halten Sie sich beim Abschalten und beim späteren Wiederaufbau an die Einweisung und die Anleitung für Ihr Modell.",
+    links: [
+      { href: "/mietbedingungen/#wetter", label: "Wetter und Betriebsgrenzen" },
+    ],
   },
   {
     id: 'wind',
     category: 'Wetter',
     question: 'Ab wann ist es zu windig?',
-    answer: `Ab Windstärke ${rentalTerms.windLimit.beaufort}, das sind ${rentalTerms.windLimit.kmh}. Daran erkennen Sie es: Kleine Laubbäume beginnen zu schwanken. Die Burg muss dann sofort geräumt und abgeschaltet werden, auch wenn sie gut verankert ist.`,
+    answer: "Bitte behalten Sie den Wind direkt am Aufstellort im Blick. Die Windgrenze für den Betrieb finden Sie unter „Wetter“. Sobald sie erreicht ist, beenden Sie das Hüpfen sofort und holen alle Kinder aus der Burg.",
+    links: [
+      { href: "/mietbedingungen/#wetter", label: "Wetter und Betriebsgrenzen" },
+    ],
   },
   {
     id: 'hitze',
     category: 'Wetter',
     question: 'Und wenn es sehr heiß wird?',
-    answer: `Sagt die Vorhersage für Ihren Ort mehr als ${rentalTerms.heatLimitCelsius} °C voraus, gilt das wie schlechtes Wetter: Sie können bis ${rentalTerms.weatherChangeHoursBefore} Stunden vorher kostenlos umbuchen oder stornieren. Wenn Sie trotzdem feiern: Stellen Sie die Burg möglichst in den Schatten, machen Sie regelmäßig Pausen und halten Sie Wasser bereit. Die Plane wird in der prallen Sonne sehr warm.`,
+    answer: "In der Sonne kann die Plane sehr heiß werden. Prüfen Sie die Oberfläche bitte, bevor die Kinder die Burg betreten. Unsere Wetterbedingungen erklären auch, ab welcher vorhergesagten Temperatur Sie wegen Hitze absagen können.",
+    links: [
+      { href: "/mietbedingungen/#wetter", label: "Wetter und Betriebsgrenzen" },
+    ],
   },
-
-  // --- Rückgabe ---
   {
     id: 'reinigung',
     category: 'Rückgabe',
     question: 'Muss ich die Burg reinigen?',
-    answer: `Bitte geben Sie die Burg trocken und besenrein zurück. Kehren, Absaugen oder Abwischen mit einem feuchten Tuch genügt. Bei starker Verschmutzung oder Nässe berechnen wir eine Reinigungspauschale (aktuell ${formatEuro(rentalTerms.cleaningFee)}), bei Schimmel durch feucht verpackte Burgen die Ersatzkosten.`,
+    answer: "Bitte bringen Sie die Burg trocken und besenrein zurück. Falls sie bei der Feier nass oder stärker verschmutzt geworden ist, finden Sie alles Weitere unter „Rückgabe und Reinigung“.",
+    links: [
+      { href: "/mietbedingungen/#rueckgabe", label: "Rückgabe und Reinigung" },
+    ],
   },
   {
     id: 'nass',
     category: 'Rückgabe',
     question: 'Die Burg ist nass geworden. Was jetzt?',
-    answer:
-      'Lassen Sie sie aufgeblasen stehen, bis sie trocken ist, das geht durch das Gebläse meist schnell. Rollen Sie sie nicht nass ein. Klappt das nicht mehr, sagen Sie uns bei der Rückgabe Bescheid, dann trocknen wir sie.',
+    answer: "Lassen Sie die Burg bitte trocknen, bevor Sie sie einrollen. Falls die Zeit bis zur vereinbarten Rückgabe dafür zu knapp wird, geben Sie uns Bescheid, damit wir das weitere Vorgehen mit Ihnen abstimmen können.",
+    links: [
+      { href: "/mietbedingungen/#rueckgabe", label: "Rückgabe und Reinigung" },
+    ],
   },
   {
     id: 'verspaetung',
     category: 'Rückgabe',
     question: 'Was passiert, wenn ich die Burg zu spät zurückbringe?',
-    answer: `Sagen Sie uns bitte so früh wie möglich Bescheid, oft lässt sich eine Lösung finden. Ohne Absprache berechnen wir je angefangenem Tag ${formatEuro(rentalTerms.lateReturnFeePerDay)}, weil die Burg dann meist schon für die nächste Feier eingeplant ist.`,
+    answer: "Wenn absehbar ist, dass Sie sich verspäten, geben Sie uns bitte gleich Bescheid. Was eine spätere Rückgabe für Ihre Buchung bedeutet, können Sie unter „Rückgabe und Reinigung“ nachlesen.",
+    links: [
+      { href: "/mietbedingungen/#rueckgabe", label: "Rückgabe und Reinigung" },
+    ],
   },
   {
     id: 'schaden',
     category: 'Rückgabe',
     question: 'Was passiert, wenn etwas kaputtgeht?',
-    answer:
-      'Melden Sie Schäden bitte sofort, am besten mit einem Foto per Nachricht oder E-Mail, und nutzen Sie die Burg dann nicht weiter. Normale Abnutzung tragen wir. Schäden durch unsachgemäße Nutzung, etwa durch Schuhe, spitze Gegenstände oder Überlastung, trägt der Mieter.',
+    answer: "Bitte beenden Sie das Hüpfen sofort und melden Sie sich bei uns. Wenn Sie uns ein Foto der beschädigten Stelle schicken, können wir besser einschätzen, was zu tun ist.",
+    links: [
+      { href: "/mietbedingungen/#haftung", label: "Haftung bei Schäden" },
+    ],
   },
   {
     id: 'fotos',
     category: 'Rückgabe',
     question: 'Sollte ich Fotos machen?',
-    answer:
-      'Ja, wir empfehlen kurze Fotos oder ein Video bei der Übernahme und vor der Rückgabe. So lässt sich später leicht klären, in welchem Zustand die Burg war.',
-  },
-
-  // --- Zahlung und Stornierung ---
-  {
-    id: 'wochenende-gesamt',
-    category: 'Zahlung und Stornierung',
-    question: 'Was kostet ein komplettes Wochenende?',
-    answer:
-      `Samstag und Sonntag zusammen kosten die Wochenendpauschale: ${weekendList}. Dazu kommen die Liefergebühr Ihrer Zone und, wenn Sie möchten, ein Safety-Set. Alle Beträge stehen beim Buchen untereinander, bevor Sie bestellen – es kommt nichts im Telefonat dazu.`,
-    featured: true,
-  },
-  {
-    id: 'safety-sets',
-    category: 'Zahlung und Stornierung',
-    question: 'Was ist der Unterschied zwischen Safety-Set 1 und Safety-Set 2?',
-    answer:
-      'Safety-Set 1 enthält Fallschutzmatten für den Einstiegsbereich, zwei Warnwesten für die Aufsicht und einen Windmesser. Das empfehlen wir bei jeder Miete, auch auf Rasen. Safety-Set 2 enthält zusätzlich Wassersäcke und ist auf Pflaster, Asphalt, Beton und in der Halle nötig, weil dort keine Erdnägel halten. Set 2 enthält Set 1 schon, Sie brauchen also nur eines von beiden.',
+    answer: "Ja, ein paar Fotos bei der Übergabe und vor der Rückgabe sind hilfreich. So können Sie und wir später leicht nachvollziehen, in welchem Zustand die Burg war.",
   },
   {
     id: 'zahlung',
     category: 'Zahlung und Stornierung',
     question: 'Wie kann ich bezahlen?',
-    answer:
-      'Beim Buchen sehen Sie Mietpreis und Kaution getrennt. [Platzhalter: Bezahlung online per PayPal, Klarna oder Karte / per Überweisung / bar bei Übergabe.]',
+    answer: "Wenn Sie eine bestimmte Zahlungsart nutzen möchten, klären wir das gerne vor der Buchung mit Ihnen. Den Mietpreis und die Kaution sehen Sie im Warenkorb als getrennte Beträge.",
+    links: [
+      { href: "/kontakt/", label: "Kontakt aufnehmen" },
+    ],
   },
   {
     id: 'kaution',
     category: 'Zahlung und Stornierung',
     question: 'Wie hoch ist die Kaution und wann bekomme ich sie zurück?',
-    answer:
-      'Die Kaution steht bei jeder Burg und wird getrennt vom Mietpreis ausgewiesen. Sie ist bei Übernahme fällig (bar oder per Überweisung) und wird nach ordnungsgemäßer Rückgabe zurückgezahlt [Platzhalter: sofort bar / innerhalb von X Werktagen].',
+    answer: "In der Mietpreisübersicht sehen Sie auf einen Blick, welche Kaution zu Ihrer Wunschburg gehört. Unter „Kaution“ erklären wir Ihnen, wann sie fällig ist und wie Sie sie nach der Rückgabe zurückerhalten.",
+    links: [
+      { href: "/preise-und-liefergebiet/#mietpreise", label: "Zur Mietpreisübersicht" },
+      { href: "/mietbedingungen/#kaution", label: "Fälligkeit und Rückzahlung der Kaution" },
+    ],
   },
   {
     id: 'storno',
     category: 'Zahlung und Stornierung',
-    question: 'Kann ich stornieren?',
-    answer:
-      'Ja. Bei schlechtem Wetter ist die Stornierung innerhalb der Frist kostenfrei. In allen anderen Fällen gilt die Stornostaffel aus den Mietbedingungen: Je früher Sie absagen, desto günstiger.',
+    question: 'Wie storniere ich meine Buchung?',
+    answer: "Falls Sie absagen müssen, antworten Sie bitte auf Ihre Buchungsbestätigung. Mit Ihrer Buchungsnummer und dem Miettermin können wir die Absage zuordnen und Ihnen per E-Mail bestätigen. Für die Frist zählt, wann Ihre Nachricht bei uns eingeht.",
+    links: [
+      { href: "/mietbedingungen/#stornierung", label: "Stornierung und Umbuchung" },
+    ],
+  },
+  {
+    id: 'stornokosten',
+    category: 'Zahlung und Stornierung',
+    question: 'Was kostet eine Absage aus anderen Gründen als dem Wetter?',
+    answer: "Wenn sich Ihre Pläne ändern, kommt es darauf an, wie viel Zeit zwischen dem Eingang Ihrer Absage und dem vereinbarten Abhol- oder Liefertermin liegt. Unter „Stornierung aus anderen Gründen“ finden Sie die Staffelung und erfahren, wie bereits erbrachte Lieferleistungen berücksichtigt werden.",
+    links: [
+      { href: "/mietbedingungen/#sonstige-absage", label: "Stornierung aus anderen Gründen" },
+    ],
   },
   {
     id: 'umbuchen',
     category: 'Zahlung und Stornierung',
     question: 'Kann ich meinen Termin verschieben?',
-    answer: `Ja. Auch ohne Wettergrund können Sie ${rentalTerms.freeRebooking.times === 1 ? 'einmal' : `${rentalTerms.freeRebooking.times}-mal`} kostenlos auf einen freien Termin innerhalb von ${rentalTerms.freeRebooking.withinDays} Tagen umbuchen, wenn Sie uns spätestens ${rentalTerms.freeRebooking.requestDaysBefore} Tage vorher Bescheid geben.`,
+    answer: "Schicken Sie uns gerne Ihre Buchungsnummer und Ihren neuen Wunschtermin. Wir schauen, ob Ihre Burg dann frei ist. Bitte beachten Sie hierbei unsere Stornierungs- und Umbuchungsbedingungen.",
+    links: [
+      { href: "/mietbedingungen/#stornierung", label: "Stornierung und Umbuchung" },
+    ],
   },
   {
     id: 'widerruf',
     category: 'Zahlung und Stornierung',
     question: 'Habe ich ein Widerrufsrecht?',
-    answer:
-      'Nein. Bei der Miete für einen festen Termin besteht kein gesetzliches Widerrufsrecht [Entwurf: rechtlich prüfen]. Sie können aber zu den Stornobedingungen absagen.',
+    answer: "Für die Miete einer Hüpfburg zu einem festen Termin finden Sie die Informationen zum Widerrufsrecht in unseren Mietbedingungen. Über den Link gelangen Sie direkt zum passenden Abschnitt.",
+    links: [
+      { href: "/mietbedingungen/#widerruf", label: "Zum Widerrufsrecht" },
+    ],
   },
 ]
 
 export const faqCategories = [...new Set(faqItems.map((item) => item.category))]
-
-export const contactHint = `Ihre Frage ist nicht dabei? Rufen Sie uns an unter ${siteConfig.contact.phone} oder schreiben Sie uns.`

@@ -40,7 +40,7 @@ export function ServiceAreaTeaser() {
                 <Truck className="size-5 text-primary" aria-hidden="true" />
                 <span>
                   <span className="block font-heading font-semibold">{zone.label}</span>
-                  <span className="text-sm text-muted-foreground">bis {zone.maxKm} km Fahrstrecke</span>
+                  <span className="text-sm text-muted-foreground">bis {zone.maxKm} km</span>
                 </span>
               </span>
               <span className="font-heading text-xl font-semibold">{formatEuro(zone.fee)}</span>

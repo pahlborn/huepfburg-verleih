@@ -1,0 +1,162 @@
+// Server-only booking service. Google Calendar owns availability.
+// Customer records and the accepted terms are stored separately from calendar reads.
+const { getCastle } = require('@/lib/castles')
+const { getRangeSelectability } = require('@/lib/booking-rules')
+const { googleDays, ensureReservationEvent } = require('google-calendar')
+const { latestBookableDate } = require('@/lib/booking-rules')
+const { todayISO, isValidISODate } = require('@/lib/dates')
+const { validateBookingForm, emptyBookingForm } = require('@/lib/booking-validation')
+const { calculatePrice } = require('@/lib/pricing')
+const { sanitizeExtras } = require('@/lib/extras')
+const { siteConfig } = require('@/lib/site-config')
+const json = (body,status=200) => Response.json(body,{status,headers:{'Cache-Control':'no-store'}})
+const fail = (message,status=400) => json({message},status)
+const money = cents => (cents/100).toLocaleString('de-DE',{minimumFractionDigits:2})+' EUR'
+const keyPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
+const hash = async text => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),v=>v.toString(16).padStart(2,'0')).join('')
+async function read(bucket,key) {
+  const object = await bucket.get(key)
+  return object ? {value:await object.json(),etag:object.etag} : {value:null,etag:null}
+}
+function mode(env) {
+  return env.BOOKING_LIVE === 'yes' && env.GOOGLE_MAIL_URL && env.BOOKING_MAIL_SECRET && env.INVOICE_TAX_ID && env.BOOKING_TAX_MODE === 'small-business' ? 'live' : 'test'
+}
+async function sendNotice(env, order, kind, to, subject, text) {
+  if (!env.GOOGLE_MAIL_URL || !env.BOOKING_MAIL_SECRET || !to) return 'nicht eingerichtet'
+  const id = order.reference + '-' + kind
+  const key = 'mail/' + id
+  if (await env.BUCKET.head(key)) return 'zum Versand angenommen'
+  try {
+    if (!/^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec$/.test(env.GOOGLE_MAIL_URL)) return 'nicht eingerichtet'
+    const payload = JSON.stringify({id, time: Date.now(), to, text, replyTo: env.MAIL_REPLY_TO,
+      subject: (order.test ? 'TEST · ' : '') + subject + ' · ' + order.reference})
+    const utf8 = new TextEncoder()
+    const secret = await crypto.subtle.importKey('raw', utf8.encode(env.BOOKING_MAIL_SECRET),
+      {name: 'HMAC', hash: 'SHA-256'}, false, ['sign'])
+    const bytes = await crypto.subtle.sign('HMAC', secret, utf8.encode(payload))
+    const signature = btoa(String.fromCharCode(...new Uint8Array(bytes)))
+    let response = await fetch(env.GOOGLE_MAIL_URL, {method: 'POST', redirect: 'manual',
+      headers: {'Content-Type': 'application/json'}, body: JSON.stringify({payload, signature})})
+    if ([302, 303].includes(response.status)) {
+      const redirect = new URL(response.headers.get('Location'))
+      if (redirect.origin !== 'https://script.googleusercontent.com') return 'Versand ausstehend'
+      response = await fetch(redirect, {redirect: 'error'})
+    }
+    if (!response.ok || (await response.json()).ok !== true) return 'Versand ausstehend'
+    await env.BUCKET.put(key, 'accepted')
+    return 'zum Versand angenommen'
+  } catch {
+    return 'Versand ausstehend'
+  }
+}
+
+async function reservationReceipt(env, order) {
+  const {v, s, price, reference} = order
+  const address = v.deliveryStreet + ', ' + v.addressPostal + ' ' + v.deliveryCity
+  const venue = v.otherDelivery ? v.venueStreet + ', ' + v.venuePostal + ' ' + v.venueCity : address
+  const summary = [
+    order.castle + ' · ' + s.date + ' bis ' + s.endDate,
+    'Reservierungsnummer: ' + reference,
+    s.fulfilment === 'delivery' ? 'Lieferung mit Auf- und Abbau: ' + venue : 'Selbstabholung',
+    'Wunschzeit: ' + siteConfig.timeSlots.find(slot => slot.value === v.timeSlot)?.label,
+    'Untergrund: ' + siteConfig.surfaces.find(surface => surface.value === v.surface)?.label,
+    ...price.lines.map(line => line.label + ': ' + money(line.cents)),
+    'Gesamtpreis: ' + money(price.totalCents), 'Kaution bei Übergabe: ' + money(price.depositCents),
+  ].join('\n')
+  const customerText = [
+    'Guten Tag ' + v.firstName + ' ' + v.lastName + ',',
+    'Ihre Reservierung ist bei uns eingegangen. Wir prüfen Ihre Angaben und melden uns persönlich mit der Buchungsbestätigung, sobald alles passt.',
+    summary, 'Freundliche Grüße aus Haimhausen', siteConfig.name,
+  ].join('\n\n')
+  const operatorText = [
+    'Neue Reservierung zur Prüfung', summary, v.business ? v.company : '',
+    v.firstName + ' ' + v.lastName, address, v.email, v.phone,
+    (v.otherRecipient || v.separateBilling) ? 'Rechnung an: ' + v.recipient : '',
+    v.separateBilling ? [v.street, v.postalCode, v.city, v.billingEmail, v.billingPhone].filter(Boolean).join(', ') : '',
+    v.notes ? 'Hinweise: ' + v.notes : '',
+  ].filter(Boolean).join('\n')
+  const testTo = env.TEST_ORDER_RECIPIENT
+  const [customerMail] = await Promise.all([
+    sendNotice(env, order, 'eingang', order.test ? testTo : v.email, 'Ihre Reservierung ist eingegangen', customerText),
+    sendNotice(env, order, 'vermieter', order.test ? testTo : env.ORDER_RECIPIENT, 'Neue Reservierung zur Prüfung', operatorText),
+  ])
+  return json({reference, mail: customerMail, test: order.test})
+}
+// A short conditional-write lock serializes submissions for this castle across all site modes.
+async function reserveInCalendar(env, order) {
+  const key = 'submission-lock/' + order.s.slug
+  const {value, etag} = await read(env.BUCKET, key)
+  if (value?.until > Date.now()) return 'busy'
+  const condition = new Headers(etag ? {'If-Match': '"' + etag + '"'} : {'If-None-Match':'*'})
+  const lock = await env.BUCKET.put(key, JSON.stringify({until: Date.now() + 180000, token:crypto.randomUUID()}), {onlyIf:condition})
+  if (!lock) return 'busy'
+  try {
+    return await ensureReservationEvent(env, order, AbortSignal.timeout(60000))
+  } finally {
+    await env.BUCKET.put(key, '{}', {onlyIf:new Headers({'If-Match':'"' + lock.etag + '"'})})
+  }
+}
+
+async function api(request, env, termsText) {
+  const url=new URL(request.url),path=url.pathname
+  if(!env.BUCKET) return fail('Der Buchungsspeicher ist nicht verbunden.',503)
+  const test=mode(env)==='test', prefix=test?'test/':'live/'
+  const slug=url.searchParams.get('burg')
+  if(path==='/api/termine' && request.method==='GET' && getCastle(slug)){
+    const today=todayISO(), winter=new Set()
+    try {
+      const days=await googleDays(env,slug,today,latestBookableDate(today),winter)
+      return json({days:[...days].sort(),winter:[...winter].sort(),mode:test?'test':'live'})
+    } catch (error) {
+      console.error('Kalender lesen:', error.message)
+      return fail('Der Buchungskalender steht derzeit nicht zur Verfügung.',503)
+    }
+  }
+  if(path!=='/api/bestellen'||request.method!=='POST') return fail('Unbekannter Aufruf.',404)
+  if(request.headers.get('Origin')!==url.origin) return fail('Ungültiger Ursprung.',403)
+  const raw=await request.text()
+  if(raw.length>16000) return fail('Eingaben zu lang.',413)
+  let data
+  try {data=JSON.parse(raw)}catch{return fail('Ungültige Eingaben.')}
+  const {key,selection:s,values:v}=data||{}
+  if(!keyPattern.test(key)||!s||!v||!getCastle(s.slug)||!['pickup','delivery'].includes(s.fulfilment)||!isValidISODate(s.date)||!isValidISODate(s.endDate)) return fail('Ungültige Buchungsdaten.')
+  for(const [field,initial] of Object.entries(emptyBookingForm)){
+    if (!(field in v) && ['otherDelivery','venueStreet','venueCity','venuePostal','billingEmail','billingPhone'].includes(field)) continue
+    if(typeof v[field]!==typeof initial || (typeof initial==='string' && v[field].length>1000)) return fail('Ungültige Formulardaten.')
+  }
+  if(Object.keys(validateBookingForm(v,s.fulfilment)).length||!Array.isArray(s.extras)||s.fulfilment==='delivery' && (v.otherDelivery?v.venuePostal:v.addressPostal)!==s.postalCode) return fail('Bitte Angaben und Zubehör prüfen.')
+  const digest=await hash(JSON.stringify([s,v,data.totalCents])), owner=await hash(key)
+  const orderKey=prefix+'orders/'+owner
+  let order=(await read(env.BUCKET,orderKey)).value
+  if(order && order.digest!==digest) return fail('Die Bestellung wurde bereits mit anderen Angaben begonnen.',409)
+  const castle=getCastle(s.slug)
+  if(!order){
+    if(JSON.stringify(sanitizeExtras(s.extras,s.fulfilment))!==JSON.stringify(s.extras)) return fail('Bitte Zubehör erneut auswählen.')
+    if(getRangeSelectability(s.date,s.endDate,new Set(),todayISO())!=='ok') return fail('Ungültiger Mietzeitraum.')
+    const price=calculatePrice({castle,business:v.business,date:s.date,endDate:s.endDate,fulfilment:s.fulfilment,extras:s.extras,postalCode:s.postalCode})
+    if(price.status!=='ok'||price.totalCents===null||price.totalCents!==data.totalCents) return fail('Der Gesamtpreis steht noch nicht fest oder wurde geändert.')
+    const termsHash=await hash(termsText)
+    await env.BUCKET.put('terms/'+termsHash,termsText,{onlyIf:new Headers({'If-None-Match':'*'})})
+    const reference=(test?'TEST-':'HB-')+crypto.randomUUID().toUpperCase()
+    order={digest,reference,status:'ausstehend',v,s,price,issued:todayISO(),castle:castle.name,termsHash,test,taxId:test?'':env.INVOICE_TAX_ID}
+    if(!await env.BUCKET.put(orderKey,JSON.stringify(order),{onlyIf:new Headers({'If-None-Match':'*'})})){
+      order=(await read(env.BUCKET,orderKey)).value
+      if(order.digest!==digest) return fail('Bitte Bestellung erneut prüfen.',409)
+    }
+  }
+  try {
+    const result = await reserveInCalendar(env, order)
+    if (result === 'busy') return fail('Eine weitere Reservierung wird gerade geprüft. Bitte versuchen Sie es gleich erneut.',503)
+    if (result === 'occupied') return fail('Die Burg ist in diesem Zeitraum bereits belegt.',409)
+    if (result === 'changed') return fail('Diese Reservierung wurde im Kalender geändert oder aufgehoben. Bitte prüfen Sie den aktuellen Termin.',409)
+    if (order.status !== 'reserviert') {
+      order.status = 'reserviert'
+      await env.BUCKET.put(orderKey, JSON.stringify(order))
+    }
+  } catch (error) {
+    console.error('Kalenderreservierung:', error.message)
+    return fail('Der Kalender konnte Ihre Reservierung nicht bestätigen. Bitte versuchen Sie es mit denselben Angaben erneut.',503)
+  }
+  return reservationReceipt(env,order)
+}
+module.exports={api}

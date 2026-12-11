@@ -7,6 +7,7 @@ import { WeatherBadge, WeatherFootnote } from '@/components/common/weather-note'
 
 interface PriceSummaryProps {
   price: PriceResult | null
+  removeExtra: (id: string) => void
   date?: ISODate
   endDate?: ISODate
 }
@@ -18,7 +19,7 @@ const incompleteMessages = {
 } as const
 
 /** Live-Preis: Miete und Lieferpauschale zusammen, die Kaution getrennt davon. */
-export function PriceSummary({ price, date, endDate }: PriceSummaryProps) {
+export function PriceSummary({ price, date, endDate, removeExtra }: PriceSummaryProps) {
   if (!date || !price) {
     return (
       <p className="text-muted-foreground">
@@ -35,9 +36,9 @@ export function PriceSummary({ price, date, endDate }: PriceSummaryProps) {
       <div className="flex flex-col gap-3">
         <p className="font-semibold">{dateText}</p>
         <p className="rounded-xl bg-accent/30 p-3 text-accent-foreground">
-          Für diese Postleitzahl liefern wir nur auf Anfrage ({pricingConfig.beyondZonesLabel}). Wählen Sie
+          Entferntere Gebiete beliefern wir auf Anfrage. Wählen Sie
           Selbstabholung oder{' '}
-          <Link href="/kontakt" className="font-semibold underline underline-offset-4">
+          <Link href="/kontakt#anfrage" className="font-semibold underline underline-offset-4">
             fragen Sie uns direkt
           </Link>
           .
@@ -65,13 +66,14 @@ export function PriceSummary({ price, date, endDate }: PriceSummaryProps) {
             <dt>
               {line.label}
               {line.detail ? <span className="block text-sm text-muted-foreground">{line.detail}</span> : null}
+              {line.id.startsWith('extra-') && <button type="button" className="block text-sm underline" aria-label={line.label + ' entfernen'} onClick={() => removeExtra(line.id.slice(6))}>Entfernen</button>}
             </dt>
-            <dd className="font-semibold whitespace-nowrap">{formatCents(line.cents)}</dd>
+            <dd className="font-semibold whitespace-nowrap">{line.cents === null ? 'Preis offen' : formatCents(line.cents)}</dd>
           </div>
         ))}
         <div className="flex items-baseline justify-between gap-4 border-t-2 pt-3">
           <dt className="font-heading text-lg font-semibold">Gesamtpreis</dt>
-          <dd className="font-heading text-3xl font-semibold text-primary">{formatCents(price.totalCents)}</dd>
+          <dd className="font-heading text-3xl font-semibold text-primary">{price.totalCents === null ? 'Zubehörpreis offen' : formatCents(price.totalCents)}</dd>
         </div>
       </dl>
 
@@ -81,7 +83,7 @@ export function PriceSummary({ price, date, endDate }: PriceSummaryProps) {
           <dd className="font-heading text-xl font-semibold">{formatCents(price.depositCents)}</dd>
         </dl>
         <p className="mt-1 text-sm text-muted-foreground">
-          Die Kaution ist nicht im Gesamtpreis enthalten. Sie wird bei Übernahme in bar fällig und nach ordnungsgemäßer Rückgabe
+          Die Kaution ist nicht im Gesamtpreis enthalten. Sie wird bei Übernahme fällig und nach ordnungsgemäßer Rückgabe
           zurückgegeben.
         </p>
       </div>
@@ -91,9 +93,7 @@ export function PriceSummary({ price, date, endDate }: PriceSummaryProps) {
         <WeatherFootnote />
       </div>
 
-      <p className="text-xs text-muted-foreground">
-        Preise sind ein Vorschlag. [Hinweis zu MwSt. bzw. § 19 UStG ergänzen] Fragen vorab? {siteConfig.contact.phone}
-      </p>
+
     </div>
   )
 }

@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start"
+    "start": "next start",
+    "build:booking": "SITES_STATIC_EXPORT=1 next build && node scripts/build-booking-worker.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",

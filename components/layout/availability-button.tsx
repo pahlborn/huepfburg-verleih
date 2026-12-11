@@ -29,7 +29,7 @@ function jumpTo(anchor: string, event: MouseEvent<HTMLAnchorElement>) {
   event.preventDefault()
   target.scrollIntoView({ behavior: 'smooth', block: 'start' })
   history.replaceState(null, '', `#${anchor}`)
-  const input = target.querySelector<HTMLInputElement>('input[type="date"]')
+  const input = target.querySelector<HTMLButtonElement>('[data-date-field="Von"]')
   input?.focus({ preventScroll: true })
 }
 

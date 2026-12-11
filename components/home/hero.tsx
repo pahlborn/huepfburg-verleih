@@ -16,7 +16,7 @@ const promises = [
 ]
 
 // Übergangsbild bis zu eigenen Fotos: Herstellerfoto der Clownburg mit Bildnachweis.
-const heroCastle = getCastle('clown-xl')!
+const heroCastle = getCastle('clown-standard')!
 
 export function Hero({ today }: { today: ISODate }) {
   return (
@@ -29,8 +29,7 @@ export function Hero({ today }: { today: ISODate }) {
             Hüpfburg in 2 Minuten buchen
           </h1>
           <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted-foreground sm:text-xl">
-            Für Kindergeburtstag, Vereinsfest und Firmenfeier. Datum wählen, Preis sehen, buchen. Ohne Anfrage und ohne
-            Warten auf eine Antwort.
+            Ob Kindergeburtstag im Garten oder großes Vereinsfest – hier finden Sie die passende Hüpfburg.
           </p>
         </div>
 
@@ -54,7 +53,7 @@ export function Hero({ today }: { today: ISODate }) {
             <span>
               <span className="block font-heading text-lg leading-tight font-semibold">Liefern lassen</span>
               <span className="text-sm text-muted-foreground">
-                Wir bringen, bauen auf und ab. Ab {formatEuro(pricingConfig.deliveryZones[0].fee)} je nach Zone.
+                Wir bringen, bauen auf und ab. Ab {formatEuro(pricingConfig.deliveryZones[0].fee)} je nach Entfernung.
               </span>
             </span>
           </li>
@@ -74,7 +73,7 @@ export function Hero({ today }: { today: ISODate }) {
         </div>
 
         <Link
-          href="/huepfburgen/clown-xl"
+          href="/huepfburgen/clown-standard"
           aria-label={`${heroCastle.name} ansehen`}
           className="rise-in group relative block aspect-[4/3] self-start overflow-hidden rounded-[2rem] border-4 border-background bg-white shadow-lg lg:col-start-2 lg:row-start-2 [animation-delay:120ms]"
         >

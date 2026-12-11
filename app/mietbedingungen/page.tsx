@@ -4,7 +4,7 @@ import { PageHero } from '@/components/common/page-hero'
 import { LegalSection, Placeholder } from '@/components/legal/legal-section'
 import { extras } from '@/lib/extras'
 import { formatEuro } from '@/lib/format'
-import { pricingConfig, zonePlaces } from '@/lib/pricing'
+import { pricingConfig } from '@/lib/pricing'
 import { siteConfig } from '@/lib/site-config'
 
 export const metadata: Metadata = {
@@ -120,15 +120,12 @@ export default function RentalTermsPage() {
                 und die Burg zu entleeren. Bei Gewitter verlassen alle Personen die Burg und den Aufstellort.
               </p>
               <p>
-                Als schlechtes Wetter gelten Regen, Gewitter und Sturm sowie große Hitze über{' '}
+                Als schlechtes Wetter gelten Regen, Gewitter, Wind ab Stärke {terms.windLimit.beaufort} sowie große Hitze über{' '}
                 <Placeholder>{terms.heatLimitCelsius} °C</Placeholder> laut Wettervorhersage für den Aufstellort. Bei großer
                 Hitze wird die Plane schnell heiß, dann sind Schatten und regelmäßige Pausen wichtig.
               </p>
               <p>
-                Bei schlechtem Wetter am Miettag ist eine kostenfreie Umbuchung oder Stornierung möglich, wenn Sie uns bis{' '}
-                <Placeholder>{terms.weatherChangeHoursBefore} Stunden</Placeholder> vor Mietbeginn informieren. Bei
-                gebuchter Lieferung mit Auf- und Abbau sind die dafür anfallenden Kosten ggf. trotzdem zu tragen. Wir
-                empfehlen, die Wettervorhersage am Vortag zu prüfen.
+                Bei einer Wetterabsage gelten die Fristen und Kosten im Abschnitt <a href="#stornierung" className="underline">Stornierung und Umbuchung</a>.
               </p>
             </LegalSection>
 
@@ -178,12 +175,12 @@ export default function RentalTermsPage() {
                 <strong>Lieferung mit Aufbau und Abbau (optional):</strong> Der Vermieter liefert, baut auf und holt nach
                 Terminabsprache wieder ab. Der Mieter stellt dabei{' '}
                 <Placeholder>{terms.deliveryHelpers === 1 ? 'eine erwachsene Person' : `${terms.deliveryHelpers} erwachsene Personen`}</Placeholder>,
-                die beim Tragen vom Fahrzeug zum Aufstellort und zurück hilft. Die Lieferpauschale ist eine Kostenerstattung nach Zone, gemessen als einfache Fahrstrecke ab Haimhausen:
+                die beim Tragen vom Fahrzeug zum Aufstellort und zurück hilft. Die Lieferpauschale ist eine Kostenerstattung nach Zone:
               </p>
               <ul>
                 {pricingConfig.deliveryZones.map((zone) => (
                   <li key={zone.id}>
-                    {zone.label} (bis {zone.maxKm} km): <Placeholder>{formatEuro(zone.fee)}</Placeholder> — {zonePlaces(zone)}
+                    {zone.label} (bis {zone.maxKm} km): <Placeholder>{formatEuro(zone.fee)}</Placeholder>
                   </li>
                 ))}
                 <li>Darüber: {pricingConfig.beyondZonesLabel}</li>
@@ -209,14 +206,14 @@ export default function RentalTermsPage() {
             <LegalSection id="zubehoer" title="Zubehör">
               <p>
                 Zu jeder Burg gehören Gebläse, Erdnägel, Unterlegplane und Anleitung. Weiteres Zubehör können Sie beim Buchen
-                dazunehmen. Die Preise gelten pro Miete, auch wenn Sie mehrere Tage mieten:
+                dazunehmen.
               </p>
               <ul>
                 {extras
                   .filter((extra) => extra.enabled)
                   .map((extra) => (
                     <li key={extra.id}>
-                      {extra.name}: <Placeholder>{formatEuro(extra.price)}</Placeholder>
+                      {extra.name}
                     </li>
                   ))}
               </ul>
@@ -243,23 +240,24 @@ export default function RentalTermsPage() {
 
             <LegalSection id="kaution" title="Kaution">
               <p>
-                Die Kaution ist bei Übernahme in bar fällig (Höhe je Burg, z. B.{' '}
-                <Placeholder>100 Euro</Placeholder>). Bitte bringen Sie den Betrag passend mit. Sie wird nach
-                ordnungsgemäßer Rückgabe in bar zurückgegeben. Berechtigte Forderungen wie Reinigung oder Schäden können
-                mit der Kaution verrechnet werden.
+                Die Kaution ist bei Übernahme fällig, in bar oder per Überweisung (Höhe je Burg, z. B.{' '}
+                <Placeholder>100 Euro</Placeholder>). Sie wird nach ordnungsgemäßer Rückgabe erstattet. Berechtigte Forderungen
+                wie Reinigung oder Schäden können mit der Kaution verrechnet werden.
               </p>
             </LegalSection>
 
-            <LegalSection id="stornierung" title="Stornierung">
-              <p>Bei Stornierung durch den Mieter fallen folgende Anteile des Mietpreises an (Ausnahme: Schlechtwetter, siehe oben):</p>
+            <LegalSection id="stornierung" title="Stornierung und Umbuchung">
+              <p>Antworten Sie zur Stornierung auf Ihre Buchungsbestätigung und nennen Sie Buchungsnummer und Miettermin. Maßgeblich ist der Eingang Ihrer Nachricht vor der bestätigten Abhol- oder Lieferzeit. Wir bestätigen die Stornierung per E-Mail.</p>
+              <h3 id="wetterabsage" className="scroll-mt-24">Absage wegen angekündigten Schlechtwetters am Aufstellort</h3>
+              <p>Geht Ihre Absage mindestens {terms.weatherChangeHoursBefore} Stunden vor der Übergabe ein, können Sie die gesamte Buchung einschließlich Lieferung mit Auf- und Abbau kostenlos stornieren oder umbuchen. Bei einer späteren Wetterabsage vor Übergabe beträgt die Pauschale {terms.lateWeatherPercent} %.</p>
+              <h3 id="sonstige-absage" className="scroll-mt-24">Absage aus anderen Gründen</h3>
               <ul>
-                {terms.cancellationTiers.map((tier) => (
-                  <li key={tier.daysBefore}>
-                    {tier.label}: <Placeholder>{tier.percent} %</Placeholder>
-                  </li>
-                ))}
+                {terms.cancellationTiers.map(tier => <li key={tier.daysBefore}>{tier.label}: {tier.percent} %</li>)}
               </ul>
-              <p>Dem Mieter bleibt der Nachweis vorbehalten, dass kein oder ein geringerer Schaden entstanden ist.</p>
+              <p>Bei selbst verschuldeter Nichtabholung ohne Absage bleibt die vereinbarte Miete geschuldet. Ersparte Aufwendungen und Vorteile aus einer anderweitigen Vermietung rechnen wir an.</p>
+              <h3>Berechnung der Stornokosten</h3>
+              <p>Die Prozentsätze beziehen sich auf den vereinbarten Mietpreis für Burg und Zubehör nach Rabatt. Die Kaution bleibt außer Ansatz. {terms.cancellationEvidence}</p>
+              <p>{terms.cancellationDelivery}</p>
               <p>
                 Statt zu stornieren, können Sie Ihren Termin auch ohne Wettergrund{' '}
                 <Placeholder>{terms.freeRebooking.times === 1 ? 'einmal' : `${terms.freeRebooking.times}-mal`}</Placeholder>{' '}
