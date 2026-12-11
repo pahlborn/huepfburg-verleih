@@ -1,5 +1,7 @@
 # Hüpfburg-Verleih [Name]: Website-Entwurf
 
+Der aktuelle [Relaunch mit Buchungssystem](https://github.com/pahlborn/huepfburg-verleih/tree/relaunch) liegt im Branch `relaunch`. Dieser Branch `main` enthält den ursprünglichen Entwurf zum Vergleich.
+
 Deutschsprachige Website (Next.js App Router, TypeScript, Tailwind, shadcn/ui) mit Sofortauskunft zu Verfügbarkeit und Preis. Alle Inhalte sind **Platzhalter**.
 
 ## Wo wird was gepflegt?
