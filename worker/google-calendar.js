@@ -41,8 +41,10 @@ async function accessToken(credentials, signal) {
   const key = await crypto.subtle.importKey('pkcs8',Uint8Array.from(atob(pem),ch=>ch.charCodeAt(0)),{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['sign'])
   const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5',key,new TextEncoder().encode(message))
   const response = await fetch(endpoint,{signal,method:'POST',body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion:message+'.'+base64url(new Uint8Array(signature))})})
+  if (response.status === 429 || response.status >= 500) throw Error('Google-Dienst vorübergehend nicht verfügbar')
   if (!response.ok) throw Error('Google-Anmeldung fehlgeschlagen')
-  const data = await response.json()
+  const data = await response.json().catch(() => null)
+  if (typeof data?.access_token !== 'string' || !data.access_token) throw Error('Google-Tokenantwort ungültig')
   cached = {token:data.access_token,until:now+data.expires_in,email:credentials.client_email}
   return cached.token
 }
@@ -82,18 +84,34 @@ async function reserveWithHold(env, order, signal) {
 
 async function googleDays(env, slug, first, last, winter, signal) {
   if (!env.GOOGLE_CALENDAR_SERVICE_ACCOUNT) throw Error('Kalenderzugang fehlt')
-  const token = await accessToken(JSON.parse(env.GOOGLE_CALENDAR_SERVICE_ACCOUNT), signal)
+  let token
+  try {
+    token = await accessToken(JSON.parse(env.GOOGLE_CALENDAR_SERVICE_ACCOUNT), signal)
+  } catch (error) {
+    if (error?.name === 'TimeoutError' || error?.name === 'AbortError') throw error
+    if (error?.message === 'fetch failed') throw Error('Google-Netzwerkfehler')
+    if (['Google-Anmeldung fehlgeschlagen','Google-Dienst vorübergehend nicht verfügbar','Google-Tokenantwort ungültig'].includes(error?.message)) throw error
+    throw Error('Kalenderzugang ungültig')
+  }
   const url = new URL('https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(env.bookingCalendarId)+'/events')
   // Request a slightly wider UTC interval, then clip to Berlin calendar days.
   url.search = new URLSearchParams({timeMin:addDays(first,-1)+'T00:00:00Z',timeMax:addDays(last,2)+'T00:00:00Z',singleEvents:'true',maxResults:'2500',fields:'accessRole,nextPageToken,items(status,transparency,summary,start,end)'})
   const result = new Set()
   if (env.BOOKING_LIVE !== 'yes') {
-    for (const h of (await holds(env.BUCKET,slug)).entries) {
+    let entries
+    try {
+      entries = (await holds(env.BUCKET,slug)).entries
+      if (!Array.isArray(entries)) throw Error('Ungültige Sperrliste')
+    } catch (cause) {
+      throw Error('Sperrliste nicht lesbar', {cause})
+    }
+    for (const h of entries) {
       for (let d=h.date < first ? first : h.date; d<=last && d<=h.endDate; d=addDays(d,1)) result.add(d)
     }
   }
   do {
     const response = await fetch(url,{signal,headers:{Authorization:'Bearer '+token}})
+    if (response.status === 429 || response.status >= 500) throw Error('Google-Dienst vorübergehend nicht verfügbar')
     if (!response.ok) throw Error('Google-Kalender nicht erreichbar')
     const page = await response.json()
     if (!['writer','owner'].includes(page.accessRole)) throw Error('Kalenderfreigabe: ' + page.accessRole)

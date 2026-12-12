@@ -537,3 +537,53 @@ test('Testkalender · ungültige oder gemischte Konfiguration blockiert vor jede
   assert.equal(fetch.mock.callCount(),before)
   assert.deepEqual(f.orders(),[])
 })
+
+test('TC-031 · Terminabfrage gibt nur feste Diagnosekategorien im Test zurück',async t=>{
+  const f=await fixture(t)
+  const log=t.mock.method(console,'error',()=>{})
+  const message='Der Buchungskalender steht derzeit nicht zur Verfügung.'
+  const path='/api/termine?burg=mini-zirkus'
+  const check=async diagnostic=>{
+    const response=await f.call(path)
+    assert.equal(response.status,503)
+    assert.equal(response.headers.get('Cache-Control'),'no-store')
+    assert.deepEqual(await response.json(),diagnostic ? {message,diagnostic} : {message})
+  }
+  const get=f.env.BUCKET.get
+  for (const [code,category] of [
+    ['ER_ACCESS_DENIED_ERROR','DB_AUTH'],['ER_HOST_NOT_PRIVILEGED','DB_HOST'],
+    ['ER_TABLEACCESS_DENIED_ERROR','DB_GRANT'],['ER_NO_SUCH_TABLE','DB_SCHEMA'],
+    ['HANDSHAKE_SSL_ERROR','DB_TLS'],['ECONNREFUSED','DB_CONNECT'],['private-example','DB_READ']
+  ]) {
+    f.env.BUCKET.get=async()=>{throw Object.assign(Error('private-example'),{code})}
+    await check(category)
+  }
+  f.env.BUCKET.get=get
+  const account=f.env.GOOGLE_CALENDAR_SERVICE_ACCOUNT
+  delete f.env.GOOGLE_CALENDAR_SERVICE_ACCOUNT
+  await check('GOOGLE_CONFIG')
+  f.env.GOOGLE_CALENDAR_SERVICE_ACCOUNT='private-example'
+  await check('GOOGLE_CONFIG')
+  f.env.GOOGLE_CALENDAR_SERVICE_ACCOUNT=JSON.stringify({...JSON.parse(account),client_email:'other@example.invalid'})
+  fetch.mock.mockImplementation(async()=>new Response(null,{status:401}))
+  await check('GOOGLE_AUTH')
+  for (const status of [429,503]) {
+    fetch.mock.mockImplementation(async()=>new Response(null,{status}))
+    await check('GOOGLE_RETRY')
+  }
+  fetch.mock.mockImplementation(async()=>new Response('private-example'))
+  await check('GOOGLE_RESPONSE')
+  fetch.mock.mockImplementation(async()=>{throw Error('fetch failed')})
+  await check('GOOGLE_NETWORK')
+  f.env.GOOGLE_CALENDAR_SERVICE_ACCOUNT=account
+  fetch.mock.mockImplementation(async()=>Response.json({accessRole:'reader',items:[]}))
+  await check('GOOGLE_ROLE')
+  fetch.mock.mockImplementation(async()=>new Response(null,{status:403}))
+  await check('GOOGLE_CALENDAR')
+  delete f.env.GOOGLE_TEST_CALENDAR_ID
+  Object.assign(f.env,{BOOKING_LIVE:'yes',INVOICE_TAX_ID:'synthetic',BOOKING_TAX_MODE:'small-business'})
+  delete f.env.GOOGLE_CALENDAR_SERVICE_ACCOUNT
+  await check(null)
+  assert.ok(log.mock.calls.every(c=>!JSON.stringify(c.arguments).includes('private-example')))
+  assert.deepEqual(f.orders(),[])
+})
