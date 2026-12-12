@@ -1,5 +1,0 @@
-CREATE TABLE IF NOT EXISTS booking_objects (
-  object_key VARBINARY(512) PRIMARY KEY,
-  body MEDIUMBLOB NOT NULL,
-  etag CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
-) ENGINE=InnoDB;
