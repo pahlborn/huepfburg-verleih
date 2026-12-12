@@ -70,6 +70,9 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
   const [errors, setErrors] = useState<BookingFormErrors>({})
   const [reviewed, setReviewed] = useState('')
   const [busy, setBusy] = useState(false)
+  const [unresolved, setUnresolved] = useState(false)
+  const locked = busy || unresolved
+  const clearDialog = useRef<HTMLDialogElement>(null)
   const [notice, setNotice] = useState('')
   const [receipt, setReceipt] = useState<{reference:string;mail:string} | null>(null)
   const attempt = useRef({key:'', payload:''})
@@ -105,6 +108,8 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
     })
   }
   function toggleExtra(id: string, on: boolean) {
+    if (locked) return
+    setReviewed('')
     setChosenExtras(current => {
       const remaining = current.filter(entry => entry !== id && !(on && id.startsWith('safety-set-') && entry.startsWith('safety-set-')))
       return on ? [...remaining, id] : remaining
@@ -146,6 +151,8 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
       return
     }
 
+    // After an interrupted request, only the unchanged attempt may be retried.
+    if (unresolved && attempt.current.payload !== payload) return
     if (!confirmed) { setReviewed(payload); return }
     if (attempt.current.payload !== payload) attempt.current = {key:crypto.randomUUID(),payload}
     setBusy(true)
@@ -153,18 +160,36 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
       const result = await fetch('/api/bestellen', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...JSON.parse(payload),key:attempt.current.key})})
       const data = await result.json()
       if (!result.ok && data.code === 'availability') {
+        setUnresolved(false)
         setReviewed('')
-        setCalendar(await getCalendar(castle.slug))
+        try {
+          setCalendar(await getCalendar(castle.slug))
+        } catch {
+          setNotice('Bitte laden Sie den Kalender erneut.')
+          return
+        }
         setNotice(data.message)
         document.getElementById('step-1')?.scrollIntoView()
         return
       }
-      if (!result.ok) throw new Error(data.message)
-      if (data.checkout) { window.location.assign(data.checkout); return }
+      if (!result.ok) {
+        if (!unresolved && [400, 403, 413].includes(result.status)) {
+          setNotice(data.message)
+          return
+        }
+        throw new Error(data.message)
+      }
+      if (data.checkout) {
+        setUnresolved(true)
+        window.location.assign(data.checkout)
+        return
+      }
+      if (!data.reference) throw new Error('Bestätigung fehlt.')
       setReceipt(data)
       window.requestAnimationFrame(() => document.getElementById('bestaetigt')?.focus())
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Buchung fehlgeschlagen. Bitte erneut versuchen.')
+      setUnresolved(true)
+      setNotice(error instanceof Error ? error.message : 'Die Buchung konnte nicht bestätigt werden.')
     } finally {setBusy(false)}
   }
 
@@ -190,7 +215,7 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
   )
   return (
     <form noValidate onSubmit={handleSubmit} className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-x-12">
-      <div className="flex flex-col gap-10">
+      <fieldset disabled={locked} className="flex min-w-0 flex-col gap-10">
         <Step number={1} title="Zeitraum wählen">
           <RentalDates today={today} from={date || ''} to={endDate || ''} calendars={[booked]} winter={new Set(calendar.winter)} castleName={castle.name}
             change={(start,end) => { setNotice(''); setDate(start); setEndDate(end || undefined) }} />
@@ -415,9 +440,28 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
         <Step number={extrasForFulfilment.length > 0 ? 5 : 4} title="Vertragsbedingungen">
           <BookingForm values={values} errors={errors} update={update} />
         </Step>
-      </div>
+      </fieldset>
       <aside aria-labelledby="warenkorb" className="self-start overflow-hidden rounded-3xl border bg-card shadow-sm lg:sticky lg:top-6">
-        <h3 id="warenkorb" className="border-b bg-secondary px-5 py-4 font-heading text-xl font-semibold">Warenkorb</h3>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 border-b bg-secondary px-5 py-2">
+          <h3 id="warenkorb" className="font-heading text-xl font-semibold">Warenkorb</h3>
+          <button type="button" disabled={locked} aria-haspopup="dialog"
+            className="min-h-11 rounded text-sm font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
+            onClick={() => clearDialog.current?.showModal()}>
+            Warenkorb leeren
+          </button>
+        </div>
+        <dialog ref={clearDialog} aria-labelledby="clear-title" aria-describedby="clear-description"
+          className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md rounded-3xl bg-card p-6 text-card-foreground shadow-xl backdrop:bg-black/50">
+          <h4 id="clear-title" className="font-heading text-xl font-semibold">Warenkorb leeren?</h4>
+          <p id="clear-description" className="my-4">Die Hüpfburg, das Zubehör und Ihre bisherigen Angaben werden entfernt.</p>
+          <div className="flex flex-wrap justify-end gap-3">
+            <button type="button" className="min-h-11 rounded-full border px-4 font-semibold focus-visible:outline-2"
+              onClick={() => clearDialog.current?.close()}>Abbrechen</button>
+            <button type="button" disabled={locked}
+              className="min-h-11 rounded-full bg-destructive px-4 font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2"
+              onClick={() => window.location.replace('/huepfburgen/')}>Warenkorb leeren</button>
+          </div>
+        </dialog>
         <div className="grid gap-4 p-5 sm:p-6">
           <div className="flex items-center gap-4">
             <div className="relative h-20 w-24 shrink-0 overflow-hidden rounded-lg bg-white">
@@ -436,10 +480,10 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
             {values.notes && <p>{values.notes}</p>}
           </div>}
           <div aria-live="polite">
-            <PriceSummary removeExtra={(id) => toggleExtra(id, false)} price={price} date={date} endDate={endDate} />
+            <PriceSummary locked={locked} removeExtra={(id) => toggleExtra(id, false)} price={price} date={date} endDate={endDate} />
           </div>
           {price?.status === 'ok' && price.days > 1 && !values.business && <small>{privateOfferNote}</small>}
-          {directAvailable && <fieldset className="grid gap-3 rounded-xl border p-4">
+          {directAvailable && <fieldset disabled={locked} className="grid gap-3 rounded-xl border p-4">
             <legend className="px-1 font-heading font-semibold">Wie möchten Sie buchen?</legend>
             <label className="flex items-start gap-3"><input type="radio" name="payment" checked={paymentMethod === 'reserve'} onChange={() => setPaymentMethod('reserve')} />
               <span>Reservierung anfragen<small className="block">Wir prüfen Ihre Anfrage persönlich.</small></span></label>
@@ -447,9 +491,14 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
               <span>Sofort online bezahlen<small className="block">Kartenzahlung mit Mollie. Mit erfolgreicher Zahlung ist Ihre Hüpfburg verbindlich gebucht. Im Testmodus wird kein Geld eingezogen.</small></span></label>
           </fieldset>}
           {notice && <p role="alert" className="text-destructive">{notice}</p>}
+          {unresolved && !busy && (
+            <p role="status">Bitte starten Sie keine neue Buchung. Sie können denselben Vorgang erneut aufrufen oder{' '}
+              <a className="underline" href="/kontakt/" target="_blank" rel="noopener">uns zur Klärung kontaktieren</a>.
+            </p>
+          )}
           <button type="submit" disabled={!selection || busy || price?.status !== 'ok' || price.totalCents == null}
             className="min-h-12 w-full rounded-full bg-primary px-4 py-3 font-heading font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
-            {busy ? 'Buchung wird gespeichert …' : !confirmed ? 'Buchung prüfen' : paymentMethod === 'direct' ? 'Verbindlich buchen und Testzahlung starten' : mode === 'test' ? 'Testbuchung abschließen' : 'Zahlungspflichtig bestellen'}
+            {busy ? 'Buchung wird gespeichert …' : unresolved ? 'Denselben Vorgang erneut aufrufen' : !confirmed ? 'Buchung prüfen' : paymentMethod === 'direct' ? 'Verbindlich buchen und Testzahlung starten' : mode === 'test' ? 'Testbuchung abschließen' : 'Zahlungspflichtig bestellen'}
           </button>
         </div>
       </aside>

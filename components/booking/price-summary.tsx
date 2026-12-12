@@ -2,11 +2,12 @@ import Link from 'next/link'
 import { formatCents } from '@/lib/format'
 import { formatRange, type ISODate } from '@/lib/dates'
 import { pricingConfig, type PriceResult } from '@/lib/pricing'
-import { siteConfig } from '@/lib/site-config'
+import { Trash2 } from 'lucide-react'
 import { WeatherBadge, WeatherFootnote } from '@/components/common/weather-note'
 
 interface PriceSummaryProps {
   price: PriceResult | null
+  locked: boolean
   removeExtra: (id: string) => void
   date?: ISODate
   endDate?: ISODate
@@ -19,7 +20,7 @@ const incompleteMessages = {
 } as const
 
 /** Live-Preis: Miete und Lieferpauschale zusammen, die Kaution getrennt davon. */
-export function PriceSummary({ price, date, endDate, removeExtra }: PriceSummaryProps) {
+export function PriceSummary({ price, date, endDate, locked, removeExtra }: PriceSummaryProps) {
   if (!date || !price) {
     return (
       <p className="text-muted-foreground">
@@ -63,12 +64,24 @@ export function PriceSummary({ price, date, endDate, removeExtra }: PriceSummary
       <dl className="flex flex-col gap-3">
         {price.lines.map((line) => (
           <div key={line.id} className="flex items-start justify-between gap-4">
-            <dt>
+            <dt className="self-center">
               {line.label}
               {line.detail ? <span className="block text-sm text-muted-foreground">{line.detail}</span> : null}
-              {line.id.startsWith('extra-') && <button type="button" className="block text-sm underline" aria-label={line.label + ' entfernen'} onClick={() => removeExtra(line.id.slice(6))}>Entfernen</button>}
             </dt>
-            <dd className="font-semibold whitespace-nowrap">{line.cents === null ? 'Preis offen' : formatCents(line.cents)}</dd>
+            <dd className="flex items-center gap-1 self-center font-semibold whitespace-nowrap">
+              {line.id.startsWith('extra-') && (
+                <button
+                  type="button"
+                  disabled={locked}
+                  aria-label={line.label + ' entfernen'}
+                  className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-destructive focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50"
+                  onClick={() => removeExtra(line.id.slice(6))}
+                >
+                  <Trash2 aria-hidden="true" size={18} />
+                </button>
+              )}
+              {line.cents === null ? 'Preis offen' : formatCents(line.cents)}
+            </dd>
           </div>
         ))}
         <div className="flex items-baseline justify-between gap-4 border-t-2 pt-3">
