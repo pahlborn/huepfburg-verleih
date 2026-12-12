@@ -61,6 +61,9 @@ test('Paket · Preis, Belegung, Reservierung, Checkout und Bestätigung', async 
     method:'POST',headers:{Origin:origin},body:JSON.stringify(body)
   }),env)
   assert.equal((await call('/')).status,200)
+  for (const name of ['einkauf-eu','zubehoer-eu','merkliste','korb','vergleich','wettbewerb','kalendercodes']) {
+    assert.equal((await call('/'+name+'.html')).status,404)
+  }
   const dates=async()=> (await call('/api/termine?burg=mini-zirkus')).json()
   assert.deepEqual((await dates()).days,[])
   const values={otherDelivery:false,venueStreet:'',venuePostal:'',venueCity:'',business:false,company:'',

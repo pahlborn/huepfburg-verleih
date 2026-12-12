@@ -35,4 +35,4 @@ Der Test führt den gebauten Worker mit synthetischen Daten aus. SQLite im Speic
 - Sortiment und Preisberechnung liegen in `lib/castles.ts`, `lib/pricing.ts` und `lib/extras.ts`.
 - Formular und Verfügbarkeit liegen in `components/booking/` und `lib/availability.ts`. Die serverseitige Prüfung erfolgt in `worker/service.js`.
 - Kalender und Checkout liegen in `worker/google-calendar.js` und `worker/direct-payment.js`. Netcup-Speicher und Mailversand liegen in `deploy/netcup/`.
-- `einkauf/` bleibt aus main erhalten. `scripts/deploy-pages.sh` veröffentlicht separat nach gh-pages und darf für diesen Test nicht ausgeführt werden.
+- [Planungsseiten](einkauf/README.md) werden separat für GitHub Pages erzeugt. Das Netcup-Paket schließt diese HTML-Dateien aus.
