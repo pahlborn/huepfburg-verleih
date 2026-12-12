@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { getCalendar } from '@/lib/availability'
 import { RentalDates } from './rental-dates'
 import { BookingForm } from '@/components/booking/booking-form'
 import { FormField } from '@/components/booking/form-field'
@@ -73,7 +74,8 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
   const [receipt, setReceipt] = useState<{reference:string;mail:string} | null>(null)
   const attempt = useRef({key:'', payload:''})
 
-  const booked = useMemo(() => new Set(bookedDates), [bookedDates])
+  const [calendar, setCalendar] = useState({ days: bookedDates, winter })
+  const booked = useMemo(() => new Set(calendar.days), [calendar.days])
   const initialOk =
     initialDate
   const [date, setDate] = useState<ISODate | undefined>(initialOk ? initialDate : undefined)
@@ -150,6 +152,13 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
     try {
       const result = await fetch('/api/bestellen', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...JSON.parse(payload),key:attempt.current.key})})
       const data = await result.json()
+      if (!result.ok && data.code === 'availability') {
+        setReviewed('')
+        setCalendar(await getCalendar(castle.slug))
+        setNotice(data.message)
+        document.getElementById('step-1')?.scrollIntoView()
+        return
+      }
       if (!result.ok) throw new Error(data.message)
       if (data.checkout) { window.location.assign(data.checkout); return }
       setReceipt(data)
@@ -183,8 +192,8 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
     <form noValidate onSubmit={handleSubmit} className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-x-12">
       <div className="flex flex-col gap-10">
         <Step number={1} title="Zeitraum wählen">
-          <RentalDates today={today} from={date || ''} to={endDate || ''} calendars={[booked]} winter={new Set(winter)} castleName={castle.name}
-            change={(start,end) => { setDate(start); setEndDate(end || undefined) }} />
+          <RentalDates today={today} from={date || ''} to={endDate || ''} calendars={[booked]} winter={new Set(calendar.winter)} castleName={castle.name}
+            change={(start,end) => { setNotice(''); setDate(start); setEndDate(end || undefined) }} />
           <div aria-live="polite" className="space-y-2 text-sm">
             {date && rangeOK && <p className="rounded-xl bg-secondary p-3 font-semibold">{castle.name} ist frei · {formatRange(date, endDate || date)}</p>}
             {date && !rangeOK && <p className="text-destructive">{rangeStatus === 'booked' ? 'Die Burg ist in diesem Zeitraum bereits belegt.' : rangeStatus === 'end-before-start' ? 'Das Mietende liegt vor dem Mietbeginn.' : rangeStatus === 'too-long' ? 'Diesen Zeitraum können Sie direkt bei uns anfragen.' : 'Bitte wählen Sie einen Termin innerhalb des buchbaren Zeitraums.'}</p>}

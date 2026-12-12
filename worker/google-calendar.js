@@ -1,4 +1,4 @@
-const { addDays } = require('@/lib/dates')
+const { addDays, todayISO } = require('@/lib/dates')
 const calendarId = '2e7f3fd892ff438b914f80de17ee9b34d6d0a270a09cba10f22352d6a35da8da@group.calendar.google.com'
 const castleCodes = { 'mini-zirkus': 'MINI', partyburg: 'PARTY', 'clown-standard': 'CLOWN' }
 const berlinDate = new Intl.DateTimeFormat('en-CA', {timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'})
@@ -38,6 +38,39 @@ async function accessToken(credentials, signal) {
   return cached.token
 }
 
+// Keep a second record of test checkouts in the booking store. Calendar
+// edits and uncertain DELETE responses must not silently release inventory.
+async function holds(store, slug) {
+  const key = 'test/holds/' + slug
+  const record = await store.get(key)
+  return {key, record, entries:record ? await record.json() : []}
+}
+
+async function changeHold(store, order, add) {
+  const {slug, date, endDate} = order.s
+  for (let attempt=0; attempt<8; attempt++) {
+    const {key,record,entries} = await holds(store,slug)
+    if (entries.some(h => h.reference === order.reference) === add) return
+    const today = todayISO()
+    const next = entries.filter(h => h.reference !== order.reference && h.endDate >= today)
+    if (add) next.push({reference:order.reference,date,endDate})
+    const onlyIf = new Headers(record ? {'If-Match':'"' + record.etag + '"'} : {'If-None-Match':'*'})
+    if (await store.put(key,JSON.stringify(next),{onlyIf})) return
+  }
+  throw Error('Belegung konnte nicht gespeichert werden')
+}
+
+async function reserveWithHold(env, order, signal) {
+  if (order.test) {
+    const {entries} = await holds(env.BUCKET,order.s.slug)
+    if (entries.some(h => h.reference !== order.reference &&
+        h.date <= order.s.endDate && h.endDate >= order.s.date)) return 'occupied'
+  }
+  const result = await ensureReservationEvent(env,order,signal)
+  if (!result && order.test && order.paymentMethod === 'direct') await changeHold(env.BUCKET,order,true)
+  return result
+}
+
 async function googleDays(env, slug, first, last, winter, signal) {
   if (!env.GOOGLE_CALENDAR_SERVICE_ACCOUNT) throw Error('Kalenderzugang fehlt')
   const token = await accessToken(JSON.parse(env.GOOGLE_CALENDAR_SERVICE_ACCOUNT), signal)
@@ -45,6 +78,11 @@ async function googleDays(env, slug, first, last, winter, signal) {
   // Request a slightly wider UTC interval, then clip to Berlin calendar days.
   url.search = new URLSearchParams({timeMin:addDays(first,-1)+'T00:00:00Z',timeMax:addDays(last,2)+'T00:00:00Z',singleEvents:'true',maxResults:'2500',fields:'accessRole,nextPageToken,items(status,transparency,summary,start,end)'})
   const result = new Set()
+  if (env.BOOKING_LIVE !== 'yes') {
+    for (const h of (await holds(env.BUCKET,slug)).entries) {
+      for (let d=h.date < first ? first : h.date; d<=last && d<=h.endDate; d=addDays(d,1)) result.add(d)
+    }
+  }
   do {
     const response = await fetch(url,{signal,headers:{Authorization:'Bearer '+token}})
     if (!response.ok) throw Error('Google-Kalender nicht erreichbar')
@@ -113,7 +151,7 @@ async function ensureReservationEvent(env, order, signal) {
   if (saved.status === 'cancelled' || saved.start?.date !== s.date || saved.end?.date !== date.end.date || saved.id !== id || saved.extendedProperties?.private?.reservation !== order.reference) throw Error('Kalendereintrag nicht bestätigt')
   await env.BUCKET.put(marker, id)
 }
-module.exports = {googleDays,blockedDays,ensureReservationEvent}
+module.exports = {googleDays,blockedDays,ensureReservationEvent:reserveWithHold,changeHold}
 
 async function updatePaidCalendar(env, order, paid) {
   const marker = await env.BUCKET.head('google-events/' + order.reference)
@@ -128,7 +166,8 @@ async function updatePaidCalendar(env, order, paid) {
   if (!found.ok) throw Error('Kalendereintrag nicht lesbar')
   const event = await found.json()
   if (!paid && event.status === 'cancelled') return
-  if (event.extendedProperties?.private?.reservation !== order.reference || event.status === 'cancelled'
+  if (event.transparency === 'transparent' || !event.summary?.startsWith('[' + castleCodes[order.s.slug] + '] ')
+    || event.extendedProperties?.private?.reservation !== order.reference || event.status === 'cancelled'
     || event.start?.date !== order.s.date || event.end?.date !== addDays(order.s.endDate,1)) throw Error('Geänderte Kalenderreservierung')
   const summary = event.summary.replace('] RESERVIERT ·', '] GEBUCHT ·')
   if (paid && summary === event.summary && summary.includes('] GEBUCHT ·')) return

@@ -1,6 +1,6 @@
 // Server-only booking service. Google Calendar owns availability.
 // Customer records and the accepted terms are stored separately from calendar reads.
-const { startCheckout, reconcile } = require('direct-payment')
+const { startCheckout, reconcile, linkCheckout } = require('direct-payment')
 const { updatePaidCalendar } = require('google-calendar')
 const { getCastle } = require('@/lib/castles')
 const { getRangeSelectability } = require('@/lib/booking-rules')
@@ -118,10 +118,22 @@ async function api(request, env, termsText) {
     const token = url.searchParams.get('vorgang')
     if (!keyPattern.test(token)) return fail('Unbekannter Vorgang.',404)
     const owner = await hash(token)
-    const checkout = await read(env.BUCKET,'test/checkout/' + owner)
-    if (!checkout.value) return fail('Zahlung noch nicht zugeordnet.',404)
-    const order = await reconcile(env, checkout.value.id,updatePaidCalendar,sendNotice)
-    return json({reference:order.reference,status:order.status, payment:order.payment?.status || 'offen'})
+    const stored = (await read(env.BUCKET,'test/orders/' + owner)).value
+    if (stored?.paymentMethod !== 'direct') return fail('Unbekannter Vorgang.',404)
+    const unclear = () => json({reference:stored.reference,status:stored.status,payment:'unknown'})
+    try {
+      const checkout = (await read(env.BUCKET,'test/checkout/' + owner)).value
+      if (!checkout) return unclear()
+      if (!stored.paymentDone) await linkCheckout(env.BUCKET,owner,checkout)
+      const order = await reconcile(env,checkout.id,updatePaidCalendar,sendNotice,owner)
+      if (!order) return unclear()
+      const payment = order.paymentIssue ? 'unknown' : order.payment?.status || 'unknown'
+      return json({reference:order.reference,status:order.status,payment,
+        ...(payment === 'open' ? {checkout:checkout.url} : {})})
+    } catch {
+      // A failed lookup is not evidence that the payment failed.
+      return unclear()
+    }
   }
   const slug=url.searchParams.get('burg')
   if(path==='/api/termine' && request.method==='GET' && getCastle(slug)){
@@ -154,11 +166,15 @@ async function api(request, env, termsText) {
   let order=(await read(env.BUCKET,orderKey)).value
   if(order && order.digest!==digest) return fail('Die Bestellung wurde bereits mit anderen Angaben begonnen.',409)
   const castle=getCastle(s.slug)
-  if(!order){
+  let price
+  if(!order || order.status === 'ausstehend'){
     if(JSON.stringify(sanitizeExtras(s.extras,s.fulfilment))!==JSON.stringify(s.extras)) return fail('Bitte Zubehör erneut auswählen.')
     if(getRangeSelectability(s.date,s.endDate,new Set(),todayISO())!=='ok') return fail('Ungültiger Mietzeitraum.')
-    const price=calculatePrice({castle,business:v.business,date:s.date,endDate:s.endDate,fulfilment:s.fulfilment,extras:s.extras,postalCode:s.postalCode})
+    price=calculatePrice({castle,business:v.business,date:s.date,endDate:s.endDate,fulfilment:s.fulfilment,extras:s.extras,postalCode:s.postalCode})
     if(price.status!=='ok'||price.totalCents===null||price.totalCents!==data.totalCents) return fail('Der Gesamtpreis steht noch nicht fest oder wurde geändert.')
+    if (order && order.price.totalCents !== price.totalCents) return fail('Bitte Bestellung erneut prüfen.',409)
+  }
+  if (!order) {
     const termsHash=await hash(termsText)
     await env.BUCKET.put('terms/'+termsHash,termsText,{onlyIf:new Headers({'If-None-Match':'*'})})
     const reference=(test?'TEST-':'HB-')+crypto.randomUUID().toUpperCase()
@@ -168,28 +184,45 @@ async function api(request, env, termsText) {
       if(order.digest!==digest) return fail('Bitte Bestellung erneut prüfen.',409)
     }
   }
-  if (direct && order.status !== 'ausstehend') {
-    if (order.status === 'reserviert') return json({checkout:await startCheckout(env,order,owner,key,url.origin)})
-    return json({checkout:url.origin + '/zahlung/?vorgang=' + key})
+  async function checkoutResponse(first) {
+    const statusPage = url.origin + '/zahlung/?vorgang=' + key
+    if (order.status === 'reserviert') {
+      try {
+        const checkout = await startCheckout(env,order,owner,key,url.origin)
+        if (first && checkout) return json({checkout})
+      } catch {
+        // Keep the reservation. An interrupted POST may already have succeeded.
+        console.error('Zahlungszuordnung ausstehend:', order.reference)
+      }
+    }
+    return json({checkout:statusPage})
   }
+  if (direct && order.status !== 'ausstehend') return checkoutResponse(false)
   try {
     const result = await reserveInCalendar(env, order)
-    if (result === 'busy') return fail('Eine weitere Reservierung wird gerade geprüft. Bitte versuchen Sie es gleich erneut.',503)
-    if (result === 'occupied') return fail('Die Burg ist in diesem Zeitraum bereits belegt.',409)
+    if (result === 'busy') return json({code:'availability',message:'Eine weitere Reservierung wird gerade geprüft. Bitte versuchen Sie es gleich erneut.'},503)
+    if (result === 'occupied') return json({code:'availability',message:'Die Burg ist in diesem Zeitraum bereits belegt.'},409)
     if (result === 'changed') return fail('Diese Reservierung wurde im Kalender geändert oder aufgehoben. Bitte prüfen Sie den aktuellen Termin.',409)
     if (order.status !== 'reserviert') {
       order.status = 'reserviert'
+      if (direct) {
+        order.checkoutStartedAt = Date.now()
+        order.checkoutOrigin = url.origin
+      }
       const latest = await read(env.BUCKET,orderKey)
       if (latest.value.status === 'ausstehend') {
         const saved = await env.BUCKET.put(orderKey, JSON.stringify(order),{onlyIf:new Headers({'If-Match':'"' + latest.etag + '"'})})
         if (!saved) return fail('Bitte Vorgang erneut prüfen.',503)
+      } else if (direct) {
+        order = latest.value
+        return checkoutResponse(false)
       }
     }
   } catch (error) {
     console.error('Kalenderreservierung:', error.message)
     return fail('Der Kalender konnte Ihre Reservierung nicht bestätigen. Bitte versuchen Sie es mit denselben Angaben erneut.',503)
   }
-  if (direct) return json({checkout:await startCheckout(env,order,owner,key,url.origin)})
+  if (direct) return checkoutResponse(true)
   return reservationReceipt(env,order)
 }
 module.exports={api}
