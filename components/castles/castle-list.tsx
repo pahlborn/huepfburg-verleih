@@ -39,6 +39,7 @@ export function CastleDateFilter({ className }: { className?: string }) {
 
 export function CastleGrid() {
   const { today, date, endDate, invalid } = useDateFromUrl()
+  const [failed,setFailed] = useState(false)
   const [freeBySlug, setFreeBySlug] = useState<Map<string, boolean>>(new Map())
 
   useEffect(() => {
@@ -46,6 +47,7 @@ export function CastleGrid() {
       setFreeBySlug(new Map())
       return
     }
+    setFailed(false)
     let cancelled = false
     Promise.all(
       castles.map(async (castle) => {
@@ -54,7 +56,7 @@ export function CastleGrid() {
       }),
     ).then((entries) => {
       if (!cancelled) setFreeBySlug(new Map(entries))
-    })
+    }).catch(() => {if (!cancelled) {setFailed(true);setFreeBySlug(new Map())}})
     return () => {
       cancelled = true
     }
@@ -70,7 +72,8 @@ export function CastleGrid() {
           Der Zeitraum ist ungültig. „Bis“ muss nach „Von“ liegen, höchstens {pricingConfig.maxRentalDays} Tage.
         </p>
       ) : null}
-      {date ? (
+      {failed && date && <p role="alert">Kalender momentan nicht erreichbar.</p>}
+      {date && !failed && freeBySlug.size > 0 ? (
         <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" role="status">
           <p className="text-lg">
             {freeCount > 0 ? (

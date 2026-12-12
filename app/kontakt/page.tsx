@@ -1,6 +1,6 @@
+import { ContactForm } from '@/components/common/contact-form'
 import type { Metadata } from 'next'
 import { Clock, Mail, MapPin, Phone } from 'lucide-react'
-import { LinkButton } from '@/components/common/link-button'
 import { PageHero } from '@/components/common/page-hero'
 import { siteConfig } from '@/lib/site-config'
 
@@ -63,16 +63,7 @@ export default function ContactPage() {
           </div>
         </div>
 
-        <div className="flex flex-col items-start gap-4 rounded-3xl bg-secondary/60 p-6 sm:p-8">
-          <h2 className="text-2xl font-semibold">Direkt zur Wunschburg</h2>
-          <p className="leading-relaxed">
-            Verfügbarkeit, Preis und Kaution sehen Sie sofort. Das spart Ihnen das Warten auf eine Antwort.
-          </p>
-          <LinkButton href="/huepfburgen" size="lg">
-            Verfügbarkeit prüfen
-          </LinkButton>
-          <p className="text-sm text-muted-foreground">Liefergebiet: {siteConfig.serviceArea.headline}</p>
-        </div>
+        <ContactForm />
       </div>
     </>
   )

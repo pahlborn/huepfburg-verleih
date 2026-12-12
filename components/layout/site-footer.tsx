@@ -66,7 +66,7 @@ export function SiteFooter() {
 
         <div className="border-t border-footer-foreground/15">
           <p className="mx-auto max-w-6xl px-4 py-5 text-sm text-footer-foreground/75 sm:px-6">
-            Entwurf mit Platzhaltern: Firmenname, Kontaktdaten, Preise und Bilder sind noch nicht final. © {new Date().getFullYear()}{' '}
+            © {new Date().getFullYear()}{' '}
             {siteConfig.name}
           </p>
         </div>

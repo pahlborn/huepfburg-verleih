@@ -32,9 +32,6 @@ export default function CastlesPage() {
           <CastleGrid />
         </Suspense>
         <WeatherFootnote className="mt-10 max-w-2xl" />
-        <p className="mt-4 max-w-2xl text-muted-foreground">
-          Maße und Fotos stammen von den Herstellern, eigene Fotos folgen. Die Preise sind ein erster Vorschlag und können sich bis zum Start noch ändern.
-        </p>
       </section>
     </>
   )

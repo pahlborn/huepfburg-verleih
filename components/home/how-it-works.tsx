@@ -9,7 +9,7 @@ const steps = [
   {
     icon: Receipt,
     title: 'Preis sofort sehen',
-    text: 'Selbstabholung oder Lieferung? Mit Ihrer PLZ sehen Sie Miete, Lieferpauschale und Kaution getrennt, ohne Überraschung.',
+    text: 'Sie können die Burg in Haimhausen selbst abholen. Wenn wir sie liefern, übernehmen wir auch den Auf- und Abbau. Die Lieferkosten sehen Sie nach Eingabe Ihrer PLZ.',
   },
   {
     icon: PartyPopper,

@@ -2,13 +2,16 @@
 
 import { useEffect, useState } from 'react'
 import { BookingPanel } from '@/components/booking/booking-panel'
-import { getBookedDates } from '@/lib/availability'
+import { getCalendar } from '@/lib/availability'
 import type { Castle } from '@/lib/castles'
 import { parseRange } from '@/lib/booking-selection'
 import { todayISO, type ISODate } from '@/lib/dates'
 
 interface LoadedState {
+  mode: 'test' | 'live'
+  directAvailable?: boolean
   today: ISODate
+  winter: ISODate[]
   bookedDates: ISODate[]
   initialDate?: ISODate
   initialEndDate?: ISODate
@@ -21,21 +24,23 @@ interface LoadedState {
 export function BookingPanelLoader({ castle }: { castle: Castle }) {
   const [state, setState] = useState<LoadedState | null>(null)
 
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
     let cancelled = false
     const params = new URLSearchParams(window.location.search)
     const range = parseRange({ datum: params.get('datum'), bis: params.get('bis') })
-    getBookedDates(castle.slug).then((bookedDates) => {
+    getCalendar(castle.slug).then(({days: bookedDates, winter, mode, directAvailable}) => {
       if (cancelled) return
-      setState({ today: todayISO(), bookedDates, initialDate: range?.date, initialEndDate: range?.endDate })
-    })
+      setState({ mode, directAvailable, today: todayISO(), winter, bookedDates, initialDate: range?.date, initialEndDate: range?.endDate })
+    }).catch(() => { if (!cancelled) setFailed(true) })
     return () => {
       cancelled = true
     }
   }, [castle.slug])
 
+  if (failed) return <p role="alert">Der Kalender ist gerade nicht erreichbar. Bitte laden Sie die Seite erneut.</p>
   if (!state) {
     return <p className="py-10 text-center text-muted-foreground">Kalender wird geladen …</p>
   }
-  return <BookingPanel castle={castle} bookedDates={state.bookedDates} today={state.today} initialDate={state.initialDate} initialEndDate={state.initialEndDate} />
+  return <BookingPanel directAvailable={state.directAvailable} winter={state.winter} mode={state.mode} castle={castle} bookedDates={state.bookedDates} today={state.today} initialDate={state.initialDate} initialEndDate={state.initialEndDate} />
 }

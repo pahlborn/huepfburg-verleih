@@ -1,33 +1,13 @@
-/**
- * ZUBEHÖR UND SICHERHEITSPAKETE ZUM DAZUBUCHEN
- *
- * Preise in Euro pro Miete (egal wie viele Tage).
- *
- * Kalkulation der Safety-Sets (Stand 05.12.2026):
- * - Fallschutzmatten 10 € je Matte. Kleine Burg 5 Matten, große Burgen 6 Matten.
- *   Deckt das U vor dem Einstieg nach EN 14960 ab (120 cm Tiefe rundum am Eingang).
- * - Warnwesten und Windmesser pauschal 8 €, nicht getrennt ausgewiesen.
- * - Wassersäcke mit 10 % des Brutto-Einkaufspreises: JB-Wassersack 40 kg kostet
- *   46,41 € brutto, je Verankerungspunkt sind 160 kg nötig (1600 N, Sammelmappe 12/2023),
- *   also 4 Säcke je Punkt. ANNAHME: kleine Burg 4 Punkte = 16 Säcke = 742,56 € → 74 €,
- *   große Burgen 6 Punkte = 24 Säcke = 1113,84 € → 111 €.
- *   Die Zahl der Verankerungspunkte muss noch aus den Handbüchern bestätigt werden.
- *
- * `enabled: false` blendet einen Artikel aus, bis er wirklich angeboten wird.
- */
-
 import type { CastleSize } from '@/lib/castles'
 
 export interface Extra {
   id: string
   name: string
   description: string
-  /** Euro pro Miete. Standardpreis, wenn es für die Größe keinen eigenen gibt. */
+  dailyRental?: boolean
   price: number
   /** Abweichender Preis je Burggröße, hat Vorrang vor `price`. */
   priceBySize?: Partial<Record<CastleSize, number>>
-  /** Was im Paket steckt, für die Aufzählung auf der Seite. */
-  contents?: string[]
   enabled: boolean
   /** Nur bei Selbstabholung buchbar (z. B. Anhänger). */
   pickupOnly?: boolean
@@ -36,28 +16,20 @@ export interface Extra {
 export const extras: Extra[] = [
   {
     id: 'safety-set-1',
+    dailyRental: true,
     name: 'Safety-Set 1',
     description:
-      'Fallschutzmatten vor dem Einstieg, zwei Warnwesten für die Aufsicht und ein Windmesser. Empfehlen wir bei jeder Miete, auch auf Rasen.',
-    contents: [
-      'Fallschutzmatten für den Einstiegsbereich (klein 5, groß 6 Matten)',
-      '2 Warnwesten für die Aufsichtspersonen',
-      'Handwindmesser mit Anleitung, wann abgebaut werden muss',
-    ],
+      'Fallschutzmatten vor dem Einstieg, zwei Warnwesten für die Aufsicht und ein Windmesser. Empfehlen wir bei jeder Miete zur Sicherheit für die Kids, auch auf Rasen.',
     price: 68,
     priceBySize: { klein: 58, mittel: 68, groß: 68 },
     enabled: true,
   },
   {
     id: 'safety-set-2',
+    dailyRental: true,
     name: 'Safety-Set 2 für harten Boden',
     description:
-      'Alles aus Safety-Set 1 und dazu Wassersäcke zur Verankerung. Nötig auf Pflaster, Beton, Asphalt und in der Halle, wo keine Erdnägel halten.',
-    contents: [
-      'Alles aus Safety-Set 1',
-      'Wassersäcke mit 160 kg je Verankerungspunkt (Vorgabe 1600 N)',
-      'Befüllen und Entleeren übernehmen wir',
-    ],
+      'Alles aus Safety-Set 1 und dazu Wassersäcke zur Verankerung. Auf Pflaster, Beton, Asphalt und auf Hallenböden, auf denen keine Erdnägel halten, ist eine geeignete Verankerung mit Ballast unbedingt erforderlich.',
     price: 179,
     priceBySize: { klein: 132, mittel: 179, groß: 179 },
     enabled: true,
@@ -87,13 +59,6 @@ export function getExtra(id: string): Extra | undefined {
 /** Preis für diese Burggröße. */
 export function extraPrice(extra: Extra, size: CastleSize): number {
   return extra.priceBySize?.[size] ?? extra.price
-}
-
-/** Spanne über alle Größen, für Übersichten ohne konkrete Burg. */
-export function extraPriceRange(extra: Extra): { min: number; max: number } {
-  const values = extra.priceBySize ? Object.values(extra.priceBySize) : []
-  const all = values.length ? (values as number[]) : [extra.price]
-  return { min: Math.min(...all), max: Math.max(...all) }
 }
 
 /** Alle Artikel, die für die gewählte Übergabe buchbar sind. */
