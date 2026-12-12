@@ -1,41 +1,38 @@
-# Hüpfburg-Verleih [Name]: Website-Entwurf
+# Hüpfburg-Verleih Ahlborn
 
-Der aktuelle [Relaunch mit Buchungssystem](https://github.com/pahlborn/huepfburg-verleih/tree/relaunch) liegt im Branch `relaunch`. Dieser Branch `main` enthält den ursprünglichen Entwurf zum Vergleich.
+GitHub `main` ist der verbindliche Entwicklungszweig. Änderungen gehen über einen geprüften Pull Request zurück. Lokale Kopien sind temporär. Netcup dient als geschützte Testumgebung. Für HB-DEV-001 bleibt der PR bis zum Abgleich und zur Prüfung offen. Keine Produktivfreigabe.
 
-Deutschsprachige Website (Next.js App Router, TypeScript, Tailwind, shadcn/ui) mit Sofortauskunft zu Verfügbarkeit und Preis. Alle Inhalte sind **Platzhalter**.
+[Backlog E0–E11](BACKLOG.md) · [Integrationsauftrag](https://github.com/pahlborn/huepfburg-verleih/issues/2) · [Netcup-Testinstallation](deploy/netcup/README.md)
 
-## Wo wird was gepflegt?
+## Paket aus sauberem Checkout prüfen
 
-| Was | Datei |
-| --- | --- |
-| Firmenname, Telefon, E-Mail, Adresse, Öffnungszeiten, Wunschzeiten, Untergründe | `lib/site-config.ts` |
-| Werte der Mietbedingungen (Wind, Reinigung, Storno-Staffel, Gefälle usw.) | `lib/site-config.ts` → `rentalTerms` |
-| Vertrauenspunkte (`confirmed: false` = sichtbar als Platzhalter markiert) | `lib/site-config.ts` → `trustPoints` |
-| Hüpfburgen: Maße, Alter, Personen, Strom, Preise, Kaution, Fotos | `lib/castles.ts` |
-| Preisregeln: Wochentag/Wochenende, Wochenendpaket, Lieferzonen und Postleitzahlen | `lib/pricing.ts` |
-| Feiertage (zählen als Wochenende) | `lib/holidays.ts` |
-| Verfügbarkeit / belegte Tage (Mock-Daten) | `lib/availability.ts` |
-| FAQ-Texte | `lib/faq.ts` |
-| Mietbedingungen (Text) | `app/mietbedingungen/page.tsx` |
-| Impressum, Datenschutz | `app/impressum/page.tsx`, `app/datenschutz/page.tsx` |
+Linux mit Node.js 24.24.0, npm 11.21.3, pnpm 12.3.4 und GNU tar. Im Wurzelverzeichnis eines neuen Checkouts den geprüften Commit auschecken. Keine Hostkonfiguration oder Schlüssel kopieren.
 
-## Neue Hüpfburg anlegen
-Einen Eintrag in `castles` (`lib/castles.ts`) ergänzen. Startseite, Übersicht, Detailseite, Preistabelle und Sitemap übernehmen ihn automatisch. Setze `isPlaceholder: false`, sobald die Daten echt sind.
+```sh
+set -eu
+git rev-parse HEAD
+test -z "$(git status --porcelain)"
+node -v
+npm -v
+test "$(pnpm -v)" = 12.3.4
+pnpm install --frozen-lockfile
+NEXT_TELEMETRY_DISABLED=1 pnpm run build:booking
+tmp=$(mktemp -d)
+sh deploy/netcup/pack.sh "$tmp/paket"
+tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode='u+rwX,go+rX,go-w' -cf "$tmp/paket.tar" -C "$tmp/paket" .
+sha256sum "$tmp/paket.tar" "$tmp/paket/booking-site.mjs"
+(cd "$tmp/paket" && npm ci --omit=dev --no-audit --no-fund)
+node tests/booking.mjs "$tmp/paket"
+git status --short
+```
 
-## Echte Fotos einsetzen
-Bilder nach `public/castles/<slug>/` legen und in `images` des Eintrags eintragen. Solange `images` leer ist, werden Bildplatzhalter angezeigt. Das Hero-Bild der Startseite steht in `components/home/hero.tsx`.
+Der Next.js-Export erzeugt `out/`. Das Buildskript bündelt die Seiten, Bedingungen und Worker in `dist/server/index.js`. Beide Verzeichnisse sind Buildprodukte. Das Paket enthält den Worker als `booking-site.mjs`, den Zahlungsadapter als `website.mjs` und die Node-Anwendung samt Lockfile. Neue Builds können andere Build-IDs enthalten. Für die spätere Zuordnung das konkrete Archiv vor der Installation der Abhängigkeiten prüfen.
 
-## Verfügbarkeit und Buchung anbinden
-- `lib/availability.ts` ist die Abstraktion. Sie liefert aktuell Mock-Daten (einige Tage belegt). Die Stelle für die Datenbank ist dort mit `TODO: DATENBANK` markiert.
-- Die Server Action `app/buchung/actions.ts` prüft Eingaben und Verfügbarkeit neu auf dem Server und leitet auf `/buchung/bestaetigung` weiter. Es wird nichts gespeichert, keine E-Mail versendet und keine Zahlung ausgelöst.
-- Beim Anbinden: Buchung atomar speichern (doppelte Buchungen verhindern), Bestätigungs-E-Mail senden, Zahlungsweise festlegen.
+Der Test führt den gebauten Worker mit synthetischen Daten aus. SQLite im Speicher mit SQL-Anpassung ersetzt MySQL. Google, Mollie und der SMTP-Transport werden lokal simuliert. Der Test lädt keine Hostschlüssel und prüft keine externen Zustellungen. Next ignoriert im bestehenden Build TypeScript-Fehler. Ein erfolgreicher Build ersetzt keine Typprüfung.
 
-## Vor der Veröffentlichung
-- Alle Platzhalter ersetzen (`[eckige Klammern]`, `example.de`, `0000 000000`).
-- Mietbedingungen, Impressum, Datenschutz rechtlich prüfen lassen. Der Hinweis „Entwurf: vor Veröffentlichung rechtlich prüfen“ bleibt sichtbar, bis das erledigt ist.
-- Vertrauenspunkte (z. B. DIN EN 14960, Versicherung) nur mit Nachweis auf `confirmed: true` setzen.
-- `siteConfig.url` auf die echte Domain setzen (Sitemap, Canonical, JSON-LD).
+## Zuständigkeiten
 
-## Technik
-- Keine Cookies, keine Tracker, Schriften lokal über `next/font`.
-- `pnpm dev` startet die Entwicklung, `pnpm build` erzeugt den Produktions-Build.
+- Sortiment und Preisberechnung liegen in `lib/castles.ts`, `lib/pricing.ts` und `lib/extras.ts`.
+- Formular und Verfügbarkeit liegen in `components/booking/` und `lib/availability.ts`. Die serverseitige Prüfung erfolgt in `worker/service.js`.
+- Kalender und Checkout liegen in `worker/google-calendar.js` und `worker/direct-payment.js`. Netcup-Speicher und Mailversand liegen in `deploy/netcup/`.
+- `einkauf/` bleibt aus main erhalten. `scripts/deploy-pages.sh` veröffentlicht separat nach gh-pages und darf für diesen Test nicht ausgeführt werden.

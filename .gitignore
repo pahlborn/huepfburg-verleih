@@ -22,3 +22,8 @@ next-env.d.ts
 
 # Arbeitsdateien des Angebots-Checks
 /einkauf/work/
+
+.env
+.env.*
+mollie-test.key
+/dist/

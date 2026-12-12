@@ -1,7 +1,22 @@
 import { siteConfig } from '@/lib/site-config'
 
 export interface BookingFormValues {
-  name: string
+  otherDelivery: boolean
+  venueStreet: string
+  venuePostal: string
+  venueCity: string
+  business: boolean
+  company: string
+  addressPostal: string
+  firstName: string
+  lastName: string
+  otherRecipient: boolean
+  billingEmail: string
+  billingPhone: string
+  recipient: string
+  separateBilling: boolean
+  deliveryStreet: string
+  deliveryCity: string
   email: string
   phone: string
   street: string
@@ -17,7 +32,9 @@ export interface BookingFormValues {
 export type BookingFormErrors = Partial<Record<keyof BookingFormValues, string>>
 
 export const emptyBookingForm: BookingFormValues = {
-  name: '',
+  otherDelivery: false, venueStreet: '', venuePostal: '', venueCity: '',
+  business: false, company: '', addressPostal: '',
+  firstName: '', lastName: '', recipient: '', billingEmail: '', billingPhone: '', otherRecipient: false, separateBilling: false, deliveryStreet: '', deliveryCity: '',
   email: '',
   phone: '',
   street: '',
@@ -32,15 +49,7 @@ export const emptyBookingForm: BookingFormValues = {
 
 /** Reihenfolge, in der Fehler im Formular angezeigt und fokussiert werden. */
 export const bookingFieldOrder: (keyof BookingFormValues)[] = [
-  'name',
-  'email',
-  'phone',
-  'street',
-  'postalCode',
-  'city',
-  'timeSlot',
-  'surface',
-  'notes',
+  'company', 'firstName', 'lastName', 'deliveryStreet', 'addressPostal', 'deliveryCity', 'email', 'phone', 'recipient', 'street', 'postalCode', 'city', 'billingEmail', 'billingPhone', 'venueStreet', 'venuePostal', 'venueCity', 'timeSlot', 'surface', 'notes',
   'termsAccepted',
   'privacyAccepted',
 ]
@@ -48,16 +57,31 @@ export const bookingFieldOrder: (keyof BookingFormValues)[] = [
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
 /** Wird im Browser (sofortiges Feedback) und auf dem Server (verbindlich) verwendet. */
-export function validateBookingForm(values: BookingFormValues): BookingFormErrors {
+export function validateBookingForm(values: BookingFormValues, fulfilment?: string): BookingFormErrors {
   const errors: BookingFormErrors = {}
   const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 
-  if (text(values.name).length < 2) errors.name = 'Bitte geben Sie Ihren Namen an.'
+  if (!text(values.firstName)) errors.firstName = 'Bitte geben Sie Ihren Vornamen an.'
+  if (!text(values.lastName)) errors.lastName = 'Bitte geben Sie Ihren Nachnamen an.'
+  if (values.business && !text(values.company)) errors.company = 'Bitte geben Sie den Firmen- oder Vereinsnamen an.'
+  if (!/^\d{5}$/.test(values.addressPostal)) errors.addressPostal = 'Bitte geben Sie die fünfstellige PLZ an.'
+    if (!text(values.deliveryStreet)) errors.deliveryStreet = 'Bitte geben Sie Straße und Hausnummer an.'
+    if (!text(values.deliveryCity)) errors.deliveryCity = 'Bitte geben Sie den Ort an.'
+  if (fulfilment === 'delivery' && values.otherDelivery) {
+    if (!text(values.venueStreet)) errors.venueStreet = 'Bitte geben Sie die Lieferanschrift an.'
+    if (!/^\d{5}$/.test(values.venuePostal)) errors.venuePostal = 'Bitte geben Sie die PLZ des Lieferorts an.'
+    if (!text(values.venueCity)) errors.venueCity = 'Bitte geben Sie den Lieferort an.'
+  }
+  if ((values.separateBilling || values.otherRecipient) && !text(values.recipient)) errors.recipient = 'Bitte geben Sie den Namen für die Rechnung an.'
   if (!emailPattern.test(text(values.email))) errors.email = 'Bitte geben Sie eine gültige E-Mail-Adresse an.'
   if (text(values.phone).replace(/\D/g, '').length < 6) errors.phone = 'Bitte geben Sie eine Telefonnummer an.'
-  if (text(values.street).length < 3) errors.street = 'Bitte geben Sie Straße und Hausnummer des Aufstellorts an.'
-  if (!/^\d{5}$/.test(text(values.postalCode))) errors.postalCode = 'Bitte geben Sie eine 5-stellige Postleitzahl an.'
-  if (text(values.city).length < 2) errors.city = 'Bitte geben Sie den Ort an.'
+  if (values.separateBilling) {
+    if (text(values.billingEmail) && !emailPattern.test(text(values.billingEmail))) errors.billingEmail = 'Bitte geben Sie eine gültige E-Mail-Adresse an.'
+    if (text(values.billingPhone) && text(values.billingPhone).replace(/\D/g, '').length < 6) errors.billingPhone = 'Bitte geben Sie eine gültige Telefonnummer an.'
+    if (text(values.street).length < 3) errors.street = 'Bitte geben Sie Straße und Hausnummer an.'
+    if (!/^\d{5}$/.test(text(values.postalCode))) errors.postalCode = 'Bitte geben Sie eine 5-stellige Postleitzahl an.'
+    if (text(values.city).length < 2) errors.city = 'Bitte geben Sie den Ort an.'
+  }
   if (!siteConfig.timeSlots.some((slot) => slot.value === values.timeSlot)) {
     errors.timeSlot = 'Bitte wählen Sie eine Wunschzeit.'
   }

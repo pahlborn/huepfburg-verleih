@@ -4,7 +4,6 @@ import { LinkButton } from '@/components/common/link-button'
 import { FaqExcerpt } from '@/components/home/faq-excerpt'
 import { Hero } from '@/components/home/hero'
 import { HowItWorks } from '@/components/home/how-it-works'
-import { ServiceAreaTeaser } from '@/components/home/service-area-teaser'
 import { TrustBlock } from '@/components/home/trust-block'
 import { castles } from '@/lib/castles'
 import { todayISO } from '@/lib/dates'
@@ -38,7 +37,6 @@ export default function HomePage() {
       </section>
 
       <HowItWorks />
-      <ServiceAreaTeaser />
       <TrustBlock />
       <FaqExcerpt />
     </>

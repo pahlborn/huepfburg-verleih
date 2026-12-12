@@ -1,7 +1,9 @@
+import { SpecsDisclosure } from '@/components/castles/specs-disclosure'
+import { MultiDayOffer } from '@/components/castles/multi-day-offer'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ChevronRight, CircleCheck, PackageCheck, TriangleAlert } from 'lucide-react'
+import { ChevronRight, CircleCheck, PackageCheck } from 'lucide-react'
 import { BookingPanelLoader } from '@/components/booking/booking-panel-loader'
 import { CastleGallery } from '@/components/castles/castle-gallery'
 import { CastleSpecs } from '@/components/castles/castle-specs'
@@ -62,7 +64,6 @@ export default async function CastleDetailPage({ params }: PageProps<'/huepfburg
         <div className="flex flex-col gap-6">
           <div>
             <div className="mb-3 flex flex-wrap gap-2">
-              <span className="rounded-full bg-secondary px-3 py-1 text-sm font-bold text-primary">Größe: {castle.size}</span>
               {castle.isPlaceholder ? (
                 <span className="rounded-full bg-accent px-3 py-1 text-sm font-bold text-accent-foreground">
                   Platzhalter-Burg
@@ -73,16 +74,7 @@ export default async function CastleDetailPage({ params }: PageProps<'/huepfburg
             <p className="mt-3 text-lg leading-relaxed text-muted-foreground">{castle.description}</p>
           </div>
 
-          <p className="text-muted-foreground">
-            ab <span className="font-heading text-4xl font-semibold text-foreground">{formatEuro(getLowestPrice(castle))}</span> pro Tag,
-            zzgl. Kaution {formatEuro(castle.pricing.deposit)}
-          </p>
-          <div className="flex flex-col gap-2">
-            <WeatherBadge className="self-start" />
-            <WeatherFootnote />
-          </div>
-
-          <ul className="flex flex-col gap-2">
+          <ul className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
             {castle.highlights.map((highlight) => (
               <li key={highlight} className="flex items-center gap-2">
                 <CircleCheck className="size-5 shrink-0 text-primary" aria-hidden="true" />
@@ -90,8 +82,17 @@ export default async function CastleDetailPage({ params }: PageProps<'/huepfburg
               </li>
             ))}
           </ul>
+          <p className="text-muted-foreground">
+            ab <span className="font-heading text-4xl font-semibold text-foreground">{formatEuro(getLowestPrice(castle))}</span> pro Tag,
+            zzgl. Kaution {formatEuro(castle.pricing.deposit)}
+          </p>
+          <MultiDayOffer />
+          <div className="flex flex-col gap-2">
+            <WeatherBadge className="self-start" />
+            <WeatherFootnote />
+          </div>
 
-          <CastleSpecs castle={castle} />
+          <SpecsDisclosure><CastleSpecs castle={castle} /></SpecsDisclosure>
 
           <div className="rounded-2xl bg-secondary/60 p-5">
             <h2 className="flex items-center gap-2 font-heading text-lg font-semibold">
@@ -110,19 +111,11 @@ export default async function CastleDetailPage({ params }: PageProps<'/huepfburg
             Verfügbarkeit prüfen und buchen
           </h2>
           <p className="mt-2 mb-8 max-w-2xl text-lg text-muted-foreground">
-            Termin wählen, Preis sofort sehen, direkt buchen. Ohne Anfrage und ohne Warten.
+            Mietzeitraum wählen, Zubehör ergänzen und die Buchung prüfen.
           </p>
           <div className="rounded-[2rem] border bg-background p-5 shadow-sm sm:p-8">
             <BookingPanelLoader castle={castle} />
           </div>
-          <p className="mt-6 flex items-start gap-2 text-sm text-muted-foreground">
-            <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            Bitte lesen Sie vor der Buchung die{' '}
-            <Link href="/mietbedingungen" className="font-semibold text-primary underline underline-offset-4">
-              Mietbedingungen
-            </Link>
-            , insbesondere zu Wetter, Aufstellort und Strom.
-          </p>
         </div>
       </section>
     </>

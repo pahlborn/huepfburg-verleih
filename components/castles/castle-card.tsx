@@ -1,8 +1,8 @@
+import { MultiDayOffer } from '@/components/castles/multi-day-offer'
 import { WeatherBadge } from '@/components/common/weather-note'
 import Link from 'next/link'
 import { ArrowRight, CircleCheck, CircleX } from 'lucide-react'
 import { CastleMedia } from '@/components/castles/castle-media'
-import { CastleSpecs } from '@/components/castles/castle-specs'
 import { getLowestPrice, type Castle } from '@/lib/castles'
 import { formatRange, type ISODate } from '@/lib/dates'
 import { formatEuro } from '@/lib/format'
@@ -18,7 +18,6 @@ interface CastleCardProps {
   isFreeOnDate?: boolean
 }
 
-const sizeLabel = { klein: 'Klein', mittel: 'Mittel', groß: 'Groß' } as const
 
 export function CastleCard({ castle, headingLevel = 'h2', date, endDate, isFreeOnDate }: CastleCardProps) {
   const Heading = headingLevel
@@ -30,9 +29,6 @@ export function CastleCard({ castle, headingLevel = 'h2', date, endDate, isFreeO
       <div className="relative aspect-[4/3] overflow-hidden bg-white">
         <CastleMedia castle={castle} contain className="transition-transform duration-500 group-hover:scale-[1.03]" />
         <div className="absolute top-3 left-3 flex flex-wrap gap-2">
-          <span className="rounded-full bg-card px-3 py-1 text-sm font-bold text-primary shadow-sm">
-            {sizeLabel[castle.size]}
-          </span>
           {castle.maxPersons ? (
             <span className="rounded-full bg-card px-3 py-1 text-sm font-bold text-primary shadow-sm">
               bis {castle.maxPersons} Kinder
@@ -54,7 +50,6 @@ export function CastleCard({ castle, headingLevel = 'h2', date, endDate, isFreeO
             </Link>
           </Heading>
           <p className="mt-1 text-muted-foreground">{castle.teaser}</p>
-          <WeatherBadge className="mt-3" />
         </div>
 
         {date && isFreeOnDate !== undefined ? (
@@ -76,7 +71,7 @@ export function CastleCard({ castle, headingLevel = 'h2', date, endDate, isFreeO
           </p>
         ) : null}
 
-        <CastleSpecs castle={castle} compact />
+        <Link className="relative z-10 rounded-2xl border px-4 py-3 font-semibold underline" href={href.split('#')[0] + '#technische-daten'}>Maße und techn. Details</Link>
 
         <div className="mt-auto flex items-end justify-between gap-3 border-t pt-4">
           <p className="text-muted-foreground">
@@ -88,6 +83,8 @@ export function CastleCard({ castle, headingLevel = 'h2', date, endDate, isFreeO
             <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
           </span>
         </div>
+        <MultiDayOffer />
+        <WeatherBadge className="self-start" />
       </div>
     </article>
   )

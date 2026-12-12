@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from 'next'
-import { Fredoka, Nunito } from 'next/font/google'
 import { JsonLd } from '@/components/common/json-ld'
 import { SiteFooter } from '@/components/layout/site-footer'
 import { SiteHeader } from '@/components/layout/site-header'
@@ -7,9 +6,8 @@ import { StickyCta } from '@/components/layout/sticky-cta'
 import { siteConfig } from '@/lib/site-config'
 import { withBasePath } from '@/lib/base-path'
 import './globals.css'
+import './relaunch.css'
 
-const nunito = Nunito({ subsets: ['latin'], variable: '--font-nunito', display: 'swap' })
-const fredoka = Fredoka({ subsets: ['latin'], variable: '--font-fredoka', display: 'swap' })
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
@@ -73,7 +71,7 @@ const localBusinessJsonLd = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="de" className={`${nunito.variable} ${fredoka.variable} bg-background`}>
+    <html lang="de" className="bg-background">
       <body className="flex min-h-dvh flex-col">
         <a
           href="#inhalt"
