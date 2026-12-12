@@ -1,3 +1,4 @@
+const { changeHold } = require('google-calendar')
 const apiRoot = 'https://api.mollie.com/v2/payments'
 const onlyNew = {onlyIf: new Headers({'If-None-Match': '*'})}
 const money = cents => (cents / 100).toFixed(2)
@@ -24,14 +25,33 @@ async function updateQueue(store, id, add) {
   throw Error('Zahlungsabgleich belegt')
 }
 
+// Persist the checkout first. A retry can complete both links and the
+// reconciliation queue without sending another payment creation request.
+async function linkCheckout(store, owner, checkout) {
+  const name = 'test/mollie/' + checkout.id
+  if (!await store.put(name, JSON.stringify(owner), onlyNew)) {
+    if (await (await store.get(name)).json() !== owner) throw Error('Zahlung bereits zugeordnet')
+  }
+  await updateQueue(store,checkout.id,true)
+}
+
 async function startCheckout(env, order, owner, token, origin) {
   const index = 'test/checkout/' + owner
   const recorded = await env.BUCKET.get(index)
   if (recorded) {
-    const checkout = await recorded.json()
-    await updateQueue(env.BUCKET,checkout.id,true)
-    return checkout.url
+    await linkCheckout(env.BUCKET, owner, await recorded.json())
+    return null // A previous checkout might no longer be payable.
   }
+  // Mollie caches idempotency keys for one hour. Never retry an old or
+  // undated attempt as a new payment. This is NOT a reservation deadline.
+  const age = Date.now() - order.checkoutStartedAt
+  if (!(age >= 0 && age < 59 * 60000) || order.checkoutOrigin !== origin) {
+    throw Error('Zahlungszuordnung manuell prüfen')
+  }
+  // Store the reverse lookup before the API call, independently of its response.
+  const ref = 'test/attempt/' + order.reference
+  if (!await env.BUCKET.put(ref,JSON.stringify(owner),onlyNew) &&
+      await (await env.BUCKET.get(ref)).json() !== owner) throw Error('Referenz bereits vergeben')
   const data = await mollie(env, '', {
     method: 'POST', headers: {'Idempotency-Key': order.reference},
     body: JSON.stringify({
@@ -44,33 +64,125 @@ async function startCheckout(env, order, owner, token, origin) {
   })
   const checkout = new URL(data._links.checkout.href)
   if (data.mode !== 'test' || !paymentId.test(data.id) || checkout.protocol !== 'https:') throw Error('Ungültiger Test-Checkout')
-  await env.BUCKET.put('test/mollie/' + data.id, JSON.stringify(owner), onlyNew)
-  await env.BUCKET.put(index, JSON.stringify({id:data.id,url:checkout.href}), onlyNew)
-  await updateQueue(env.BUCKET,data.id,true)
+  const entry = {id:data.id,url:checkout.href}
+  if (!await env.BUCKET.put(index, JSON.stringify(entry), onlyNew)) {
+    if ((await (await env.BUCKET.get(index)).json()).id !== entry.id) throw Error('Widersprüchliche Zahlungs-ID')
+    return null
+  }
+  await linkCheckout(env.BUCKET,owner,entry)
   return checkout.href
 }
 
-async function reconcile(env, id, updateCalendar, sendNotice) {
+const match = etag => ({onlyIf:new Headers({'If-Match':'"' + etag + '"'})})
+const released = ['failed','canceled','expired']
+
+function matches(payment, order, id) {
+  return payment.id === id && payment.mode === 'test' && payment.metadata?.reference === order.reference
+    && payment.amount?.currency === 'EUR' && payment.amount?.value === money(order.price.totalCents)
+}
+
+// An interrupted create can leave a payment without a local ID. Resolve
+// only from the provider's authenticated response and our pre-existing order.
+async function recoverCheckout(env, id) {
+  const store = env.BUCKET
+  const payment = await mollie(env,'/' + id)
+  const ref = payment.metadata?.reference
+  if (!/^TEST-[A-F0-9-]{36}$/.test(ref)) return
+  const attempt = await store.get('test/attempt/' + ref)
+  if (!attempt) return
+  const owner = await attempt.json()
+  const order = await (await store.get('test/orders/' + owner)).json()
+  if (!order.test || order.paymentMethod !== 'direct' || order.status !== 'reserviert'
+    || !matches(payment,order,id)) throw Error('Abweichende Zahlungszuordnung')
+  const url = payment._links?.checkout?.href
+  const entry = {id,url:typeof url === 'string' && url.startsWith('https://') ? url : null}
+  const index = 'test/checkout/' + owner
+  if (!await store.put(index, JSON.stringify(entry), onlyNew) &&
+      (await (await store.get(index)).json()).id !== id) throw Error('Andere Zahlungs-ID')
+  await linkCheckout(store,owner,entry)
+}
+
+async function reconcile(env, id, updateCalendar, sendNotice, expectedOwner) {
   if (!paymentId.test(id)) return null
-  const mapping = await env.BUCKET.get('test/mollie/' + id)
+  const store = env.BUCKET
+  const name = 'test/mollie/' + id
+  let mapping = await store.get(name)
+  if (!mapping && !expectedOwner) {
+    await recoverCheckout(env,id)
+    mapping = await store.get(name)
+  }
   if (!mapping) return null
   const owner = await mapping.json()
+  if (expectedOwner && owner !== expectedOwner) throw Error('Abweichender Vorgang')
+  const checkout = await (await store.get('test/checkout/' + owner)).json()
+  if (checkout.id !== id) throw Error('Abweichender Checkout')
   const key = 'test/orders/' + owner
-  const record = await env.BUCKET.get(key)
+  // Cross-process lease. A concurrent caller must not send another notice
+  // or use a cached open URL while the payment is changing.
+  const lockKey = 'test/reconcile/' + id
+  const prior = await store.get(lockKey)
+  if (prior && (await prior.json()).until > Date.now()) return null
+  const lock = await store.put(lockKey, JSON.stringify({until: Date.now()+180000}), prior ? match(prior.etag) : onlyNew)
+  if (!lock) return null
+  try {
+    return await settle(env, id, key, updateCalendar, sendNotice)
+  } finally {
+    await store.put(lockKey, '{}', match(lock.etag))
+  }
+}
+
+async function settle(env, id, key, updateCalendar, sendNotice) {
+  const store = env.BUCKET
+  let record = await store.get(key)
   const order = await record.json()
-  if (order.paymentDone) {
-    await updateQueue(env.BUCKET,id,false)
+  async function save() {
+    record = await store.put(key, JSON.stringify(order), match(record.etag))
+    if (!record) throw Error('Parallele Aktualisierung; erneut prüfen')
+  }
+  if (order.paymentDone && order.status === 'gebucht') {
+    await updateQueue(store,id,false)
     return order
   }
-  const payment = await mollie(env, '/' + id)
-  if (!order.test || order.paymentMethod !== 'direct' || payment.id !== id || payment.mode !== 'test'
-    || payment.metadata?.reference !== order.reference || payment.amount?.currency !== 'EUR'
-    || payment.amount?.value !== money(order.price.totalCents)) throw Error('Zahlung und Buchung stimmen nicht überein')
-  if (payment.status !== 'paid' && !['failed','canceled','expired'].includes(payment.status)) return order
-  const paid = payment.status === 'paid'
-  await updateCalendar(env, order, paid)
-  order.status = paid ? 'gebucht' : 'aufgehoben'
-  order.payment = {id, status: payment.status}
+  if (!order.test || order.paymentMethod !== 'direct' || (order.payment && order.payment.id !== id)) {
+    throw Error('Ungültige Zahlungszuordnung')
+  }
+  // A verified payment survives downstream failures. Resume its calendar
+  // and per-recipient delivery without depending on another API response.
+  if (order.payment?.status !== 'paid') {
+    const payment = await mollie(env, '/' + id)
+    if (!matches(payment,order,id)) {
+      order.paymentIssue = 'mismatch'
+      await save()
+      throw Error('Zahlung und Buchung stimmen nicht überein')
+    }
+    if (order.status === 'aufgehoben' && !released.includes(payment.status)) {
+      // A late credit cannot reclaim a released date, even on repeated callbacks.
+      order.paymentIssue = 'conflict-after-release'
+      await save()
+      if (!order.releasePending) await updateQueue(store,id,false)
+      return order
+    }
+    if (order.paymentIssue === 'conflict-after-release') return order
+    delete order.paymentIssue
+    order.payment = {id, status:['open','pending','authorized','paid',...released].includes(payment.status) ? payment.status : 'unknown'}
+    await save()
+    if (order.paymentDone) {
+      await updateQueue(store,id,false)
+      return order
+    }
+    if (payment.status !== 'paid' && !released.includes(payment.status)) return order
+  }
+  const paid = order.payment.status === 'paid'
+  if (order.status !== 'gebucht' && order.status !== 'aufgehoben') {
+    await updateCalendar(env, order, paid)
+    if (!paid) order.releasePending = true
+    order.status = paid ? 'gebucht' : 'aufgehoben'
+    await save()
+  }
+  if (!paid) {
+    await changeHold(store,order,false)
+    delete order.releasePending
+  }
   if (paid) {
     const details = [order.reference, order.castle + ' · ' + order.s.date + ' bis ' + order.s.endDate,
       'Bezahlt: ' + money(order.price.totalCents) + ' EUR', 'Kaution bei Übergabe: ' + money(order.price.depositCents) + ' EUR'].join('\n')
@@ -81,9 +193,8 @@ async function reconcile(env, id, updateCalendar, sendNotice) {
     ])
     order.paymentDone = results.every(result => result === 'zum Versand angenommen')
   } else order.paymentDone = true
-  const saved = await env.BUCKET.put(key, JSON.stringify(order), {onlyIf:new Headers({'If-Match':'"' + record.etag + '"'})})
-  if (!saved) throw Error('Parallele Aktualisierung; erneut prüfen')
-  if (order.paymentDone) await updateQueue(env.BUCKET,id,false)
+  await save()
+  if (order.paymentDone) await updateQueue(store,id,false)
   return order
 }
-module.exports = {startCheckout,reconcile}
+module.exports = {startCheckout,reconcile,linkCheckout}
