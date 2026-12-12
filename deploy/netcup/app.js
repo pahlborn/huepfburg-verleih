@@ -11,7 +11,8 @@ async function start() {
   }
   const db = createPool({
     host: process.env.DB_HOST, database: process.env.DB_NAME,
-    user: process.env.DB_USER, password: process.env.DB_PASSWORD, connectionLimit: 5
+    user: process.env.DB_USER, password: process.env.DB_PASSWORD, connectionLimit: 5,
+    ssl: { rejectUnauthorized: true, verifyIdentity: true }
   })
   const env = { ...process.env, BUCKET: bookingStore(db) }
   if (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASSWORD) {

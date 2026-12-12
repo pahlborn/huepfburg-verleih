@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { generateKeyPairSync, randomUUID } from 'node:crypto'
@@ -94,4 +95,23 @@ test('Paket · Preis, Belegung, Reservierung, Checkout und Bestätigung', async 
   assert.equal(saved.paymentDone,true)
   assert.equal(saved.status,'gebucht')
   assert.deepEqual((await store.get('test/payment-queue')).json(),[])
+})
+
+test('Netcup-Startdatei verlangt MySQL mit Zertifikats- und Hostnamenprüfung', async () => {
+  // Replace only the module load in the isolated copy. No socket or database is opened.
+  const source = readFileSync(resolve(root,'app.js'),'utf8')
+  const config = Promise.withResolvers()
+  const env = {PUBLIC_ORIGIN:origin, DB_HOST:'db.example.invalid', DB_NAME:'test', DB_USER:'test', DB_PASSWORD:'dummy'}
+  runInNewContext(source.replace("await import('./website.mjs')", "({default:{}})"), {
+    URL, process:{env}, console,
+    require(name) {
+      if(name==='mysql2/promise') return {createPool(options){config.resolve(options);return {}}}
+      if(name==='node:http') return {createServer:()=>({listen(){}})}
+      return require(name)
+    }
+  })
+  const options = await config.promise
+  assert.equal(options.host,env.DB_HOST)
+  assert.equal(options.ssl.rejectUnauthorized,true)
+  assert.equal(options.ssl.verifyIdentity,true)
 })
