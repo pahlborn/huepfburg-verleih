@@ -102,8 +102,6 @@ footer { color: var(--muted); font-size: 0.82rem; max-width: 96ch; }
     <a href="korb.html">Korb</a>
     <a href="wettbewerb.html">Wettbewerb</a>
     <a href="vergleich.html" aria-current="page">Preisvergleich</a>
-    <a href="https://claude.ai/code/artifact/727b54ee-3549-42e1-a25e-58acfd35e243" target="_blank" rel="noopener">Start-Checkliste</a>
-    <a href="kalendercodes.html">Kalendercodes</a>
   </nav>
 
   <header>
@@ -467,5 +465,11 @@ function quellen() {
     `Kartendaten: OpenStreetMap-Mitwirkende, Darstellung über Leaflet.</p>`;
 }
 
-baueKarte(); chips(); tabelle(); anbietertabelle(); fuelleRechner(); rechne(); quellen();
+if (typeof L !== "undefined") {
+  baueKarte();
+} else {
+  $("map").textContent = "Die Karte ist offline. Preisvergleich und Rechner bleiben verfügbar.";
+  $("zonen").disabled = true;
+}
+chips(); tabelle(); anbietertabelle(); fuelleRechner(); rechne(); quellen();
 </script>

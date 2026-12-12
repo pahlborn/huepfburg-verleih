@@ -6,8 +6,12 @@ import ts from 'typescript'
 
 const root='out'
 const types={html:'text/html; charset=utf-8',txt:'text/plain; charset=utf-8',js:'application/javascript',css:'text/css',json:'application/json',svg:'image/svg+xml',webmanifest:'application/manifest+json',woff2:'font/woff2',xml:'application/xml',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',ico:'image/x-icon'}
+// Older snapshots still exist in public/. Never package planner pages for Netcup.
+const planning = new Set(['einkauf-eu.html', 'zubehoer-eu.html', 'merkliste.html',
+  'korb.html', 'vergleich.html', 'wettbewerb.html', 'kalendercodes.html'])
 const assets={}, blobs={}
 for(const file of fs.readdirSync(root,{recursive:true})){
+  if(planning.has(file))continue
   const src=path.join(root,file)
   if(!fs.statSync(src).isFile())continue
   const bytes=fs.readFileSync(src)

@@ -1,9 +1,41 @@
 # Einkaufsrecherche Hüpfburgen und Zubehör
 
-Daten und Werkzeuge hinter `public/einkauf-eu.html`, `public/zubehoer-eu.html`,
-`public/merkliste.html` und `public/korb.html`.
+Die sechs Seiten werden separat für GitHub Pages gebaut. Das freigegebene Ziel ist der Branch `planung-pages`, Ordner `/ (root)`. Die alten Branches `gh-pages` und `archiv/gh-pages-2026-12-12` enthalten auch Kundenseiten und dürfen nicht als Quelle ausgewählt werden.
 
-Die vier Seiten teilen sich den Browser-Speicher: `hb-merkliste-v1` (gemerkte
+## Paket und Prüfung
+
+Aus dem Repository-Stamm mit Python 3.10+ ein neues Ziel außerhalb des Arbeitsbaums angeben.
+
+```sh
+ziel=$(mktemp -d)
+bash scripts/deploy-pages.sh "$ziel/pages"
+(cd "$ziel/pages" && sha256sum *.html)
+python3 tests/planning.py
+```
+
+Der Browser-Test benötigt Playwright für Python und Chromium. Optional zeigt `CHROMIUM` auf die ausführbare Datei und `LEAFLET_DIST` auf den lokalen dist-Ordner von Leaflet 1.9.4. Er verwendet kurzlebige Browserprofile und fängt alle Anfragen lokal ab. Ohne Kartenbibliothek bleiben Rechner und Tabellen bedienbar.
+
+Beide bisherigen Veröffentlichungsskripte erzeugen nur noch ein lokales Paket. Vorhandene Ziele werden abgewiesen. Keine Dateien aus `public/`, `out/` oder alten Veröffentlichungen hinzukopieren. Die dort noch vorhandenen historischen HTML-Kopien sind keine Quelle für Pages. Der Netcup-Worker filtert sie aus.
+
+| URL-Datei | Vorlage in einkauf/templates |
+| --- | --- |
+| einkauf-eu.html | castles.html |
+| zubehoer-eu.html | accessories.html |
+| merkliste.html | merkliste.html |
+| korb.html | basket.html |
+| vergleich.html | vergleich.html mit markt.json |
+| wettbewerb.html | vollständige statische Wettbewerbsseite aus 8c07c19, inklusive eingebetteter Daten |
+
+Die Wettbewerbsseite wird als vollständiges Dokument gepflegt. wettbewerber.json ist kein Generator dieser Seite. Die neue Navigation verbindet nur diese sechs Seiten. Externe Schriftarten, Produktbilder und die Karte benötigen Netzwerkzugriff. Alle Inhalte einschließlich der Preisüberlegungen sind nach Veröffentlichung öffentlich. noindex ist kein Zugriffsschutz.
+
+## Aktivierung und spätere Änderungen
+
+1. Geprüfte sechs Dateien als vollständigen neuen Dateibaum in `planung-pages` einstellen. Bei Updates einen Folgecommit auf der bisherigen Spitze verwenden. Kein Force-Push. Den Remote-Baum und alle Prüfsummen gegen das lokale Paket abgleichen.
+2. Unter Settings → Pages → Build and deployment „Deploy from a branch“ wählen, `planung-pages` und `/ (root)` speichern. Keine eigene Domain eintragen.
+3. Nach dem Build die sechs Dateinamen unter https://pahlborn.github.io/huepfburg-verleih/ ohne Anmeldung prüfen. Startseite, Buchung, Buchungsbestätigung, Zahlung und alte Burgseiten müssen 404 liefern. Bei unerwartetem Inhalt Pages deaktivieren und den letzten geprüften Planungsstand als neuen Commit wiederherstellen.
+4. Links mit Parametern ausschließlich mit synthetischen Testdaten in einem separaten Profil prüfen. Das Öffnen eines geteilten Links kann die Auswahl im jeweiligen Browser ergänzen. Ein Deployment sichert keine Browserdaten.
+
+Die vier Einkaufsseiten teilen sich den Browser-Speicher: `hb-merkliste-v1` (gemerkte
 Artikel), `hb-merkliste-assign-v1` (Zubehör je Burg) und `hb-korb-v1`
 (Stückzahlen im Korb, Vorlage `templates/basket.html`). Jede Liste reist über
 die Adresszeile mit: `?f=` Merkliste, `&g=` Zuordnung, `?k=` Korb mit
@@ -32,7 +64,7 @@ Modellen. „TÜV geprüft“ ohne Nennung der Norm zählt nicht als Nachweis.
 
 ```
 einkauf/run_weekly.sh            # Preise lesen, zusammenführen, Seiten bauen, Bericht in einkauf/work/report.md
-einkauf/tools/publish_static.sh  # nur die drei Seiten in gh-pages übernehmen
+bash einkauf/tools/publish_static.sh "$ziel/neu"  # alternativer lokaler Build
 ```
 
 Die Abrufe beachten robots.txt. Gesperrte Seiten werden nicht umgangen.

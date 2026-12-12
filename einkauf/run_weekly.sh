@@ -17,5 +17,5 @@ python3 -I tools/classify_cert.py data/castles.json "$W/sale_html" data/base_cas
 # aus dem Seitentext gelesene Nachweis und überschreiben ihn deshalb danach.
 python3 -I tools/fetch_jb_api.py "$W" && python3 -I tools/import_jb.py "$W/jb_api_products.json" data
 sed -i "s/Angebote [0-9]\{1,2\}\. [A-Za-zä]* [0-9]\{4\}/Angebote $LANGDATUM/; s/Angebote (Stand [^)]*)/Angebote (Stand $LANGDATUM)/" templates/castles.html
-python3 -I tools/build.py . ../public
+python3 -I tools/build.py "$W/pages"
 echo "Bericht: einkauf/$W/report.md"
