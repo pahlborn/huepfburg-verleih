@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs'
 
 const root = resolve(process.argv[2])
 const require = createRequire(resolve(root, 'app.js'))
+const testCalendar = 'synthetic-only@group.calendar.google.com'
 const origin = 'https://test.invalid'
 const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0,10)
 
@@ -51,7 +52,7 @@ async function fixture(t) {
     return {accepted:[msg.to.address], rejected:[]}
   }}))
   const env = {
-    BUCKET:store, ORDER_RECIPIENT:'team@example.invalid', MOLLIE_TEST_KEY:'test_dummy',
+    GOOGLE_TEST_CALENDAR_ID:testCalendar, BUCKET:store, ORDER_RECIPIENT:'team@example.invalid', MOLLIE_TEST_KEY:'test_dummy',
     GOOGLE_CALENDAR_SERVICE_ACCOUNT:JSON.stringify({client_email:'test@example.invalid',private_key:privateKey}),
     sendBookingMail:require('./mailer.cjs').createBookingMailer({SMTP_USER:'mail@example.invalid'},store)
   }
@@ -59,6 +60,8 @@ async function fixture(t) {
     const url=new URL(target)
     if(url.hostname==='oauth2.googleapis.com') return Response.json({access_token:'dummy',expires_in:3600})
     if(url.hostname==='www.googleapis.com'){
+      assert.ok(url.pathname.startsWith('/calendar/v3/calendars/'+encodeURIComponent(testCalendar)+'/events'))
+
       if(init.method==='POST'){
         const event={...JSON.parse(init.body),etag:'v1'}
         if(events.some(e=>event.id===e.id)) return new Response(null,{status:409})
@@ -145,7 +148,7 @@ async function fixture(t) {
     assert.equal(new Set(mails.map(m=>m.messageId)).size,2)
     assert.deepEqual(await queue(),[])
   }
-  return {book,order,dates,env,status,webhook,orders,queue,checkPaid,events,payments,posts,mails,attempts,faults}
+  return {call,book,order,dates,env,status,webhook,orders,queue,checkPaid,events,payments,posts,mails,attempts,faults}
 }
 
 async function start(t) {
@@ -513,3 +516,24 @@ for (const late of [false,true]) {
     }
   })
 }
+
+test('Testkalender · ungültige oder gemischte Konfiguration blockiert vor jedem externen Aufruf',async t=>{
+  const f=await fixture(t)
+  const existing=readFileSync('worker/google-calendar.js','utf8').match(/const calendarId = '([^']+)'/)[1]
+  const before=fetch.mock.callCount()
+  for (const id of [undefined,'','primary',existing,existing.toUpperCase(),'other@example.invalid']) {
+    f.env.GOOGLE_TEST_CALENDAR_ID=id
+    assert.equal((await f.call('/api/termine?burg=mini-zirkus')).status,503)
+    assert.equal((await f.book(f.order)).status,503)
+    assert.equal((await f.webhook({id:'tr_synthetic'})).status,503)
+  }
+  f.env.GOOGLE_TEST_CALENDAR_ID=testCalendar
+  f.env.BOOKING_LIVE='yes'
+  assert.equal((await f.book(f.order)).status,503)
+  Object.assign(f.env,{INVOICE_TAX_ID:'synthetic',BOOKING_TAX_MODE:'small-business'})
+  assert.equal((await f.book({...f.order,paymentMethod:'reserve'})).status,503)
+  f.env.GOOGLE_TEST_CALENDAR_ID=''
+  assert.equal((await f.book({...f.order,paymentMethod:'reserve'})).status,503)
+  assert.equal(fetch.mock.callCount(),before)
+  assert.deepEqual(f.orders(),[])
+})

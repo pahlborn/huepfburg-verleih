@@ -1,5 +1,14 @@
 const { addDays, todayISO } = require('@/lib/dates')
 const calendarId = '2e7f3fd892ff438b914f80de17ee9b34d6d0a270a09cba10f22352d6a35da8da@group.calendar.google.com'
+function resolveCalendarId(env, test) {
+  const id = env.GOOGLE_TEST_CALENDAR_ID
+  if (!test) return id === undefined ? calendarId : null
+  if (env.BOOKING_LIVE === 'yes' || typeof id !== 'string' ||
+      !/^[a-z0-9_-]+@group[.]calendar[.]google[.]com$/i.test(id) ||
+      id.toLowerCase() === calendarId.toLowerCase()) return null
+  return id
+}
+
 const castleCodes = { 'mini-zirkus': 'MINI', partyburg: 'PARTY', 'clown-standard': 'CLOWN' }
 const berlinDate = new Intl.DateTimeFormat('en-CA', {timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'})
 
@@ -74,7 +83,7 @@ async function reserveWithHold(env, order, signal) {
 async function googleDays(env, slug, first, last, winter, signal) {
   if (!env.GOOGLE_CALENDAR_SERVICE_ACCOUNT) throw Error('Kalenderzugang fehlt')
   const token = await accessToken(JSON.parse(env.GOOGLE_CALENDAR_SERVICE_ACCOUNT), signal)
-  const url = new URL('https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(calendarId)+'/events')
+  const url = new URL('https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(env.bookingCalendarId)+'/events')
   // Request a slightly wider UTC interval, then clip to Berlin calendar days.
   url.search = new URLSearchParams({timeMin:addDays(first,-1)+'T00:00:00Z',timeMax:addDays(last,2)+'T00:00:00Z',singleEvents:'true',maxResults:'2500',fields:'accessRole,nextPageToken,items(status,transparency,summary,start,end)'})
   const result = new Set()
@@ -130,7 +139,7 @@ async function ensureReservationEvent(env, order, signal) {
     extendedProperties: {private: {reservation: order.reference}},
   }
   const token = await accessToken(JSON.parse(env.GOOGLE_CALENDAR_SERVICE_ACCOUNT), signal)
-  const url = 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(calendarId) + '/events'
+  const url = 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(env.bookingCalendarId) + '/events'
   const headers = {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'}
   // Recognise a matching reservation already entered by the operator.
   const lookup = new URL(url)
@@ -151,13 +160,13 @@ async function ensureReservationEvent(env, order, signal) {
   if (saved.status === 'cancelled' || saved.start?.date !== s.date || saved.end?.date !== date.end.date || saved.id !== id || saved.extendedProperties?.private?.reservation !== order.reference) throw Error('Kalendereintrag nicht bestätigt')
   await env.BUCKET.put(marker, id)
 }
-module.exports = {googleDays,blockedDays,ensureReservationEvent:reserveWithHold,changeHold}
+module.exports = {resolveCalendarId,googleDays,blockedDays,ensureReservationEvent:reserveWithHold,changeHold}
 
 async function updatePaidCalendar(env, order, paid) {
   const marker = await env.BUCKET.head('google-events/' + order.reference)
   if (!marker) throw Error('Kalenderreservierung fehlt')
   const id = 'ab' + order.reference.split('-').slice(1).join('').toLowerCase()
-  const url = 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(calendarId) + '/events/' + id
+  const url = 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(env.bookingCalendarId) + '/events/' + id
   const signal = AbortSignal.timeout(15000)
   const token = await accessToken(JSON.parse(env.GOOGLE_CALENDAR_SERVICE_ACCOUNT), signal)
   const headers = {Authorization:'Bearer ' + token,'Content-Type':'application/json'}

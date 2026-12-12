@@ -4,7 +4,7 @@ const { startCheckout, reconcile, linkCheckout } = require('direct-payment')
 const { updatePaidCalendar } = require('google-calendar')
 const { getCastle } = require('@/lib/castles')
 const { getRangeSelectability } = require('@/lib/booking-rules')
-const { googleDays, ensureReservationEvent } = require('google-calendar')
+const { googleDays, ensureReservationEvent, resolveCalendarId } = require('google-calendar')
 const { latestBookableDate } = require('@/lib/booking-rules')
 const { todayISO, isValidISODate } = require('@/lib/dates')
 const { validateBookingForm, emptyBookingForm } = require('@/lib/booking-validation')
@@ -108,6 +108,9 @@ async function api(request, env, termsText) {
   const url=new URL(request.url),path=url.pathname
   if(!env.BUCKET) return fail('Der Buchungsspeicher ist nicht verbunden.',503)
   const test=mode(env)==='test', prefix=test?'test/':'live/'
+  const bookingCalendarId = resolveCalendarId(env,test)
+  if (!bookingCalendarId) return fail('Kalenderkonfiguration prüfen.',503)
+  env = {...env,bookingCalendarId}
   const directAvailable = test && /^test_[A-Za-z0-9]+$/.test(env.MOLLIE_TEST_KEY || '')
   if (path === '/api/mollie/webhook' && request.method === 'POST' && directAvailable) {
     const id = new URLSearchParams(await request.text()).get('id') || ''
