@@ -1,0 +1,37 @@
+# Hüpfburg-Verleih Ahlborn · Arbeitsregeln für Agenten
+
+Diese Regeln gelten für das Repository `pahlborn/huepfburg-verleih` und seine Unterverzeichnisse. Sie erteilen keine Zugriffs- oder Betriebsfreigaben.
+
+## Vor dem ersten Arbeitsschritt
+
+1. Lies das [Auftragsregister](https://github.com/pahlborn/huepfburg-verleih/issues/2#issuecomment-7649942532), dein zugewiesenes Issue einschließlich der neuesten Kommentare und das [Umgebungsregister](https://github.com/pahlborn/huepfburg-verleih/issues/2#issuecomment-7667912408). Prüfe Zuständigkeit, erlaubte Umgebung und freigegebenen Stand.
+2. Lies das private Betriebsregister in Peters ChatGPT-Dateien unter `Hüpfburg/HB-Betriebsregister.md`. Suche bei Bedarf nach dem exakten Dateinamen. GitHub-Zugriff allein gewährt keinen Zugriff darauf. Fehlt es, führe unabhängige Arbeiten in DEV fort. Kläre fehlende Betriebsangaben vor dem betroffenen Eingriff. Keine Zugangsdaten im Chat anfordern.
+3. Prüfe bestehende Entscheidungen im Auftrag, in der Projektdokumentation, im Code und in zugehörigen Pull Requests. Frage Peter nur nach offenen Entscheidungen oder tatsächlich fehlendem Zugriff. Bei Widersprüchen dokumentiere den Konflikt im Issue und beziehe Atlas0 ein.
+4. Prüfe tatsächliche Lese- und Schreibrechte, Arbeitsverzeichnis, Branch, lokale Änderungen, Commit und aktuellen Stand von `origin/main`. Verwende ein eigenes Verzeichnis und einen eigenen Arbeitsbranch. Keine fremden Arbeitsstände ändern, kein Force-Push.
+
+## Zuständigkeiten und Freigaben
+
+Peter verantwortet das Produkt und die Freigaben. Atlas0 koordiniert Konzept, gemeinsame Dateien und Integration. Atlas1-A betreut Planung und Bereinigung, Atlas1-B Buchung und Zahlung. Weitere Aufgaben ergeben sich aus dem Auftragsregister. Bleibe im freigegebenen Umfang. Keine eigenständigen Konzeptänderungen.
+
+| Bezeichnung | Arbeitsregel |
+| --- | --- |
+| DEV | GitHub `main` ist die führende Quelle. Prüfe Änderungen nach der [Projektanleitung](README.md) und reiche sie per Pull Request ein. Kein Merge ohne Freigabe. |
+| TEST | Ein geschützter Netcup-Testhost. Vergleiche Domain, Startdatei, Paket, Commit und Ressourcen mit Auftrag und Betriebsregister. Ein Merge stellt keine Version bereit. Nur den ausdrücklich für TEST freigegebenen Stand ausrollen. |
+| PROD | Kundenbetrieb. Keine Änderungen, Bereitstellungen oder echten Zahlungsvorgänge ohne gesonderte ausdrückliche Freigabe. |
+| ARCHIV | Sicherungen und inaktive Stände. Vor einer Wiederherstellung laufende Vorgänge und Datenänderungen abgleichen. Eine Rückspielprobe erfolgt in einem separaten Ziel. |
+| PLANUNG | Die [Planungsseiten](einkauf/README.md) werden separat über GitHub Pages veröffentlicht. Keine Kundenseiten oder Betriebsdaten dort ablegen. |
+
+## Buchung und Zahlung in TEST
+
+- Beachte [Netcup-Anleitung](deploy/netcup/README.md), [Testmatrix](docs/ep-02/phase-1.md) und [Auftrag #5](https://github.com/pahlborn/huepfburg-verleih/issues/5). Keine direkten Codekorrekturen auf dem Host.
+- Verwende ausschließlich die zugeordnete Laufzeitdatenbank mit TLS und Hostnamenprüfung. Prüfe die getrennte Testkalender-ID und die Schreibrolle des Dienstkontos. Keine Testeinträge im Verleihkalender.
+- Lasse `BOOKING_LIVE` ungesetzt. Nutze nur Mollie-Testschlüssel, synthetische Kunden und die beiden freigegebenen Testpostfächer. Prüfe Absender, Vermieterziel und Formularadresse vor dem Versand.
+- Prüfe vor externen Buchungen den Zugriffsschutz, die lesende Verfügbarkeitsabfrage, den Testmodus und den vorgesehenen Webhook. Stoppe betroffene Tests bei unklarer Zuordnung, Zahlungs- oder Versandlage. Keine blinden Wiederholungen.
+
+## Rücklauf und Übergabe
+
+Dokumentiere Übernahme, Fortschritt, Prüfungen, Blockaden und Ergebnis im zugehörigen GitHub-Issue. Nenne Umgebung, Commit, Zeitpunkt in Europe/Berlin und offene Nachweise. Trenne Simulation von extern bestätigten Ergebnissen. Kein Live-Monitor.
+
+Das Repository ist öffentlich. Halte interne Adressen, Konten, vollständige Ressourcen-IDs, Kunden- und Zahlungsdaten sowie private Protokolle aus Repository, Issues und Pull Requests heraus. Kennwörter, Schlüssel und Sitzungstokens gehören in keinen der Registereinträge.
+
+Aktualisiere bei Änderungen die betroffenen Verweise und den öffentlichen Stand im Umgebungsregister sowie die konkreten Zuordnungen im privaten Betriebsregister. Vermerke fehlende Schreibrechte im Issue. Schließe nicht mehr benötigte eigene Browser-Tabs und zeige bei einer Übergabe die benötigte Ansicht.
