@@ -1,5 +1,7 @@
 """Reines Referenzmodell ohne Netzwerk, Zugangsdaten oder Anwendungsimporte.
 Aufruf mit Python 3.10+ im Ordner der Datei. Keine Aussage über die Anwendung."""
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from collections import Counter
 cases = """01|free|select|unreachable|stop
@@ -20,8 +22,8 @@ cases = """01|free|select|unreachable|stop
 16|confirmed 5 0|1|cancelled 5 0|0
 17|invalid|optional|unknown|none
 18|free|new|busy|original
-19|1209600 19900|0|1209599 19900|9950
-19|259200 19900|9950|259199 19900|13930
+19|2027-03-30T09:00:00+02:00 2027-03-16T09:00:00+01:00 19900|0|2027-03-30T09:00:00+02:00 2027-03-16T09:00:01+01:00 19900|9950
+19|2027-03-30T09:00:00+02:00 2027-03-27T09:00:00+01:00 19900|9950|2027-03-30T09:00:00+02:00 2027-03-27T09:00:01+01:00 19900|13930
 20|3000 4000 0|3000|6500 4000 1000|4000
 21|available 9950 0|9950|unknown 9950 0|review
 22|verified 19900 1500 9000|9400|unknown 19900 0 0|review
@@ -90,8 +92,9 @@ def model(k, data):
     if k==17:return 'optional' if a=='invalid' else 'none'
     if k==18:return 'new' if a=='free' else 'original'
     if k==19:
-        seconds,base=map(int,x)
-        rate=0 if seconds>=14*86400 else 50 if seconds>=3*86400 else 70
+        handover,receipt=(datetime.fromisoformat(v).astimezone(ZoneInfo("Europe/Berlin")) for v in x[:2])
+        base=int(x[2])
+        rate=0 if receipt<=handover-timedelta(days=14) else 50 if receipt<=handover-timedelta(days=3) else 70
         return (base*rate+50)//100
     if k==20:
         effort,limit,included=map(int,x)

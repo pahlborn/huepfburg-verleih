@@ -1,4 +1,6 @@
 # DEV · Isolierte Zusatzprüfung A · 13.12.2026
+
+Historischer Lauf auf Stand bd58340. Für PK-19 gilt inzwischen die [dritte Prüfserie](Serie-3.md) mit Berliner Kalendertagen.
 Plan vorab um 13:00:18 CET. Erster Lauf um 13:00:53 CET. Commit 1681c3dbf9da74abb600484f5d428ce7a721e05e, unverändertes Paket des Prüfblocks R. Worker SHA-256 945fd69d70dbffbb8579f4e777a35ce8c31c1c9e9f844cf4453a0d9586882e26. Je 6 von 7 Ausführungen im ersten vollständigen Lauf unter Node 24.24.0 und 26.15.0 bestanden. Es handelt sich um dieselben sieben Fälle je Laufzeit. Getestet wurden Paket-Handler mit SQLite im Speicher, lokal simuliertem Google-Kalender, Mollie und Mailtransport. Keine realen Vorgänge.
 
 | Fall | Eingabe und Prüfkriterium | Ergebnis beider erster Läufe |

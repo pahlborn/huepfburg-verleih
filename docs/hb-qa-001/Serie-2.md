@@ -1,5 +1,7 @@
 # Vorprüfung 2 · Doppelreservierung, Kasse und Fristen
 
+Historischer Lauf auf Stand bd58340. Für PK-19 gilt inzwischen die [dritte Prüfserie](Serie-3.md) mit Berliner Kalendertagen.
+
 **Ergebnis vom 13.12.2026 · Keine Anwendungsfreigabe.** [Prüfplan](Pruefplan-2.md) und [Zahlungsplan](zahlung/Plan.md) beschreiben die Kriterien. Der Stand in main bleibt unverändert. Die zwei Fehler aus [#20](https://github.com/pahlborn/huepfburg-verleih/issues/20) sind in der Anwendung weiter reproduzierbar.
 
 ## 1 · Belegung unabhängig vom Kalenderlesestand prüfen
