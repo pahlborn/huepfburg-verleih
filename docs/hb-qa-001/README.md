@@ -2,6 +2,8 @@
 
 **HB-QA-001 · Prüffassung vom 13.12.2026 · Keine Freigabe.** Quelle für den Anwendungstest ist GitHub main 1681c3dbf9da74abb600484f5d428ce7a721e05e. Der Diagnosestand in TEST ist 4fa1770. Die bisherigen 42 Fälle bleiben als Regression mit ihren ursprünglichen Zielen erhalten. Die neue Matrix beschreibt das angestrebte Verhalten. Ein erfolgreicher Altfall kann im Zielablauf fachlich unzulässig sein.
 
+[Zweite Prüfserie](Serie-2.md) · Kontrollgruppe, isolierter Belegungsversuch, Zahlungszustände, Fristen und Warenkorb. [Prüfplan](Pruefplan-2.md) · [Zahlungsnachweise](zahlung/Ergebnis.md). Keine Abnahme von TEST.
+
 ## Ergebnis und Grenzen
 
 - [#20](https://github.com/pahlborn/huepfburg-verleih/issues/20) sperrt die Freigabe. Wenn die Kalenderliste bei einer zweiten Prüfung leer zurückkommt, kann auf eine angenommene Anfrage für dieselbe Burg und Zeit eine zweite Anfrage oder Direktbuchung folgen. D05 und D06 liefern 200 statt 409. Zwei Reservierungen und zwei Kalenderereignisse sind lokal reproduziert. Das belegt keine tatsächlich veraltete Google-Antwort und keine Doppelzahlung.
