@@ -104,6 +104,42 @@ async function reserveInCalendar(env, order) {
   }
 }
 
+// Only fixed categories may leave the server. Driver messages can contain
+// account names, SQL fragments or excerpts of malformed credentials.
+function databaseFailure(error) {
+  switch (error?.code) {
+    case 'ER_ACCESS_DENIED_ERROR': return 'DB_AUTH'
+    case 'ER_HOST_NOT_PRIVILEGED': return 'DB_HOST'
+    case 'ER_DBACCESS_DENIED_ERROR':
+    case 'ER_TABLEACCESS_DENIED_ERROR': return 'DB_GRANT'
+    case 'ER_BAD_DB_ERROR':
+    case 'ER_BAD_FIELD_ERROR':
+    case 'ER_NO_SUCH_TABLE': return 'DB_SCHEMA'
+    case 'HANDSHAKE_SSL_ERROR':
+    case 'ERR_TLS_CERT_ALTNAME_INVALID': return 'DB_TLS'
+    case 'ENOTFOUND':
+    case 'ETIMEDOUT':
+    case 'ECONNREFUSED': return 'DB_CONNECT'
+  }
+  return 'DB_READ'
+}
+
+function calendarFailure(error) {
+  switch (error?.message) {
+    case 'Sperrliste nicht lesbar': return databaseFailure(error.cause)
+    case 'Kalenderzugang ungültig':
+    case 'Kalenderzugang fehlt': return 'GOOGLE_CONFIG'
+    case 'Google-Dienst vorübergehend nicht verfügbar': return 'GOOGLE_RETRY'
+    case 'Google-Tokenantwort ungültig': return 'GOOGLE_RESPONSE'
+    case 'Google-Anmeldung fehlgeschlagen': return 'GOOGLE_AUTH'
+    case 'Google-Kalender nicht erreichbar': return 'GOOGLE_CALENDAR'
+    case 'Google-Netzwerkfehler':
+    case 'fetch failed': return 'GOOGLE_NETWORK'
+  }
+  if (typeof error?.message === 'string' && error.message.startsWith('Kalenderfreigabe: ')) return 'GOOGLE_ROLE'
+  return 'UNKNOWN'
+}
+
 async function api(request, env, termsText) {
   const url=new URL(request.url),path=url.pathname
   if(!env.BUCKET) return fail('Der Buchungsspeicher ist nicht verbunden.',503)
@@ -145,8 +181,10 @@ async function api(request, env, termsText) {
       const days=await googleDays(env,slug,today,latestBookableDate(today),winter)
       return json({days:[...days].sort(),winter:[...winter].sort(),directAvailable,mode:test?'test':'live'})
     } catch (error) {
-      console.error('Kalender lesen:', error.message)
-      return fail('Der Buchungskalender steht derzeit nicht zur Verfügung.',503)
+      const diagnostic = calendarFailure(error)
+      console.error('Kalender lesen:', diagnostic)
+      const message = 'Der Buchungskalender steht derzeit nicht zur Verfügung.'
+      return test ? json({message, diagnostic},503) : fail(message,503)
     }
   }
   if(path!=='/api/bestellen'||request.method!=='POST') return fail('Unbekannter Aufruf.',404)
