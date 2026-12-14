@@ -9,9 +9,17 @@ Diese Regeln gelten für das Repository `pahlborn/huepfburg-verleih` und seine U
 3. Prüfe bestehende Entscheidungen im Auftrag, in der Projektdokumentation, im Code und in zugehörigen Pull Requests. Frage Peter nur nach offenen Entscheidungen oder tatsächlich fehlendem Zugriff. Bei Widersprüchen dokumentiere den Konflikt im Issue und beziehe Atlas0 ein.
 4. Prüfe tatsächliche Lese- und Schreibrechte, Arbeitsverzeichnis, Branch, lokale Änderungen, Commit und aktuellen Stand von `origin/main`. Verwende ein eigenes Verzeichnis und einen eigenen Arbeitsbranch. Keine fremden Arbeitsstände ändern, kein Force-Push.
 
+## Zielabgleich vor Folgeaufträgen und nach Rückläufen
+
+- Lies im Auftragsregister Projektziel, Etappenziel und nächsten offenen Nachweis. Ordne die aktuelle Aufgabe dem ursprünglichen Auftrag und seinen Abnahmekriterien zu.
+- Prüfe bisherige Entscheidungen, funktionierende Vorgängerstände, Code und Testergebnisse. Öffne entschiedene Fragen nur bei neuen Erkenntnissen und benenne, was sich geändert hat.
+- Wähle den einfachsten freigegebenen Schritt zum nächsten Nachweis. Behandle ein Hindernis nur dann als Voraussetzung, wenn es genau diesen Schritt verhindert. Halte unabhängige Abnahmepunkte offen und führe mögliche Prüfungen fort. Eine Erweiterung des Auftrags erfordert Peters Zustimmung.
+- Kehre nach einer Fehlerbehebung zum unterbrochenen Anwendungsfall zurück. Wiederhole bereits belegte Prüfungen nur bei relevanten Änderungen oder begründetem Zweifel.
+- Atlas0 gleicht jeden Rücklauf mit dem Ziel ab und hält im bestehenden Auftragsregister bei wesentlichen Änderungen fest, was erreicht ist, was offen bleibt und wer den nächsten Schritt übernimmt. Nenne Peter bei Meilensteinen Ziel, Ergebnis, offene Punkte, nächsten Schritt und etwaige Abweichungen. Nutze bestehende Issues und Testfälle.
+
 ## Zuständigkeiten und Freigaben
 
-Peter verantwortet das Produkt und die Freigaben. Atlas0 koordiniert Konzept, gemeinsame Dateien und Integration. Atlas1-A betreut Planung und Bereinigung, Atlas1-B Buchung und Zahlung. Weitere Aufgaben ergeben sich aus dem Auftragsregister. Bleibe im freigegebenen Umfang. Keine eigenständigen Konzeptänderungen.
+Peter verantwortet das Produkt und die Freigaben. Atlas0 koordiniert Konzept, gemeinsame Dateien und Integration. Für aktuelle Zuständigkeiten, Pausen und den Umfang der Freigaben gilt das Auftragsregister zusammen mit dem jeweils letzten Auftrag. Bleibe im freigegebenen Umfang. Keine eigenständigen Konzeptänderungen.
 
 | Bezeichnung | Arbeitsregel |
 | --- | --- |
