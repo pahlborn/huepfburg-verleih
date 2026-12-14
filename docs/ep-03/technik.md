@@ -36,7 +36,7 @@ Vorschlag für zusätzliche relationale Tabellen in derselben isolierten Datenba
 
 **Fristen und Änderungen.** Eingang, interne Prüffrist mit Version, Bestellwiedervorlage, erwarteten Wareneingang und Kundenfristen getrennt speichern. Eine Anpassung der Vormerkung protokolliert Akteur, Begründung und Mengen vorher/nachher. Für PK-18 ursprünglichen Mietbeginn unveränderlich erhalten. Umbuchungsanfrage, Eingang, Zielzeitraum, Ergebnis und verbrauchte kostenfreie Umbuchung je Auftrag nachvollziehbar halten. Wetterfälle separat kennzeichnen. Ein fehlgeschlagener Versuch verbraucht die Möglichkeit nicht.
 
-### Prüffristen und Abwesenheiten · Entscheidungen 5–12
+### Prüffristen und Abwesenheiten · Entscheidungen 5–13
 
 | Datensatz | Benötigte Angaben und Regeln |
 |---|---|
@@ -46,7 +46,7 @@ Vorschlag für zusätzliche relationale Tabellen in derselben isolierten Datenba
 | Abwesenheit (8–10) | Stabile ID, Geltungsbereich, Voll- oder Übergabesperre, ganztägig oder Zeitfenster, lokale Grenzen, Europe/Berlin, Revision, Urheber. Tatsächliches Mietintervall sowie getrennte Intervalle für Ausgabe, Lieferung, Abholung und Rücknahme hinterlegen. Preis-Miettage allein reichen für Stundenprüfungen nicht. |
 | Serie und Ausnahme (11) | Serien-ID, lokaler Anker, Wiederholungsregel, Zeitzone, Dauer und Sperrart. Termin eindeutig durch Serie und ursprünglichen lokalen Beginn samt ggf. nötigem Offset. Ausnahme nur mit diesem Schlüssel, auch bei überlappenden Serien. Lokale Regel dauerhaft speichern und UTC-Grenzen je Vorkommen ableiten. |
 | Konflikt (9–11) | Je wirksamem Vorkommen und bestätigter Buchung ein eigener Konflikt mit betroffenen Zeitfenstern, Status, Fälligkeit der Erinnerung und Klärungsvermerk. Bei Einzelterminen die Sperren-ID als Vorkommen verwenden. Mehrere betroffene Leistungen derselben Buchung zusammen anzeigen. Die Erledigung eines Konflikts ändert keine anderen Konflikte oder Bindungen. |
-| Zeitangebot und Wunsch (12) | Versioniertes Angebot je Übergabeart. Selbstabholung mit lokalem Zeitpunkt, Lieferung mit Beginn und Ende des zweistündigen Fensters. Angebotswahl, abweichenden Wunsch, Prüfstatus und bestätigte Zeit separat führen. Planungsdauer der Leistung unabhängig von der angezeigten Uhrzeit erfassen. Rückweg getrennt modellieren. |
+| Zeitangebot und Wunsch (12–13) | Versioniertes Angebot je Übergabeart. Selbstabholung und Rückgabe durch den Kunden mit lokalem Zeitpunkt, Anlieferung und Abholung beim Kunden durch den Vermieter mit Beginn und Ende des zweistündigen Fensters. Angebotswahl, abweichenden Wunsch, Prüfstatus und bestätigte Zeit separat führen. Planungsdauer der Leistung unabhängig von der angezeigten Uhrzeit erfassen. Hin- und Rückweg mit je eigenem Bestätigungsstatus modellieren. |
 
 **Zeitbezug.** Bei der Verlängerung 24 verstrichene Stunden zum bisherigen Fälligkeitszeitpunkt addieren. Bei einer Serie zuerst das lokale Datum des nächsten Termins bestimmen und dann die festen Ortszeiten auf UTC abbilden. Ganztägig bedeutet lokale Mitternacht bis zur nächsten lokalen Mitternacht nach dem letzten gesperrten Tag. Eine feste Dauer von 24 Stunden würde an Zeitwechseln falsche Tagesgrenzen liefern. Bei einer Serie die wirksamen Vorkommen für den gesamten angefragten Zeitraum einschließlich der Übergaben ermitteln, auch wenn sie vor dem Suchfenster beginnen. Ausnahmen vor der Vereinigung mit anderen Sperren anwenden.
 

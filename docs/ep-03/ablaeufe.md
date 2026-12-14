@@ -30,11 +30,13 @@ Auftrag, Zahlung, physischer Zustand und Kalenderabgleich haben eigene Zustände
 | Befristete Schnellreservierung | Name, Telefonnummer, Burg und Zeitraum genügen. Fehlende Angaben über einen persönlichen, dem Vorgang zugeordneten Link ergänzen. Status und Berechtigung erneut prüfen. Kein neuer Auftrag. |
 | Interne Sperre | Zeitraum und betroffene Ressourcen für Wartung, Eigenbedarf oder Urlaub blockieren. Ohne Kundenbezug, Kundenkommunikation oder Zahlung. Eine bereits als Ausfall erfasste Wartung nicht zweimal abziehen. |
 
-### Zeitwahl für den Hinweg · Entscheidung 12
+### Zeitwahl für Hin- und Rückweg · Entscheidungen 12–13
 
 Peter konfiguriert reguläre Angebote in der Vermieteroberfläche. Kunden wählen für die Selbstabholung eine exakte angebotene Uhrzeit, etwa 09:30 Uhr, oder für die Anlieferung ein angebotenes zweistündiges Fenster, etwa 08:00–10:00 Uhr. Beispiele legen keine Geschäftszeiten fest. Die Auswahl durchläuft die regulären Prüfungen. Bei der Sperrprüfung auch die operative Dauer der Übergabe berücksichtigen. Ein einzelner Zeitpunkt ist kein leeres Zeitintervall.
 
-Beide Wege erlauben eine abweichende Wunschzeit als Anfrage. Diese als unbestätigt ausweisen, vor Annahme gegen Belegung, Sperren und Logistik prüfen und erst nach Bestätigung als vereinbart anzeigen. Eine frühere Vereinbarung bleibt bis dahin bestehen. Bei weniger als drei Tagen Vorlauf und notwendiger persönlicher Klärung um Anruf bitten. Für die Rücknahme und den Rücktransport keine entsprechende Zeitwahl ableiten. Die Zuordnung für den Rückweg bleibt offen.
+Für den [Rückweg](https://github.com/pahlborn/huepfburg-verleih/issues/9#issuecomment-7702576168) legt Peter ebenfalls die regulären Angebote fest. Kunden wählen für die eigene Rückgabe eine exakte Uhrzeit, bei Abholung durch den Vermieter ein zweistündiges Fenster. Beide Angaben in die Prüfung der Rücknahme, der Aufbereitung und der Folgebuchung einbeziehen.
+
+Alle vier Wege erlauben eine abweichende Wunschzeit als Anfrage. Diese als unbestätigt ausweisen, vor Annahme gegen Belegung, Sperren und Logistik prüfen und erst nach Bestätigung als vereinbart anzeigen. Eine frühere Vereinbarung bleibt bis dahin bestehen. Bei weniger als drei Tagen Vorlauf und notwendiger persönlicher Klärung um Anruf bitten. Die Bestätigung für den Hinweg bestätigt keinen offenen Rückgabewunsch und umgekehrt.
 
 ### Neue kurzfristige Anfrage · Entscheidung 7
 

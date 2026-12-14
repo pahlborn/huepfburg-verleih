@@ -92,7 +92,7 @@ Am 24. März ist eine Ausgabe von 16:15 bis 16:45 Uhr durch diese beiden Sperren
 
 ## 2 · Abnahmeplan für eine spätere Implementierung
 
-A01–A31 beschreiben das Sollverhalten. Es wurden im Konzeptauftrag keine System-, Geräte- oder Integrationstests durchgeführt.
+A01–A32 beschreiben das Sollverhalten. Es wurden im Konzeptauftrag keine System-, Geräte- oder Integrationstests durchgeführt.
 
 | ID | Versuch | Erwartung |
 |---|---|---|
@@ -126,7 +126,8 @@ A01–A31 beschreiben das Sollverhalten. Es wurden im Konzeptauftrag keine Syste
 | A28 | Parallel eine Sperre und eine kollidierende Buchung speichern. Beide Reihenfolgen mit beiden Sperrarten prüfen. | Zuerst bestätigte Buchung bleibt als Konflikt bestehen. Zuerst gespeicherte Sperre verhindert die neue Zusage. Keine automatische Absage oder Umbuchung. |
 | A29 | Drei Mittwoche über den Zeitwechsel gemäß Serienprobe erzeugen. Zweiten Termin ausnehmen, dieselbe Ausnahme wiederholen. | Erster und dritter Termin bleiben 16–19 Uhr Ortszeit mit unterschiedlichen UTC-Grenzen. Kein zweiter Löschvorgang oder Ausfall der übrigen Serie. |
 | A30 | Am ausgenommenen Mittwoch unabhängige Sperre und bestätigte Buchung prüfen. Zusätzlich ganztägige Serie mit beiden Sperrarten prüfen. | Nur die ausgenommene Serienwirkung entfällt. Unabhängige Belegung, Konflikt und Erinnerung bleiben. Für übrige Tage gilt dieselbe Prüfung wie bei Einzelterminen. |
-| A31 | Konfigurierte Selbstabholung 09:30 Uhr und Anlieferung 08–10 Uhr wählen. Jeweils abweichende Wunschzeit anfragen. Gegenprobe mit Sperre am Wunschtermin. | Reguläre Auswahl als Zeitpunkt bzw. Zweistundenfenster erkennbar. Sonderwunsch bis zur Bestätigung offen. Kollision verhindert Zusage. Bestehende Vereinbarung bleibt bis zur erfolgreichen Änderung erhalten. Keine abgeleitete Regel für den Rückweg. |
+| A31 | Konfigurierte Selbstabholung 09:30 Uhr und Anlieferung 08–10 Uhr wählen. Jeweils abweichende Wunschzeit anfragen. Gegenprobe mit Sperre am Wunschtermin. | Reguläre Auswahl als Zeitpunkt bzw. Zweistundenfenster erkennbar. Sonderwunsch bis zur Bestätigung offen. Kollision verhindert Zusage. Bestehende Vereinbarung bleibt bis zur erfolgreichen Änderung erhalten. |
+| A32 | Rückgabe durch den Kunden um 11 Uhr und Abholung durch den Vermieter von 15 bis 17 Uhr als konfigurierbare Beispiele wählen. Jeweils einen abweichenden Wunsch während einer Rücknahmesperre anfragen. | Exakte Uhrzeit bzw. Zweistundenfenster getrennt vom Hinweg prüfen. Beide Wünsche bleiben bis zur Bestätigung offen. Die Sperre verhindert eine kollidierende Zusage. Vor Bestätigung eines freien Ersatzes Aufbereitung und Folgebuchung prüfen. |
 
 ## 3 · Umsetzbare Pakete nach gesonderter Beauftragung
 
@@ -135,9 +136,9 @@ A01–A31 beschreiben das Sollverhalten. Es wurden im Konzeptauftrag keine Syste
 | EP-03.01a | Artikel, Einheiten, Zuordnung der austauschbaren Pools, Stücklistenversionen, Bericht über Nachweislücken. A01/A03. | D1 für Fachfreigabe. Synthetische Daten für Entwicklung. |
 | EP-03.01b | Bestandsjournal, erwartete Zugänge, Ausfälle, Prüfungen und stichtagsbezogene Bestände. A02. | 01a. Schreibrechte nach D6. |
 | EP-03.02a | Rein lesende Zeit- und Bedarfsrechnung mit Engpassanzeige und Beispieldaten. R1–R7, A05–A07. | 01a und bereitgestellter Bestandsauszug. Für echte Daten zusätzlich 01b. |
-| EP-03.02b | Einsatzplanung, Störungsübersicht, Alternativen und Fristen für Ersatz. A05–A07/A15/A17/A26–A31. | 02a, D2/D4, Rechte aus #12. |
+| EP-03.02b | Einsatzplanung, Störungsübersicht, Alternativen und Fristen für Ersatz. A05–A07/A15/A17/A26–A32. | 02a, D2/D4, Rechte aus #12. |
 | EP-03.03a | Transaktionsfähiger Speicher, Bindungen, Wiederholungsschutz, Änderung und Rücknahme. A08/A13/A16–A20/A22–A24/A27–A30. | 01b und 02a, Teilvormerkung nach D3 und Sperren nach D5. |
 | EP-03.03b | Prüfliste, Ausnahmen, Kalendertermin und E-Mail mit dauerhafter Verarbeitung. A09/A10/A14/A15/A17–A19/A21–A27/A30. | 03a, D4/D6, eigene Freigabe für Kanaltest. |
-| EP-03.03c | Altbestandsabgleich, Kalenderkonflikte, Integration mit #5 und Warenkorb, Rückspielprobe. A04/A11–A14/A16–A31 und erneute Gesamtabnahme. | 02b, 03a/b, Bestandsaufnahme D1, Klärung D2, Vorgaben D3–D6, Abstimmung mit Atlas1-B und Atlas0. |
+| EP-03.03c | Altbestandsabgleich, Kalenderkonflikte, Integration mit #5 und Warenkorb, Rückspielprobe. A04/A11–A14/A16–A32 und erneute Gesamtabnahme. | 02b, 03a/b, Bestandsaufnahme D1, Klärung D2, Vorgaben D3–D6, Abstimmung mit Atlas1-B und Atlas0. |
 
 **Kleinste erste Lieferung** — 01a plus der lesende Kern von 02a mit fiktivem Bestandsauszug. Für einen gewählten Zeitraum zeigt die interne Ansicht je Artikel Bedarf, verfügbare Menge, Differenz, betroffene Vorgänge und fehlende Angaben. Abnahme mit A01, A03 und R1–R7. Keine schreibende Anbindung, keine Kundenanzeige, keine Änderung an Preisen oder Zusagen. Erst wenn die Vorschau fachlich stimmt, das Journal und die verbindliche Vergabe beauftragen.

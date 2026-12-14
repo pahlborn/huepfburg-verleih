@@ -44,7 +44,7 @@
 
 **Beispiel für das Telefongespräch.** Zuerst wird nur die Partyburg vorgemerkt. Später kommt ein Set hinzu. Von sechs benötigten Matten sind vier frei. Dieselbe Vormerkung hält jetzt die Burg und vier Matten. Zwei bleiben offen. Eine erneute Bearbeitung bindet keine weiteren vier. Ob kundeneigene Matten geeignet sind, muss vor der Zusage geprüft werden.
 
-**[12 · Zeitwahl](https://github.com/pahlborn/huepfburg-verleih/issues/9#issuecomment-7702492602).** Peter legt die angebotenen Zeiten fest. Wer selbst abholt, wählt eine genaue Uhrzeit. Für die Anlieferung steht ein zweistündiges Fenster zur Wahl. In beiden Fällen kann der Kunde eine abweichende Zeit anfragen. Sie gilt erst nach Bestätigung. Die Regel für den Rückweg ist noch offen.
+**[12 · Zeitwahl](https://github.com/pahlborn/huepfburg-verleih/issues/9#issuecomment-7702492602).** Peter legt die angebotenen Zeiten fest. Wer selbst abholt, wählt eine genaue Uhrzeit. Für die Anlieferung steht ein zweistündiges Fenster zur Wahl. In beiden Fällen kann der Kunde eine abweichende Zeit anfragen. Sie gilt erst nach Bestätigung. Für den [Rückweg gemäß Entscheidung 13](https://github.com/pahlborn/huepfburg-verleih/issues/9#issuecomment-7702576168) gilt das gleiche Prinzip. Wer selbst zurückbringt, wählt eine genaue Uhrzeit. Holt der Vermieter die Burg ab, wählt der Kunde ein zweistündiges Fenster. Auch hier sind die regulären Zeiten einstellbar und Wunschzeiten bestätigungspflichtig.
 
 **Bei einer Umbuchung** bleibt der ursprüngliche Termin einschließlich Zubehör gesichert, bis der Ersatz vollständig verfügbar ist und der Wechsel gelingt. [PK-18 und die Abnahmefälle](abnahme.md) zeigen die Fristgrenzen.
 
