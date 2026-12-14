@@ -587,3 +587,32 @@ test('TC-031 · Terminabfrage gibt nur feste Diagnosekategorien im Test zurück'
   assert.ok(log.mock.calls.every(c=>!JSON.stringify(c.arguments).includes('private-example')))
   assert.deepEqual(f.orders(),[])
 })
+
+test('TC-032 · MySQL-Quelle nur bei expliziter TEST-Konfiguration vergleichen',async t=>{
+  const f=await fixture(t)
+  const log=t.mock.method(console,'error',()=>{})
+  const auth=(host='192.0.2.1',user='synthetic-user',used='YES')=>
+    `Access denied for user '${user}'@'${host}' (using password: ${used})`
+  const check=async (text,category,sql=false)=>{
+    f.env.BUCKET.get=async()=>{throw Object.assign(Error(sql?'other':text),{
+      code:'ER_ACCESS_DENIED_ERROR',...(sql?{sqlMessage:text}:{})
+    })}
+    const response=await f.call('/api/termine?burg=mini-zirkus')
+    assert.equal(response.status,503)
+    const message='Der Buchungskalender steht derzeit nicht zur Verfügung.'
+    assert.deepEqual(await response.json(),{message,diagnostic:category})
+    assert.deepEqual(log.mock.calls.at(-1).arguments,['Kalender lesen:',category])
+  }
+  f.env.DB_USER='synthetic-user'
+  await check(auth(),'DB_AUTH')
+  f.env.DB_DIAGNOSTIC_SOURCE='192.0.2.1'
+  await check(auth(),'DB_AUTH_SOURCE_MATCH',true)
+  await check(auth('192.0.2.2'),'DB_AUTH_SOURCE_MISMATCH')
+  await check(auth(undefined,'other'),'DB_AUTH_USER_MISMATCH')
+  await check(auth(undefined,undefined,'NO'),'DB_AUTH_NO_PASSWORD')
+  for(const host of ['host.invalid','192.0.2.300','::1','192.0.2.01']) await check(auth(host),'DB_AUTH')
+  await check(auth()+' sensitive suffix','DB_AUTH')
+  f.env.DB_DIAGNOSTIC_SOURCE='invalid'
+  await check(auth(),'DB_AUTH')
+  assert.deepEqual(f.orders(),[])
+})
