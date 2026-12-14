@@ -16,7 +16,7 @@ Auftrag, Zahlung, physischer Zustand und Kalenderabgleich haben eigene Zustände
 | Zahlung offen, pending, authorized, unbekannt oder Antwort verloren | Bindung halten und denselben Vorgang abgleichen. | Weder Browserabbruch, fehlende Rückkehr, Methodenwechsel noch ein einzelner Fehlversuch beweisen endgültiges Scheitern. Keine neue Belastung. |
 | Verifiziertes paid | Bestehende Bindung als bestätigt fortführen. Bereits verarbeitet ergibt dasselbe Resultat. | Anbieter-ID, Referenz, Modus, Währung und Betrag prüfen. Später Zahlungseingang nach Freigabe ist ein Konflikt. Keine Rückeroberung des Termins. |
 | Gesamtzahlung endgültig failed, canceled oder expired | Nur bei eindeutig zugeordnetem, abschließend erfolglosem Vorgang ohne bestätigte Buchung, andere laufende Zahlung oder Ausgabe einmalig lösen. Ein Fehlversuch bei bestehender Buchung hebt sie nicht auf. | Unstimmigkeit sperrt Freigabe. Kundenfrist allein beendet keine laufende Zahlung. |
-| Interne Prüffrist erreicht | Bei weiter ausbleibender Reaktion im Regelfall die bestehende Vormerkung lückenlos um 24 Stunden verlängern. Bei jeder erneuten Fälligkeit wieder prüfen. | Keine Freigabe, Absage, Zusage, Zahlungsaufforderung oder Verschiebung des Miettermins allein durch Fristablauf. Vorbereitungsgrenze gesondert behandeln. |
+| Interne Prüffrist erreicht | Bei weiter ausbleibender Reaktion im Regelfall die bestehende Vormerkung lückenlos um 24 Stunden verlängern. Bei jeder Fälligkeit zuerst die Vorbereitungsgrenze prüfen. | Keine Freigabe, Absage, Zusage, Zahlungsaufforderung oder Verschiebung des Miettermins allein durch Fristablauf. Vorbereitungsgrenze gesondert behandeln. |
 | Ablehnung oder Stornowunsch | Zulässige Ablehnung vor Zahlung löst die Vormerkung. Sonst Klärfall bis autorisierter Entscheidung und Zahlungsabgleich. | Storno, Erstattung und physische Rücknahme getrennt. Ausgegebene Teile bleiben bis zur Rücknahme und Prüfung gesperrt. |
 | Ausgabe, Teilrückgabe, Aufbereitung, Abschluss | Gebundene Menge unverändert bis zur tatsächlichen Freigabe oder Umbuchung auf Defekt bzw. Verlust. | Prüfung je Teilmenge. Keine Freigabe durch bloßes Mietende oder Löschen im Kalender. |
 
@@ -51,6 +51,14 @@ Den Vorlauf bis zur geplanten Abholung oder Lieferung bestimmen. Bei weniger als
 5. Bei paralleler Zusage und Sperre dieselbe Disposition unter Sperre erneut lesen. Ist die Zusage zuerst bestätigt, bleibt sie mit Konflikt bestehen. Ist die Abwesenheit zuerst gespeichert, kommt keine kollidierende Zusage zustande. Auch nach erfolgreicher Vorschau beim Abschluss erneut prüfen.
 6. Bei Klärung oder Ausnahme nur die betroffenen Konflikte neu bewerten. Überholte Erinnerungen einzeln beenden. Unabhängige Sperren, noch offene Konflikte und bestätigte Buchungen bleiben wirksam. Eine Klärung hebt die Sperre für andere Anfragen nicht auf.
 
+### Interne Erinnerungen an Peter · Entscheidung 17
+
+Für jeden offenen Konflikt einzeln den Mietbeginn der betroffenen Buchung ermitteln. Die [Entscheidung zum Rhythmus](https://github.com/pahlborn/huepfburg-verleih/issues/9#issuecomment-7703811936) gilt unabhängig vom Beginn der Abwesenheit und von den Storno- und Umbuchungsfristen.
+
+1. Vor dem Umschaltzeitpunkt wöchentlich erinnern. Sieben Tage vor Mietbeginn zur gleichen Berliner Uhrzeit beginnt einschließlich dieses Zeitpunkts der tägliche Rhythmus. Bei Anlieferung keinen Stundenabzug anwenden. Beide Intervalle sind einstellbar.
+2. Keine Wochenaufgabe ab der Schwelle fortführen. Beim Wechsel die nächste Tagesfälligkeit einplanen, auch wenn der nächste Wochentermin später läge. Treffen beide Termine zusammen, nur einen Hinweis auslösen. Bei Erkennung innerhalb der letzten sieben Tage sofort täglich planen, ohne nachträgliche Wochenmeldung.
+3. Vor Versand Konfliktstatus, aktuelle Planversion und bereits bearbeitete Fälligkeit prüfen. Nach einer wirksamen Umbuchung betroffene Sperren und Termine neu bewerten. Bei Klärung ausstehende Aufträge nur für diesen Konflikt beenden. Weitere Konflikte derselben Person bleiben aktiv. Weder Kunden noch Vertrauensperson erhalten diese Hinweise.
+
 ### Schnellreservierung und Fehlmenge · PK-06/07
 
 1. [Schnellreservierung](https://github.com/pahlborn/huepfburg-verleih/issues/12#issuecomment-7654894024) im Gespräch anlegen. Untergrund und einzelne Extras können bereits bekannt sein oder offenbleiben. Freie Burg befristet vormerken. Für ungeklärtes Zubehör weder vorsorglich blocken noch Verfügbarkeit zusagen. Offenen Bedarf und bekannte Engpässe sofort anzeigen.
@@ -60,9 +68,16 @@ Den Vorlauf bis zur geplanten Abholung oder Lieferung bestimmen. Bei weniger als
 5. Bei mehr als zwei bis drei Wochen Vorlauf bevorzugt Peter Nachbeschaffung. Das ist eine einstellbare Orientierung. Maßgeblich sind erste Ausgabe, tatsächliche Lieferfrist und Eingangskontrolle, einschließlich nötiger Vorbereitung vor der Ausgabe. Bestellung bewusst auslösen. Bei Lieferverzug früh warnen, Engpass, Alternativen und spätesten Bestelltermin aktualisieren. Erst geprüfter Eingang erhöht die verfügbare Menge. Vor zusätzlicher Bindung erneut rechnen.
 6. Einkauf und Prüffrist bleiben getrennt. Bei ausbleibender Reaktion bleiben die Partyburg und vier Matten über jeden regulären Verlängerungstermin hinweg gebunden. Die zwei fehlenden Matten bleiben offen. Eine Bestellwiedervorlage verlängert die Vormerkung nicht selbst. Vor zusätzlicher Bindung erneut prüfen.
 
+### Stichtage für reguläre Stornierung und Umbuchung · Entscheidungen 14–15
+
+Maßgeblich ist der Eingang der Erklärung. Bei Selbstabholung gilt die bestätigte Uhrzeit. Bei Anlieferung eine Stunde vom Beginn des bestätigten Lieferfensters abziehen. Alle Stichtage vom jeweiligen Bezugspunkt in Kalendertagen zur gleichen Ortszeit in Europe/Berlin zurückrechnen.
+
+- [PK-19 · Storno](https://github.com/pahlborn/huepfburg-verleih/issues/12#issuecomment-7703366162) · Bis einschließlich des 14-Tage-Stichtags gelten 0 %, anschließend bis einschließlich des 3-Tage-Stichtags 50 %, erst danach 70 % für die reguläre Absage vor Übergabe. Der Stundenabzug erzeugt keinen zusätzlichen Stornoschluss am Liefertag. Bemessungsgrundlage und separate Wetterregel bleiben unverändert.
+- [PK-18 · Umbuchung](https://github.com/pahlborn/huepfburg-verleih/issues/12#issuecomment-7703400902) · Ein Eingang genau sieben Kalendertage vor dem Bezugspunkt ist fristgerecht. Die 90 Tage für den Ersatztermin zählen weiterhin ab dem ursprünglichen Miettermin. Weder Erinnerungen noch der tatsächliche Mietbeginn werden durch den Stundenabzug vorverlegt.
+
 ### Umbuchung · PK-18
 
-[Beschluss vom 14.12.2026](https://github.com/pahlborn/huepfburg-verleih/issues/12#issuecomment-7700652825) · Einmal kostenfrei ohne Angabe von Gründen, wenn die Anfrage spätestens sieben Tage vor Mietbeginn eingeht und der Ersatztermin verfügbar ist. Die 90 Tage für den Ersatztermin zählen ab dem ursprünglich vereinbarten Miettermin. Weder Anfrage noch Bearbeitung verschieben diesen Bezugspunkt. Schlechtwetter separat behandeln.
+[Beschluss vom 14.12.2026](https://github.com/pahlborn/huepfburg-verleih/issues/12#issuecomment-7700652825) · Einmal kostenfrei ohne Angabe von Gründen, wenn die Anfrage spätestens am unten beschriebenen Sieben-Tage-Stichtag eingeht und der Ersatztermin verfügbar ist. Die 90 Tage für den Ersatztermin zählen ab dem ursprünglich vereinbarten Miettermin. Weder Anfrage noch Bearbeitung verschieben diesen Bezugspunkt. Schlechtwetter separat behandeln.
 
 - Vorprüfung von Anspruch, Eingang und Ersatztermin. Die Originalbindung bleibt vollständig bestehen. Verfügbarkeit von Burg, gesamtem Zubehör, Personal, Transport und Puffern am Ziel einschließlich beider Nachbartermine prüfen. D3 erlaubt hier keine automatische Teilumbuchung.
 - Unmittelbar vor Abschluss unter den gemeinsamen Sperren beide Zeitpläne und die Revision erneut prüfen. Bei Überlappung die eigene Bindung einmal anrechnen. Nur bei vollständigem Erfolg in einer Transaktion die Bindungen tauschen, den Anspruch als verbraucht vermerken, Revision erhöhen und die Aktualisierung des Kalendereintrags und der Erinnerungen beauftragen.
@@ -113,9 +128,14 @@ Grundlagen aus #9 · [Vormerkung](https://github.com/pahlborn/huepfburg-verleih/
 - **Manuelle Bearbeitung.** Je nach Entscheidung den Zyklus beenden oder ausdrücklich neu terminieren. Überholte Fristversionen ungültig machen. Eine abgeschlossene Prüfung nie nachträglich verlängern. Interne Erinnerungen gehen zu keinem Zeitpunkt an Kunden. Die separate [Kundenerinnerung](https://github.com/pahlborn/huepfburg-verleih/issues/12#issuecomment-7671644911) für bestätigte Buchungen mit fünf Tagen einstellbarem Vorlauf bei Umbuchung aktualisieren.
 - **Wiederholungsschutz.** Bei jeder Fälligkeit Zustand, Version und bisherige Fälligkeit unter gemeinsamer Sperre prüfen. Nur die erste passende Ausführung schreibt die neue Version. Wiederholungen derselben Aufgabe dürfen weder eine weitere Verlängerung noch neue Versandaufträge erzeugen. Vor Zustellung Zustand, Empfänger und Gültigkeit erneut prüfen. Unklare Zustellung zuerst abgleichen, fehlgeschlagene einzeln nachholen. Ausfälle sichtbar machen. Der Planungsdienst muss unabhängig von Browser und App-Aktivität arbeiten.
 
-### Offene Entscheidung an der Vorbereitungsgrenze
+### Letztmöglicher Vorbereitungsbeginn · Entscheidung 16
 
-Bereits vorgemerkte Vorgänge gesondert markieren, sobald die nächste Verlängerung den letztmöglichen Vorbereitungsbeginn überschreiten würde oder dieser erreicht ist. Wie die noch offene Anfrage dann weitergeführt wird, bleibt Peter und Atlas0 vorbehalten. Keine automatische Freigabe, stillschweigende Zusage, Verschiebung des Miettermins oder unbegrenzte Verlängerung über diese Grenze als Fachregel unterstellen. Die Anrufbitte für neue kurzfristige Anfragen löst diesen Fall nicht.
+Die [Regel für bereits offene Prüfanfragen](https://github.com/pahlborn/huepfburg-verleih/issues/9#issuecomment-7703761526) greift beim Erreichen der tatsächlichen Vorbereitungsgrenze, auch wenn die nächste reguläre Fälligkeit später liegt. Die Anrufbitte für kurzfristige Neuanfragen nach Entscheidung 7 bleibt davon unabhängig.
+
+1. Aktuellen Stand unter Sperre lesen. Bei rechtzeitig erledigter Anfrage alle Grenzmeldungen unterdrücken. Bei weiterhin unbeantworteter Anfrage einmal in „persönliche Klärung“ wechseln. Bei zeitgleicher Fälligkeit hat dieser Übergang Vorrang vor Verlängerung und Vertrauensmeldung an Tag 4. Reguläre Aufgaben entwerten. Auch beim Wiederanlauf keine überholte Standard-Verzögerungsmail senden.
+2. Einmal freundlich um telefonische Kontaktaufnahme bitten. Textvorschlag „Ihre Anfrage ist noch offen. Bitte rufen Sie uns unter [Telefonnummer] an, damit wir gemeinsam klären können, ob wir Ihren Wunschtermin noch ermöglichen können.“
+3. Peter und die hinterlegte Vertrauensperson jeweils einmal intern informieren, auch wenn beide bereits frühere Zyklushinweise erhalten haben. Keine neuen Übernahmerechte. Bei Teilfehler nur den eindeutig fehlgeschlagenen Versand erneut anstoßen. Bei unklarer Zustellung zuerst abgleichen.
+4. Die Anfrage und ihre bisherige Vormerkung bis zur persönlichen Klärung offen halten. Keine automatische Bestandsfreigabe, Absage, Zusage, Zahlungsaufforderung oder Verschiebung des Miettermins. Vor einer persönlichen Zusage Machbarkeit und Verfügbarkeit erneut prüfen.
 
 ## 4 · Kalender, Altvorgänge und Berechtigungen
 
