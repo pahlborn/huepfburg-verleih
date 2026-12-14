@@ -2,6 +2,19 @@
 
 **Entwurf zur Freigabe durch Peter.** Keine Ausführungsfreigabe. Die [ursprüngliche Testmatrix](phase-1.md) bleibt als historischer Nachweis erhalten. Die IDs TC-001 bis TC-042 behalten ihre Bedeutung. Die Abschnitte 8 und 9 sind Vorschläge. Der Katalog betrifft die Direktzahlung und den Anfrageweg. Spätere Mandats-, Storno- und Bestandsprozesse haben eigene Anforderungen.
 
+## Softwareversion und Freigabe
+
+Erste geplante Produktfreigabe **V1.0.0**. Der Buchstabe V gehört zur Anzeige und zum Git-Tag. In den Paketdateien steht die numerische Version ohne V.
+
+| Stand | Kennzeichnung |
+|---|---|
+| Entwicklung | Zielversion und genauer Commit, z. B. „Ziel V1.0.0 · DEV · Commit …“ |
+| Zur Abnahme eingereichter Kandidat | V1.0.0-rc.1, V1.0.0-rc.2 usw. für geänderte Kandidaten. Keine nachträgliche Umbenennung alter Testläufe. |
+| Freigegebener Stand | V1.0.0 erst nach dokumentierter Abnahme und Peters Freigabe. Unveränderlicher Git-Tag am freigegebenen Commit. |
+| Folgeversionen | V1.0.1 für kompatible Fehlerkorrekturen, V1.1.0 für kompatible Erweiterungen, V2.0.0 für inkompatible Änderungen. |
+
+Jeder Lauf nennt Zielversion und tatsächlich geprüften Stand. Für Altstände ohne Release-ID den Commit und den Paketbeleg verwenden. Eine Konfigurationsänderung bekommt eine eigene Revision. Bei geänderten Artefakten oder geänderter Konfiguration betroffene Fälle erneut prüfen. Vor Freigabe Versionsprotokoll mit Katalogstand, Ergebnissen, offenen Abweichungen und freigegebenem Paket verknüpfen. Eine Produktivsetzung erfordert einen eigenen Auftrag.
+
 ## Anwendung nach Änderungen
 
 - ★ Kurzer Smoketest bei Änderungen an Geschäftsvorfällen. TC-001, 002, 023, 010 und 032 lassen sich an einer Kartenbuchung prüfen. Zusätzlich TC-003, 013 und 014 isoliert simulieren. Die drei neuen Vorschläge nach Freigabe in den Kurzlauf aufnehmen.
