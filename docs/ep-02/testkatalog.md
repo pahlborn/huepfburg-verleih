@@ -9,6 +9,14 @@
 - Störungen, falsche Ziele, Parallelität und Zahlungskonflikte isoliert simulieren. Keine echten Kundendaten, Zahlungen oder Empfänger. Ungeklärte Regeln, fehlende Funktionen oder fehlende Testmöglichkeiten als blockiert mit Grund führen.
 - IDs nie neu vergeben. Bei geänderten Erwartungen den bisherigen Stand über Git erhalten und den geprüften Katalogstand je Lauf nennen.
 
+## Versionsprotokoll in der Entwicklungsdokumentation
+
+Unter `docs/ep-02/testprotokolle/<vollständiger Quellcommit>.md` je geprüfter Version ein Protokoll führen. [Erstes Versionsprotokoll](testprotokolle/4fa1770b4b8a9ca2f30019b57b6930e495692e38.md). Bei abweichendem Paket oder geänderter Konfiguration einen eigenen Lauf ergänzen. Abgeschlossene Ergebnisse erhalten. Falls kein eindeutiger Commit vorliegt, den historischen Sonderstand separat kennzeichnen.
+
+**Vor dem Lauf** · Agent bestätigt gelesenen Registerstand, Berechtigung und tatsächliche Zuordnung. Lauf-ID, Datum und Zeit (Europe/Berlin), Prüfer, Installations-ID, Konfigurationsrevision, Commit, SHA-256 von Paket und Worker oder unveränderlichen Belegverweis, Katalogcommit und Auftrag erfassen. Zuordnung und Komponentenstand anhand der gültigen Registerrevision festhalten. Je Komponente Version und Nachweisart (gemessen, konfiguriert, deklariert, unbekannt), bei Diensten API-Version, Modus und Prüfdatum. Keine Zugangsdaten. Bei unklarer Zielumgebung vor Außenwirkung stoppen.
+
+**Nach dem Lauf** · Eine Zeile je ID und Variante mit Prozess-ID, Sollverweis, Ist, Urteil, Nachweisart, Beleg und Fehler-ID. Private technische Details ausschließlich im zugehörigen privaten Nachweis. Öffentlich nur freigegebene Angaben. Beim Versionsabschluss Umfang, Zählung nach Urteil, offene Risiken und Abnahmeentscheidung ergänzen. Keine Vermischung verschiedener Builds oder nachträgliche Wertung ungeprüfter Fälle.
+
 ## Rückgabe des Testagenten
 
 Pro Lauf Datum, Softwarestand, Katalogstand und Umgebung nennen. Pro ID eine eigene Zeile mit **ID · Ist-Ergebnis · Urteil · Nachweisart und Beleg · ggf. Fehler/Grund**. Unterfälle einzeln ausweisen, z. B. TC-024a und TC-024b. Gesamtfall nur bestanden, wenn alle angeforderten Varianten bestehen. Keine Doppelzählung der Unterfälle.
