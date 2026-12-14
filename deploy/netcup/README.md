@@ -2,6 +2,22 @@
 
 Zuerst das [Paket aus einem neuen Checkout bauen und isoliert testen](../../README.md). Die folgenden Angaben beschreiben den Betrieb. Für HB-DEV-001 ist kein Upload vorgesehen.
 
+## Anmeldung für Atlas-Agenten
+
+**Verbindlicher Zugang zur Netcup-Verwaltung mit Peter und Zwei-Faktor-Authentifizierung (2FA)**
+
+1. Atlas öffnet bei jeder neuen oder abgelaufenen Verwaltungssitzung das [Netcup Customer Control Panel (CCP)](https://www.customercontrolpanel.de/) im internen Browser. Keine direkte Anmeldung an Plesk oder WCP.
+2. Atlas blendet Peter den sicheren Anmeldedialog für E-Mail-Adresse oder Kundennummer und Passwort ein. Peter prüft die vom Passwortmanager angebotenen Daten oder ergänzt sie dort und bestätigt die Anmeldung.
+3. Sobald Netcup den zweiten Faktor anfordert, blendet Atlas den sicheren TAN-Dialog ein. Peter gibt die aktuelle TAN persönlich ein und bestätigt sie. Ohne Peter und erfolgreich abgeschlossene 2FA bleibt der Verwaltungszugriff ausstehend.
+4. Atlas prüft die angemeldete CCP-Ansicht und öffnet **Produkte → Webhosting → Lupe → Auto-Login WEB** für Plesk, Node.js und Datenbanken oder **Auto-Login MAIL** für Postfächer. Vor Änderungen Produkt, Domain, Umgebung und Freigabe prüfen.
+5. Bei abgewiesener Anmeldung Peter informieren. Für einen neuen Versuch wieder den sicheren CCP-Dialog verwenden. Keine Zugangsdaten oder TAN im Chat anfordern, anzeigen oder protokollieren. Keine Sitzungslinks weitergeben. Nur benötigte Tabs offen halten.
+
+Der Verzeichnisschutz der TEST-Website und die MySQL-Anmeldung der Anwendung sind getrennte Zugänge. Eine erfolgreiche CCP-Anmeldung bestätigt weder den Datenbankzugriff noch eine Betriebsfreigabe.
+
+Siehe [Umgebungsregister](https://github.com/pahlborn/huepfburg-verleih/issues/2#issuecomment-7667912408) und das private Betriebsregister für die Produktzuordnung.
+
+## Betrieb der Testinstallation
+
 Vor jedem späteren Austausch den aktiven Anwendungsstamm und die Node-Version feststellen. Dateien mit Prüfsummen, Hostkonfiguration samt Berechtigungen und einen konsistenten Datenbankexport getrennt geschützt sichern. Keine Schlüssel oder Buchungsdaten in Git übernehmen. Die Sicherung in einer isolierten Umgebung ohne externe Aufrufe prüfen. Zur Rückkehr das bisherige Verzeichnis und seine Konfiguration reaktivieren. Bei Datenänderungen zuerst neue Buchungen abgleichen, keinen alten Datenbestand blind zurückspielen.
 
 Den Paketinhalt in ein eigenes Anwendungsverzeichnis auf dem Testhost übertragen. Beim Neuaufsetzen in Plesk dieses Verzeichnis als Anwendungsstamm, dessen leeren Unterordner `httpdocs` als Dokumentenstamm und `app.js` als Startdatei wählen. Node.js ab 24 verwenden und im Anwendungsverzeichnis `npm ci --omit=dev` ausführen.
