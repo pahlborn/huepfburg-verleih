@@ -106,9 +106,26 @@ async function reserveInCalendar(env, order) {
 
 // Only fixed categories may leave the server. Driver messages can contain
 // account names, SQL fragments or excerpts of malformed credentials.
-function databaseFailure(error) {
+function authenticationFailure(error, env) {
+  const validIP = value => typeof value === 'string' &&
+    /^(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3}$/.test(value) &&
+    value.split('.').every(part => Number(part) <= 255)
+  const expected = env?.DB_DIAGNOSTIC_SOURCE
+  if (!validIP(expected) || !env.DB_USER) return 'DB_AUTH'
+  const text = error.sqlMessage ?? error.message
+  if (typeof text !== 'string') return 'DB_AUTH'
+  const match = /^Access denied for user '([^']+)'@'([^']+)' \(using password: (YES|NO)\)$/.exec(text)
+  if (!match) return 'DB_AUTH'
+  const [, user, source, passwordUsed] = match
+  if (user !== env.DB_USER) return 'DB_AUTH_USER_MISMATCH'
+  if (passwordUsed === 'NO') return 'DB_AUTH_NO_PASSWORD'
+  if (!validIP(source)) return 'DB_AUTH'
+  return source === expected ? 'DB_AUTH_SOURCE_MATCH' : 'DB_AUTH_SOURCE_MISMATCH'
+}
+
+function databaseFailure(error, env) {
   switch (error?.code) {
-    case 'ER_ACCESS_DENIED_ERROR': return 'DB_AUTH'
+    case 'ER_ACCESS_DENIED_ERROR': return authenticationFailure(error, env)
     case 'ER_HOST_NOT_PRIVILEGED': return 'DB_HOST'
     case 'ER_DBACCESS_DENIED_ERROR':
     case 'ER_TABLEACCESS_DENIED_ERROR': return 'DB_GRANT'
@@ -124,9 +141,9 @@ function databaseFailure(error) {
   return 'DB_READ'
 }
 
-function calendarFailure(error) {
+function calendarFailure(error, env) {
   switch (error?.message) {
-    case 'Sperrliste nicht lesbar': return databaseFailure(error.cause)
+    case 'Sperrliste nicht lesbar': return databaseFailure(error.cause, env)
     case 'Kalenderzugang ungültig':
     case 'Kalenderzugang fehlt': return 'GOOGLE_CONFIG'
     case 'Google-Dienst vorübergehend nicht verfügbar': return 'GOOGLE_RETRY'
@@ -181,7 +198,7 @@ async function api(request, env, termsText) {
       const days=await googleDays(env,slug,today,latestBookableDate(today),winter)
       return json({days:[...days].sort(),winter:[...winter].sort(),directAvailable,mode:test?'test':'live'})
     } catch (error) {
-      const diagnostic = calendarFailure(error)
+      const diagnostic = calendarFailure(error, test ? env : undefined)
       console.error('Kalender lesen:', diagnostic)
       const message = 'Der Buchungskalender steht derzeit nicht zur Verfügung.'
       return test ? json({message, diagnostic},503) : fail(message,503)
