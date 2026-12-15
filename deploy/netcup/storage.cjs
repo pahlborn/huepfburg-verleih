@@ -12,6 +12,15 @@ function bookingStore(db) {
       )
       return rows.map(row => JSON.parse(row.body.toString('utf8')))
     },
+    async reviews() {
+      const [rows] = await db.execute(
+        'SELECT object_key, body FROM booking_objects WHERE object_key >= ? AND object_key < ?',
+        ['test/orders/', 'test/orders0']
+      )
+      return rows.map(row=>({owner:row.object_key.toString().slice('test/orders/'.length),
+        order:JSON.parse(row.body.toString('utf8'))}))
+        .filter(({order})=>order.test && order.review?.version===1)
+    },
     async head(key) {
       const [rows] = await db.execute('SELECT etag FROM booking_objects WHERE object_key = ?', [key])
       return rows[0] || null

@@ -4,7 +4,7 @@
 
 **Ablauf im Zielbild** · [PK-01](#pk-01) Termin → [PK-05](#pk-05) Preis → [PK-06](#pk-06) Material → [PK-04](#pk-04) Konkurrenz → [PK-02](#pk-02) Anfrage → [PK-03](#pk-03) Eingang → bei Rückfragen [PK-07](#pk-07) Klärung → [PK-08](#pk-08) Entscheidung → bei Freigabe [PK-09](#pk-09) Einladung.
 
-**Ziel V1.0.0** · Ist laut Code DEV 5165813 und TEST-02 4fa1770. Die P/N-Fälle zeigen das Soll aus [Prozessentwurf #21](https://github.com/pahlborn/huepfburg-verleih/blob/598d23841deb7aebb46c39ce51b37cbedf88065f/docs/hb-qa-001/README.md) mit den unten genannten Präzisierungen. TC nennen vergleichbare Teilprüfungen, A die geplanten Abnahmen. ¹ Vorschlag ohne Freigabe.
+**Ziel V1.0.0** · DEV mit [HB-DEV-007](https://github.com/pahlborn/huepfburg-verleih/issues/34) auf Basis von `afd82b3`. Der konfigurierte Anfrageweg nutzt den Mollie-Testcheckout. Das Zielbild mit Mandat bleibt separat. Die P/N-Fälle zeigen das Soll aus [Prozessentwurf #21](https://github.com/pahlborn/huepfburg-verleih/blob/598d23841deb7aebb46c39ce51b37cbedf88065f/docs/hb-qa-001/README.md) mit den unten genannten Präzisierungen. TC nennen vergleichbare Teilprüfungen, A die geplanten Abnahmen. ¹ Vorschlag ohne Freigabe.
 
 ## PK-01
 
@@ -21,7 +21,7 @@
 
 **Anfrage erfassen** · Kunde sendet Anfrage. Daten prüfen, Referenz vergeben, Termin vormerken.
 
-**Softwarestand** · Kalendereintrag vorhanden. Lückenloser Schutz und identische Wiederholung bleiben Prüfbedarf.
+**Softwarestand** · Dieselbe Anfrage behält ihre Referenz. Die V2-Vormerkung schützt den Termin auch bei verzögerter Kalenderanzeige.
 
 - **PK-02-P** · Einmal gültig absenden → Eine Referenz, eine Vormerkung, kein Einzug.
 - **PK-02-N** · Antwort verloren, identisch wiederholen → Gleiche Referenz, weder neue Sperre noch doppelte Mail.
@@ -32,7 +32,7 @@
 
 **Eingang kommunizieren** · Verleih erhält Anfrage. Eingang vom Prüfauftrag trennen, Zustellung je Empfänger verfolgen.
 
-**Softwarestand** · Beide Versandwege angelegt. Gezieltes Nachholen gesondert absichern.
+**Softwarestand** · Eingangsbestätigung und interner Prüfauftrag gehören zur gleichen Vormerkung. Eine Nachricht allein berechtigt niemanden zur Entscheidung. Bei unklarer SMTP-Übergabe zuerst die Zustellung klären.
 
 - **PK-03-P** · Beide Empfänger erreichbar → Kunde erhält Eingang, Vermieter Prüfauftrag.
 - **PK-03-N** · Nur Vermietermail abgelehnt → Anfrage intern sichtbar halten und nur den eindeutig abgelehnten Versand nachholen.
@@ -43,7 +43,7 @@
 
 **Konkurrenz um Termin** · Zwei Kunden konkurrieren. Unter gemeinsamer Sperre neu prüfen, erst danach extern handeln.
 
-**Softwarestand** · Offene Lücke nach Anfrage bei veralteter Sicht. Auch beide Reihenfolgen mit Zeitversatz prüfen.
+**Softwarestand** · Anfrage und Direktbuchung konkurrieren um dieselbe lokale Belegung je Burg. Eine Genehmigung übernimmt die Vormerkung ohne Freigabelücke. Auch bei unklarem Zahlungsstatus bleibt die Sperre wirksam.
 
 - **PK-04-P** · Zwei unterschiedliche verfügbare Termine → Beide genau einmal reserviert.
 - **PK-04-N** · Anfrage und Direktweg gleichzeitig für dieselbe Burg → Nur ein Gewinner, keine Zahlung des Verlierers.
@@ -78,7 +78,11 @@
 
 **Telefon und Rückfrage** · Verleih nimmt Anruf an oder Prüfung bleibt offen. Vormerkung ergänzen, Frist überwachen, vor Vorbereitung persönlich klären.
 
-**Softwarestand** · Schnellreservierung und Fristautomatik sind geplant. Keine Zahlungsfrist während interner Prüfung.
+**Softwarestand** · Bei der Onlineanfrage beginnt die interne Prüfung mit dem Eingang. Die Zahlungsfrist läuft erst nach Freigabe. Die telefonische Schnellreservierung bleibt ein separates Ziel.
+
+1. Standardmäßig endet die Prüffrist nach drei Kalendertagen zur selben Berliner Ortszeit. Intern bei Eingang und standardmäßig 24, 6 und 1 Stunde vor Fälligkeit erinnern. Die Abstände sind einstellbar.
+2. Bleibt die Entscheidung aus, verlängert sich die Prüfung jeweils um 24 Stunden. Je Verlängerung erhält der Kunde eine Verzögerungsmail. Der interne Verlängerungshinweis ersetzt die gleichzeitige Erinnerung. Nach der ersten erfolglosen Verlängerung die Vertrauensperson einmal einbeziehen.
+3. An der Vorbereitungsgrenze hat persönliche Klärung Vorrang. Einmal um Anruf bitten und intern informieren, die Vormerkung bleibt bestehen. Eine kurzfristige Anfrage ist grundsätzlich zulässig. Details in den [Entscheidungen 4–7 und 16](disposition.md#offene-prüfung).
 
 - **PK-07-P** · Telefonische Vormerkung mit Frist und Zuständigkeit → Bestand gehalten, Ergänzung über zugeordneten Link.
 - **PK-07-N** · Interne Prüfung bleibt unbeantwortet → Vor der Vorbereitungsgrenze bei Fälligkeit um 24 Stunden verlängern und Bestand halten. An der Grenze einmal um Anruf bitten und intern informieren. Persönlich klären, Vormerkung erhalten.
@@ -89,7 +93,11 @@
 
 **Entscheidung über Anfrage** · Verleih entscheidet. Berechtigung und Bestand erneut prüfen, Entscheidung einmal speichern.
 
-**Softwarestand** · Freigabeverwaltung fehlt. TC-005 meint einen Zahlungslink, das Ziel einen Einrichtungslink.
+**Softwarestand** · Die geschützte Vermieteransicht zeigt die Prüfaufgabe mit Zeitraum, Übergabeart, Preis, Zubehör, Konflikten, Fälligkeit und Bearbeitungsstand. Der Server prüft die Berechtigung je Person und Funktion. Bei konkurrierenden Entscheidungen zählt nur die zuerst verbindlich gespeicherte Entscheidung.
+
+- **Freigabe in TC-005** · Preis, Belegung und Konflikte erneut prüfen. Die Vormerkung bleibt bestehen. Genau eine gültige Einladung zur Testzahlung, noch keine Buchungsbestätigung.
+- **Ablehnung in TC-006** · Absage ohne Zahlung. Nur den zugehörigen Kalendertermin und die eigene Bindung lösen. Bei unklarer Kalenderwirkung die lokale Sperre bis zur Klärung behalten.
+- **Zielbild** · Der Einrichtungslink für ein Mandat ist weiterhin geplant.
 
 - **PK-08-P** · Vermieter genehmigt nach erneuter Prüfung → Ein eindeutiger Link zur Einrichtung, noch kein Geldeingang.
 - **PK-08-N** · Vermieter lehnt ab, parallele Freigabe → Genau eine Entscheidung, bei Ablehnung Freigabe der Ressourcen und kein aktiver Link.
@@ -100,12 +108,22 @@
 
 **Einladung und Frist** · Kunde öffnet Einladung. Zuordnung, Frist und laufende Zahlung prüfen, gültigen Vorgang fortsetzen.
 
-**Softwarestand** · Einladungsweg geplant. Zahlungslink im Katalog und Einrichtung im Ziel auseinanderhalten. Konkrete Linkfrist offen.
+**Softwarestand** · Die Einladung gilt für genau eine Anfrage. Die Dauer ist konfigurierbar, Werte in den Tests sind synthetisch. Anzeige in Europe/Berlin. Die Linköffnung allein startet keine Zahlung.
+
+| Situation | Folge im DEV-Anfrageweg |
+|---|---|
+| Gültig, noch unbenutzt | Erst der ausdrückliche Zahlungsstart führt zum Checkout für die Miete einschließlich gewählter Zusatzleistungen. Die Kaution bleibt separat. |
+| Ersetzt oder unbenutzt ab Fristende | Kein Zahlungsstart. Ein ersetzter Link löst keine Sperre. Nach endgültigem Ablauf für eine neue Anfrage die Verfügbarkeit erneut prüfen. |
+| Zahlung gestartet | Auch nach Fristende den Vorgang abgleichen. Nur einen weiterhin zahlbaren Checkout fortsetzen. Bei unklarem Ergebnis halten. |
+| Verifiziert bezahlt | Bestehende Belegung als gebucht fortführen und je eine Bestätigung an Kunde und Verleih senden. |
+| Endgültig erfolglos | Nur die zugehörige Bindung kontrolliert lösen. Späte Gutschriften nach Freigabe separat klären. |
+
+[Abgleich und Zustellung](zahlung.md#pk-25) · [Isolierte Zahlungsprüfungen](../../tests/invitation-payment.mjs)
 
 - **PK-09-P** · Unbenutzter Link vor Frist, auch bei Zeitumstellung → Genau ein Start für richtige Buchung.
 - **PK-09-N** · Abgelaufen, ersetzt, fremd oder zwei Tabs → Kein unberechtigter Zweitstart, laufende Vorgänge vor Freigabe klären.
 
-[Prozessentwurf #21](https://github.com/pahlborn/huepfburg-verleih/blob/598d23841deb7aebb46c39ce51b37cbedf88065f/docs/hb-qa-001/README.md) · TC-Bezug TC-007, TC-008, TC-017, TC-018, TC-019, TC-020, TC-022, TC-036 · EP-03 A11
+[Prozessentwurf #21](https://github.com/pahlborn/huepfburg-verleih/blob/598d23841deb7aebb46c39ce51b37cbedf88065f/docs/hb-qa-001/README.md) · TC-Bezug TC-007, TC-008, TC-009, TC-017, TC-018, TC-019, TC-020, TC-022, TC-036 · EP-03 A11
 
 ---
 

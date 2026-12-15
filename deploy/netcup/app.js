@@ -18,6 +18,16 @@ async function start() {
   if (env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASSWORD) {
     env.sendBookingMail = createBookingMailer(env, env.BUCKET)
   }
+  // Optional external scheduler for idle Passenger instances. Never enabled by HTTP input.
+  if (process.argv?.[2] === '--review-once') {
+    try {
+      if (!env.REVIEW_CONFIG || env.BOOKING_LIVE === 'yes') throw Error('Prüflauf nicht eingerichtet')
+      const result = await website.fetch(new Request(origin+'/api/review-tick',{method:'POST'}),
+        {...env, reviewTick:true})
+      if (!result.ok) throw Error('Prüflauf unvollständig')
+    } finally { await db.end() }
+    return
+  }
   const server = http.createServer(async (req, res) => {
     try {
       if (!req.url.startsWith('/') || req.url.startsWith('//')) {

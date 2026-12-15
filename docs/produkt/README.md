@@ -1,19 +1,25 @@
 # Wie wird aus einer Auswahl eine Buchung?
 
-**Ziel V1.0.0 · Dokumentationsstand 14.12.2026 · [HB-DOK-001](https://github.com/pahlborn/huepfburg-verleih/issues/29)**
+**Ziel V1.0.0 · Grundstand 14.12.2026 mit [HB-DEV-007](https://github.com/pahlborn/huepfburg-verleih/issues/34) · [HB-DOK-001](https://github.com/pahlborn/huepfburg-verleih/issues/29)**
 
 [Prozessgruppen](#sieben-wege-durch-die-prozesskarten) · [Disposition](disposition.md) · [Prüfindex](pruefindex.md)
 
 **Eine Anfrage bestätigt den Eingang.** Erst die Prüfung durch den Verleih entscheidet über das weitere Vorgehen. **Bei der Direktbuchung** prüft der Server die Zahlung. Die Rückkehr vom Zahlungsanbieter allein bestätigt keinen Termin.
 
-## Heute im Softwarestand
+## DEV mit aktiviertem Anfrageverfahren
 
 ```mermaid
 flowchart TB
   accTitle: Anfrage oder Direktbuchung
-  accDescr: Nach der Prüfung führt die Anfrage zum Verleih. Bei der Direktbuchung entscheidet der serverseitige Zahlungsstatus über Bestätigung, Warten oder Freigabe.
+  accDescr: Eine Anfrage hält den Termin während der Prüfung. Nur bei Freigabe kann der Kunde die Zahlung starten. Danach gilt derselbe Statusabgleich wie im Direktweg.
   A[Termin und Preis prüfen] -->|Anfrage| C[Vormerkung]
-  C --> D[Prüfauftrag]
+  C --> D{Prüfauftrag}
+  D -->|Offen| K[Erinnern und halten]
+  K --> D
+  D -->|Abgelehnt| L[Absage und eigene Vormerkung lösen]
+  D -->|Freigegeben| M[Einladung]
+  M -->|Unbenutzt abgelaufen| J[Freigeben]
+  M -->|Kunde startet Zahlung| E[Checkout]
   A -->|Direkt| E[Checkout]
   E --> F{Status?}
   F -->|Bezahlt und gebucht| G[Bestätigung]
@@ -21,9 +27,9 @@ flowchart TB
   F -->|Endgültig gescheitert| J[Freigeben]
 ```
 
-**[Anfrage](auswahl.md#pk-02)** · Nach Preis- und Terminprüfung reserviert der Dienst im Kalender und stößt zwei Mails an. Es fließt kein Geld. Auf die Prüfung warten. Der automatische Weg von der Freigabe zum Zahlungslink fehlt.
+**[Anfrage](auswahl.md#pk-02)** · Nach Preis- und Terminprüfung reserviert der Dienst im Kalender und stößt zwei Mails an. Es fließt kein Geld. Während der Prüfung bleibt der Termin geschützt. Nach [Freigabe](auswahl.md#pk-08) erhält der Kunde einen befristeten [Zahlungslink](auswahl.md#pk-09). Erst seine ausdrückliche Bestellung startet den Mollie-Testcheckout.
 
-**[Direktbuchung](buchung.md#pk-10)** · Zusätzlich schützt eine lokale Sperre den Termin. Der Checkout berechnet Miete, Zubehör und ggf. Lieferung. Die Kaution ist bei Übernahme fällig. Eine angebotene Zahlungsart wählen. Es geht um die tatsächliche Summe im Testmodus.
+**[Direktbuchung](buchung.md#pk-10)** · Der Direktweg überspringt die interne Prüfung. Beide Wege verwenden dieselbe lokale Belegung. Der Checkout berechnet Miete, Zubehör und ggf. Lieferung. Die Kaution ist bei Übernahme fällig. Eine angebotene Zahlungsart wählen. Es geht um die tatsächliche Summe im Testmodus.
 
 **[Rückkehr](zahlung.md#pk-25)** · Rückkehrseite und Webhook können unabhängig den Abgleich auslösen. Der Server prüft Zahlungs-ID, Referenz, Modus, EUR und Betrag. Bei offenem, reserviertem Vorgang mit gültigem Link denselben Checkout fortsetzen. Ohne zuordenbaren Vorgang Kontakt aufnehmen.
 
@@ -33,14 +39,15 @@ flowchart TB
 
 **[Bestätigung](buchung.md#pk-13)** · Die Rückkehrseite verlangt `paid` und „gebucht“. Der Dienst aktualisiert den Kalender und stößt Bestätigungen an beide Seiten an. Referenz und Termin prüfen. Bei spätem Zahlungseingang nach Freigabe muss der Verleih den Konflikt klären.
 
-**Abnahmehürde [#20](https://github.com/pahlborn/huepfburg-verleih/issues/20).** Nach einer Anfrage kann eine veraltete Kalenderliste denselben Zeitraum nochmals frei erscheinen lassen. Das betrifft eine zweite Anfrage und den Direktweg. Die Simulation auf `1681c3d` belegt keine reale Kalenderverzögerung. Erforderlich bleibt eine gemeinsame lokale Sperre für alle Einstiege, auch bei Parallelzugriff, Ablauf, Fehler und Neustart. [PK-04](auswahl.md#pk-04) bündelt die Gegenproben.
+**[Doppelbuchungsschutz #20](https://github.com/pahlborn/huepfburg-verleih/issues/20)** · Seit `afd82b3` prüft der Dienst neben dem Kalender die gemeinsame V2-Belegung je Burg. Eine veraltete Kalenderliste allein kann keine zweite Buchung durchsetzen. [PK-04](auswahl.md#pk-04) bündelt die Gegenproben.
 
 ### Welcher Stand ist gemeint?
 
 | Bezug | Geltungsbereich |
 |---|---|
-| [HB-DEV 5165813](https://github.com/pahlborn/huepfburg-verleih/tree/5165813) | Führender Quellstand für diese Beschreibung. [Warenkorb](../../components/booking/booking-panel.tsx) mit Einzelentfernung und bestätigtem Leeren. [Anfrage](../../worker/service.js), [Direktzahlung](../../worker/direct-payment.js) und [Rückkehr](../../app/zahlung/page.tsx) beschreiben den Code, keine Betriebsabnahme. |
-| [HB-TEST-02 4fa1770](https://github.com/pahlborn/huepfburg-verleih/tree/4fa1770) | Zuletzt zugeordnete Installation K01 laut Register. Gleicher Zahlungs- und Rückkehrweg, zusätzliche Fehlerdiagnose und älterer Warenkorb. [Versionsprotokoll im Entwurf](https://github.com/pahlborn/huepfburg-verleih/blob/5c10ae7d4b5909dc1fdb6417a0ef5237807d0e02/docs/ep-02/testprotokolle/4fa1770b4b8a9ca2f30019b57b6930e495692e38.md) für Paket, Konfiguration, Komponenten und Einzelnachweise. Externe Webhook-Zustellung gesondert belegen. |
+| [HB-DEV-007](https://github.com/pahlborn/huepfburg-verleih/issues/34) | Anfrageverfahren auf Basis von [afd82b3](https://github.com/pahlborn/huepfburg-verleih/tree/afd82b3). Nur DEV mit Testzahlung und getrennter Kaution. Keine Aussage über eine Bereitstellung. |
+| [HB-DEV 5165813](https://github.com/pahlborn/huepfburg-verleih/tree/5165813) | Historischer Stand der übrigen Prozesskarten. [Warenkorb](../../components/booking/booking-panel.tsx) mit Einzelentfernung und bestätigtem Leeren. [Anfrage](../../worker/service.js), [Direktzahlung](../../worker/direct-payment.js) und [Rückkehr](../../app/zahlung/page.tsx) beschreiben den Code, keine Betriebsabnahme. |
+| [HB-TEST-02 4fa1770](https://github.com/pahlborn/huepfburg-verleih/tree/4fa1770) | Historischer Bezug K01. Gleicher Zahlungs- und Rückkehrweg, zusätzliche Fehlerdiagnose und älterer Warenkorb. [Versionsprotokoll im Entwurf](https://github.com/pahlborn/huepfburg-verleih/blob/5c10ae7d4b5909dc1fdb6417a0ef5237807d0e02/docs/ep-02/testprotokolle/4fa1770b4b8a9ca2f30019b57b6930e495692e38.md) für Paket, Konfiguration, Komponenten und Einzelnachweise. Externe Webhook-Zustellung gesondert belegen. |
 | HB-TEST-01 | Historischer Vorgänger auf demselben Host. Keine vollständige Versionszuordnung. Frühere Nachweise bleiben beim jeweiligen Lauf. |
 
 [Umgebungsregister](https://github.com/pahlborn/huepfburg-verleih/issues/2#issuecomment-7667912408) · Kein Zugriff auf den Betrieb für diesen Abgleich. V1.0.0 bezeichnet das Ziel, keine ausgelieferte Version.
@@ -80,4 +87,6 @@ flowchart TB
 
 [Disposition und alle 17 Entscheidungen](disposition.md) · [Prüfindex nach TC- und A-ID](pruefindex.md)
 
-**Leseschlüssel** · Der Softwarebezug jeder Karte gilt für beide oben genannten Codefassungen, soweit keine Abweichung genannt ist. P bezeichnet den regulären Fall, N eine Alternative oder Störung. Beide sind Erwartungen aus dem [Prozessentwurf #21](https://github.com/pahlborn/huepfburg-verleih/blob/598d23841deb7aebb46c39ce51b37cbedf88065f/docs/hb-qa-001/README.md), aktualisiert nach den angegebenen Entscheidungen. Sie beschreiben keine Testergebnisse. Die [EP-03-Konzeption](../ep-03/README.md) konkretisiert die Disposition. Offene technische Lösungen und Vorschläge sind keine Freigaben.
+**Leseschlüssel** · Für jede Karte gilt die dort angegebene Codefassung. P bezeichnet den regulären Fall, N eine Alternative oder Störung. Beide sind Erwartungen aus dem [Prozessentwurf #21](https://github.com/pahlborn/huepfburg-verleih/blob/598d23841deb7aebb46c39ce51b37cbedf88065f/docs/hb-qa-001/README.md), aktualisiert nach den angegebenen Entscheidungen. Sie beschreiben keine Testergebnisse. Die [EP-03-Konzeption](../ep-03/README.md) konkretisiert die Disposition. Offene technische Lösungen und Vorschläge sind keine Freigaben.
+
+[HB-DEV-007 · Prüfablauf, Konfiguration und Rückweg](../ep-02/dev007.md)
