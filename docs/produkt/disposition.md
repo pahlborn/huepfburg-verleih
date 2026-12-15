@@ -2,7 +2,7 @@
 
 [Kundenwege](README.md) · [Prüfindex](pruefindex.md) · [Beschlüsse im Zusammenhang](../ep-03/ablaeufe.md)
 
-**Ziel V1.0.0 · Fachkonzept aus [#14](https://github.com/pahlborn/huepfburg-verleih/pull/14)**. Diese Regeln beschreiben die geplante Disposition. DEV 5165813 und HB-TEST-02 4fa1770 verwenden heute die Kalenderabfrage und beim Direktweg eine zusätzliche lokale Sperre. Die gemeinsame Vergabe bleibt wegen [#20](https://github.com/pahlborn/huepfburg-verleih/issues/20) offen.
+**Ziel V1.0.0 · Fachkonzept aus [#14](https://github.com/pahlborn/huepfburg-verleih/pull/14)**. Diese Regeln beschreiben die geplante Disposition. Seit [afd82b3](https://github.com/pahlborn/huepfburg-verleih/tree/afd82b3) nutzen Anfrage und Direktweg Kalender und gemeinsame lokale Burgbelegung. [HB-DEV-007](auswahl.md#pk-07) führt die Onlineanfrage bis zur Entscheidung und Testzahlung fort. Mengenverwaltung, manuelle Eingaben und die Ablösung des führenden Kalenders bleiben eigene Vorhaben.
 
 ## Bestand und Kalender
 

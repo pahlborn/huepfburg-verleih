@@ -2,7 +2,7 @@
 // Always create our own server. Never accept connection details for an existing database.
 import assert from 'node:assert/strict'
 import { execFileSync, fork, spawn } from 'node:child_process'
-import { generateKeyPairSync, randomUUID } from 'node:crypto'
+import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -26,7 +26,8 @@ async function runWorker() {
   let parallel
   store.get = async key => {
     const row = await read(key)
-    if (parallel && key === 'test/holds/mini-zirkus') {
+    if (parallel === 'decision' ? key.startsWith('submission-lock/test/orders/') :
+        parallel && key === 'test/holds/mini-zirkus') {
       parallel = false
       process.send({etag:row?.etag ?? null})
       const [release] = await once(process,'message')
@@ -44,13 +45,28 @@ async function runWorker() {
     ORDER_RECIPIENT:'team@example.invalid', MOLLIE_TEST_KEY:'test_dummy',
     sendBookingMail:require('./mailer.cjs').createBookingMailer({SMTP_USER:'mail@example.invalid'},store)
   }
+  const key=randomUUID()
+  const reviewEnv={...env,PUBLIC_ORIGIN:origin,reviewCalendar:async()=>{},REVIEW:{
+    clock:{preparationHours:8,handoverHour:8}, linkHours:24,
+    people:[{id:'reviewer',hash:createHash('sha256').update(key).digest('hex'),rights:['list','approve','reject']}]
+  }}
+  let event,deleted
   globalThis.fetch = async (target,init={}) => {
     const url = new URL(target)
     if (url.hostname === 'oauth2.googleapis.com') return Response.json({access_token:'dummy',expires_in:3600})
     if (url.hostname === 'www.googleapis.com' && url.pathname.endsWith('/events')) {
       if (init.method !== 'POST') return Response.json({accessRole:'writer',items:[]}) // always stale
       counts.events++
-      return Response.json({...JSON.parse(init.body),etag:'v1'})
+      event={...JSON.parse(init.body),etag:'v1'}
+      return Response.json(event)
+    }
+    if (url.hostname==='www.googleapis.com' && event && url.pathname.endsWith('/events/'+event.id)) {
+      if (init.method==='DELETE' && init.headers['If-Match']===event.etag) {
+        deleted++
+        event=null
+        return new Response(null,{status:204})
+      }
+      if (!init.method || init.method==='GET') return Response.json(event)
     }
     if (url.href === 'https://api.mollie.com/v2/payments' && init.method === 'POST') {
       counts.checkouts++
@@ -66,12 +82,18 @@ async function runWorker() {
     const [message] = await once(process,'message')
     if (!message) break
     parallel = message.parallel
-    const order = message.order
+    const {order,decision,review}=message
+    event=message.event
+    deleted=0
     counts.events = counts.checkouts = counts.mails = 0
-    const response = await site.fetch(new Request(origin+'/api/bestellen',{
-      method:'POST',headers:{Origin:origin},body:JSON.stringify(order)
-    }),env)
-    process.send({status:response.status, ...counts})
+    const response = await site.fetch(new Request(origin+(decision?'/api/review':'/api/bestellen'),{
+      method:'POST',headers:{Origin:origin,...(decision?{'X-Review-Key':key,'Content-Type':'application/json'}:{})},
+      body:JSON.stringify(decision || order)
+    }),review || decision ? reviewEnv : env)
+    const result={status:response.status,...counts}
+    if (decision) result.deleted=deleted
+    if (review) result.event=event
+    process.send(result)
   }
   await pool.end()
 }
@@ -90,6 +112,48 @@ async function submit(child,msg) {
   const reply=once(child,'message',{signal:AbortSignal.timeout(20000)})
   child.send(msg)
   return (await reply)[0]
+}
+
+// Force both decision handlers past the same real lease SELECT. The first
+// two rounds also cover both possible winners with a delayed competing CAS.
+async function decisions(db,children) {
+  const store=require('./storage.cjs').bookingStore(db)
+  for (let round=0;round<6;round++) {
+    const date=new Date(Date.now()+(60+round)*86400000).toISOString().slice(0,10)
+    const {event,...receipt}=await submit(children[0],{review:true,order:order(date,'reserve')})
+    assert.deepEqual(receipt,{status:200,events:1,checkouts:0,mails:2})
+    const reference=event.extendedProperties.private.reservation
+    assert.ok(reference)
+    const commands=['approve','reject'].map(action=>({event,decision:{action,reference}}))
+    const snapshots=await Promise.all(children.map((child,i)=>
+      submit(child,{...commands[i],parallel:'decision'})))
+    assert.equal(typeof snapshots[0].etag,'string',JSON.stringify(snapshots))
+    assert.deepEqual(snapshots[0],snapshots[1])
+    const results=[]
+    if (round<2) {
+      results[round]=await submit(children[round],'continue')
+      results[1-round]=await submit(children[1-round],'continue')
+    } else {
+      results.push(...await Promise.all(children.map(child=>submit(child,'continue'))))
+    }
+    const winner=results.findIndex(r=>r.status===200)
+    assert.notEqual(winner,-1,JSON.stringify(results))
+    if (round<2) assert.equal(winner,round)
+    assert.deepEqual(results[winner],{status:200,events:0,checkouts:0,mails:1,deleted:winner})
+    const quiet={events:0,checkouts:0,mails:0,deleted:0}
+    assert.deepEqual(results[1-winner],{status:503,...quiet})
+    assert.deepEqual(await submit(children[1-winner],commands[1-winner]),{status:409,...quiet})
+    const rows=(await store.reviews()).filter(r=>r.order.reference===reference)
+    assert.equal(rows.length,1)
+    const {review,status}=rows[0].order
+    assert.deepEqual(review.history.map(h=>h.action),[commands[winner].decision.action])
+    assert.equal(review.phase,winner?'rejected':'approved')
+    assert.equal(status,winner?'aufgehoben':'reserviert')
+    assert.equal(Boolean(review.tokenHash),winner===0)
+    const holds=JSON.parse(await (await store.get('test/holds/mini-zirkus')).text())
+    assert.equal(holds.entries.filter(e=>e.reference===reference).length,winner?0:1)
+  }
+  console.log('TC-005/006 approve vs reject: ordered CAS 2/2, concurrent CAS 4/4')
 }
 
 async function exercise(db,connection) {
@@ -137,6 +201,7 @@ async function exercise(db,connection) {
       assert.deepEqual(await submit(fresh,{order:order(date,method)}),rejected)
     }
     console.log('PK04-R04 process restart 40/40')
+    await decisions(db,[fresh,await start()])
   } finally {
     for (const child of workers) if (child.exitCode===null) child.kill()
   }

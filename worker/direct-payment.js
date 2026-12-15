@@ -57,7 +57,7 @@ async function startCheckout(env, order, owner, token, origin) {
     body: JSON.stringify({
       amount: {currency:'EUR', value:money(order.price.totalCents)},
       description: order.castle + ' · ' + order.reference,
-      redirectUrl: origin + '/zahlung/?vorgang=' + token,
+      redirectUrl: origin + (order.paymentMethod === 'invitation' ? '/api/einladung#' : '/zahlung/?vorgang=') + token,
       webhookUrl: origin + '/api/mollie/webhook',
       metadata: {reference:order.reference},
     }),
@@ -92,7 +92,7 @@ async function recoverCheckout(env, id) {
   if (!attempt) return
   const owner = await attempt.json()
   const order = await (await store.get('test/orders/' + owner)).json()
-  if (!order.test || order.paymentMethod !== 'direct' || order.status !== 'reserviert'
+  if (!order.test || !payableMethod(order) || order.status !== 'reserviert'
     || !matches(payment,order,id)) throw Error('Abweichende Zahlungszuordnung')
   const url = payment._links?.checkout?.href
   const entry = {id,url:typeof url === 'string' && url.startsWith('https://') ? url : null}
@@ -143,7 +143,7 @@ async function settle(env, id, key, updateCalendar, sendNotice) {
     await updateQueue(store,id,false)
     return order
   }
-  if (!order.test || order.paymentMethod !== 'direct' || (order.payment && order.payment.id !== id)) {
+  if (!order.test || !payableMethod(order) || (order.payment && order.payment.id !== id)) {
     throw Error('Ungültige Zahlungszuordnung')
   }
   // A verified payment survives downstream failures. Resume its calendar
@@ -197,4 +197,37 @@ async function settle(env, id, key, updateCalendar, sendNotice) {
   if (order.paymentDone) await updateQueue(store,id,false)
   return order
 }
-module.exports = {startCheckout,reconcile,linkCheckout}
+function payableMethod(order) {
+  return order.paymentMethod === 'direct' ||
+    (order.paymentMethod === 'invitation' && order.review?.phase === 'paying' &&
+      Number.isSafeInteger(order.checkoutStartedAt))
+}
+
+// Caller checks the current link and stores the start intent under the
+// submission lease. Status reads and background recovery never create money
+// movements, even when the response to a previous POST is missing.
+async function invitationPayment(env, order, owner, token, origin, updateCalendar, sendNotice, start = false) {
+  if (!order.test || order.paymentMethod !== 'invitation' || !payableMethod(order) ||
+      env.BOOKING_LIVE === 'yes' || !/^test_[A-Za-z0-9]+$/.test(env.MOLLIE_TEST_KEY || '')) {
+    throw Error('Einladungszahlung nicht verfügbar')
+  }
+  const store = env.BUCKET
+  const index = 'test/checkout/' + owner
+  let record = await store.get(index)
+  if (!record && start && token && order.status === 'reserviert' && !order.payment && !order.paymentIssue) {
+    await startCheckout(env,order,owner,token,origin)
+    record = await store.get(index)
+  }
+  const unknown = {reference:order.reference,status:order.status,payment:'unknown'}
+  if (!record) return unknown
+  const checkout = await record.json()
+  // Repair a crash between recording the checkout and enqueueing it.
+  if (!order.paymentDone) await linkCheckout(store,owner,checkout)
+  const current = await reconcile(env,checkout.id,updateCalendar,sendNotice,owner)
+  if (!current) return unknown
+  const payment = current.paymentIssue ? 'unknown' : current.payment?.status || 'unknown'
+  return {reference:current.reference,status:current.status,payment,
+    ...(payment === 'open' && checkout.url ? {checkout:checkout.url} : {})}
+}
+
+module.exports = {startCheckout,reconcile,linkCheckout,invitationPayment}

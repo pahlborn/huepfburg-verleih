@@ -58,7 +58,8 @@ async function sendNotice(env, order, kind, to, subject, text) {
   }
 }
 
-async function reservationReceipt(env, order) {
+const review=require('review')
+async function receipt(env, order) {
   const {v, s, price, reference} = order
   const address = v.deliveryStreet + ', ' + v.addressPostal + ' ' + v.deliveryCity
   const venue = v.otherDelivery ? v.venueStreet + ', ' + v.venuePostal + ' ' + v.venueCity : address
@@ -73,21 +74,27 @@ async function reservationReceipt(env, order) {
   ].join('\n')
   const customerText = [
     'Guten Tag ' + v.firstName + ' ' + v.lastName + ',',
-    'Ihre Reservierung ist bei uns eingegangen. Wir prüfen Ihre Angaben und melden uns persönlich mit der Buchungsbestätigung, sobald alles passt.',
+    'Ihre Reservierung ist bei uns eingegangen. Wir prüfen Ihre Angaben und melden uns mit unserer Entscheidung. Dies ist noch keine Buchungsbestätigung.',
     summary, 'Freundliche Grüße aus Haimhausen', siteConfig.name,
   ].join('\n\n')
   const operatorText = [
-    'Neue Reservierung zur Prüfung', summary, v.business ? v.company : '',
+    'Neue Reservierung zur Prüfung',
+    order.review && 'Prüffrist (Berlin): '+new Intl.DateTimeFormat('de-DE',{timeZone:'Europe/Berlin',dateStyle:'medium',timeStyle:'short'}).format(order.review.clock.dueAt),
+    order.review && env.PUBLIC_ORIGIN+'/api/pruefen', summary, v.business ? v.company : '',
     v.firstName + ' ' + v.lastName, address, v.email, v.phone,
     (v.otherRecipient || v.separateBilling) ? 'Rechnung an: ' + v.recipient : '',
     v.separateBilling ? [v.street, v.postalCode, v.city, v.billingEmail, v.billingPhone].filter(Boolean).join(', ') : '',
     v.notes ? 'Hinweise: ' + v.notes : '',
   ].filter(Boolean).join('\n')
-  const [customerMail] = await Promise.all([
+  const [customerMail,operatorMail] = await Promise.all([
     sendNotice(env, order, 'eingang', v.email.trim(), 'Ihre Reservierung ist eingegangen', customerText),
     sendNotice(env, order, 'vermieter', env.ORDER_RECIPIENT, 'Neue Reservierung zur Prüfung', operatorText),
   ])
-  return json({reference, mail: customerMail, test: order.test})
+  return {customerMail,operatorMail}
+}
+async function reservationReceipt(env,order) {
+  const {customerMail}=await receipt(env,order)
+  return json({reference:order.reference,mail:customerMail,test:order.test})
 }
 // Serialize only the same submission, through checkout creation or receipt.
 // Different references compete on the durable per-castle inventory record.
@@ -114,6 +121,8 @@ async function api(request, env, termsText) {
   const bookingCalendarId = resolveCalendarId(env,test)
   if (!bookingCalendarId) return fail('Kalenderkonfiguration prüfen.',503)
   env = {...env,bookingCalendarId}
+  if(['/api/pruefen','/api/einladung','/api/review','/api/invite','/api/review-tick'].includes(path))
+    return review.handle(request,env,{lease:withSubmissionLease,receipt,sendNotice,hash})
   const directAvailable = test && /^test_[A-Za-z0-9]+$/.test(env.MOLLIE_TEST_KEY || '')
   if (path === '/api/mollie/webhook' && request.method === 'POST' && directAvailable) {
     const id = new URLSearchParams(await request.text()).get('id') || ''
@@ -166,6 +175,7 @@ async function api(request, env, termsText) {
   }
   if(Object.keys(validateBookingForm(v,s.fulfilment)).length||!Array.isArray(s.extras)||s.fulfilment==='delivery' && (v.otherDelivery?v.venuePostal:v.addressPostal)!==s.postalCode) return fail('Bitte Angaben und Zubehör prüfen.')
   const direct = data.paymentMethod === 'direct'
+  if (!direct && test && env.reviewInvalid) return fail('Anfrageprüfung ist derzeit nicht verfügbar.',503)
   if (direct && !directAvailable) return fail('Sofortzahlung ist derzeit nicht verfügbar.',503)
   const digest=await hash(JSON.stringify(direct ? [s,v,data.totalCents,'direct'] : [s,v,data.totalCents])), owner=await hash(key)
   const orderKey=prefix+'orders/'+owner
@@ -208,8 +218,10 @@ async function api(request, env, termsText) {
       order = current.value
       if (order.digest !== digest) return fail('Bitte Bestellung erneut prüfen.',409)
       if (direct && order.status !== 'ausstehend') return checkoutResponse(false)
+      if (order.review) return json({reference:order.reference,test:order.test,mail:(order.review.receipt || order.review.receiptUnconfirmed)?'Versand ausstehend':'zum Versand angenommen'})
       if (!direct && order.status === 'reserviert') return reservationReceipt(env,order)
       if (order.status !== 'ausstehend') return fail('Vorgang bereits abgeschlossen.',409)
+      if (!direct && test && env.REVIEW) review.initialize(order,env)
       const result = await ensureReservationEvent(env, order, signal)
       if (result === 'occupied') return json({code:'availability',message:'Die Burg ist in diesem Zeitraum bereits belegt.'},409)
       if (result === 'changed') return fail('Diese Reservierung wurde im Kalender geändert oder aufgehoben. Bitte prüfen Sie den aktuellen Termin.',409)
@@ -221,6 +233,17 @@ async function api(request, env, termsText) {
       }
       const saved = await env.BUCKET.put(orderKey, JSON.stringify(order),{onlyIf:new Headers({'If-Match':'"' + current.etag + '"'})})
       if (!saved) return fail('Bitte Vorgang erneut prüfen.',503)
+      if (order.review) {
+        let etag=saved.etag
+        const save=async()=>{
+          signal.throwIfAborted()
+          const next=await env.BUCKET.put(orderKey,JSON.stringify(order),{onlyIf:new Headers({'If-Match':'"'+etag+'"'})})
+          if(!next) throw Error('Überholter Prüfstand')
+          etag=next.etag
+        }
+        await review.flush({order,env,signal,save,receipt,sendNotice})
+        return json({reference:order.reference,test:true,mail:(order.review.receipt || order.review.receiptUnconfirmed)?'Versand ausstehend':'zum Versand angenommen'})
+      }
       return direct ? checkoutResponse(true) : reservationReceipt(env,order)
     })
   } catch (error) {

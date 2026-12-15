@@ -240,3 +240,27 @@ async function updatePaidCalendar(env, order, paid) {
   if (!result.ok) throw Error('Kalenderänderung fehlgeschlagen: ' + result.status)
 }
 module.exports.updatePaidCalendar = updatePaidCalendar
+
+// A review may verify the exact original V2 claim but never recreate it.
+async function reviewConflict(env,order,signal) {
+  const {slug,date,endDate}=order.s
+  const {entries,migrated}=await holds(env.BUCKET,slug,true)
+  const own=entries.find(h=>h.reference===order.reference)
+  if(!migrated || !own || own.date!==date || own.endDate!==endDate ||
+    entries.some(h=>h!==own && h.date<=endDate && h.endDate>=date)) return true
+  const id='ab'+order.reference.slice(5).replaceAll('-','').toLowerCase()
+  const marker=await env.BUCKET.get('google-events/'+order.reference)
+  if(!marker || await marker.text()!==id) return true
+  const token=await accessToken(JSON.parse(env.GOOGLE_CALENDAR_SERVICE_ACCOUNT),signal)
+  const url='https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(env.bookingCalendarId)+'/events/'+id
+  const result=await fetch(url,{headers:{Authorization:'Bearer '+token},signal})
+  if(!result.ok) throw Error('Kalenderstatus unklar')
+  const event=await result.json()
+  if(event.id!==id || event.status==='cancelled' || event.transparency==='transparent' ||
+    event.extendedProperties?.private?.reservation!==order.reference ||
+    !event.summary?.startsWith('['+castleCodes[slug]+'] RESERVIERT ·') ||
+    event.start?.date!==date || event.end?.date!==addDays(endDate,1)) return true
+  return (await googleDays(env,slug,date,endDate,null,signal,{eventId:id})).size>0
+}
+module.exports.reviewConflict=reviewConflict
+module.exports.accessToken=accessToken

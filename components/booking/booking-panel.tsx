@@ -208,7 +208,7 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
       <h3 id="bestaetigt" tabIndex={-1} className="font-heading text-2xl font-semibold">Vielen Dank für Ihre Reservierung</h3>
       <p>{castle.name} · {selection?.date} bis {selection?.endDate}</p>
       <p className="break-all">Reservierungsnummer {receipt.reference}</p>
-      <p>Wir prüfen Ihre Angaben und melden uns mit der Buchungsbestätigung, sobald alles passt.</p>
+      <p>Wir prüfen Ihre Angaben und melden uns mit unserer Entscheidung. Dies ist noch keine Buchungsbestätigung.</p>
       <p>Eingangsbestätigung per E-Mail: {receipt.mail}.</p>
 
     </section>

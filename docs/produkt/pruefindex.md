@@ -6,7 +6,7 @@ Der Index verknüpft Anforderungen, keine Ergebnisse. Ein Verweis kann nur einen
 
 ## EP-02
 
-[Katalogentwurf #28](https://github.com/pahlborn/huepfburg-verleih/blob/5c10ae7d4b5909dc1fdb6417a0ef5237807d0e02/docs/ep-02/testkatalog.md) · [Ursprüngliche Matrix](../ep-02/phase-1.md)
+[Katalogentwurf #28](https://github.com/pahlborn/huepfburg-verleih/blob/2190cb19b2eeef21e4ac89b8380c693e667fa7db/docs/ep-02/testkatalog.md) · [Ursprüngliche Matrix](../ep-02/phase-1.md)
 
 TC-001 bis TC-042 behalten ihre IDs. TC-037 bis TC-042 sind Vorschläge zu Statusmails, TC-043 bis TC-045 vorgeschlagene Ergänzungen. Der Katalog selbst wartet auf Freigabe.
 
@@ -20,7 +20,7 @@ TC-001 bis TC-042 behalten ihre IDs. TC-037 bis TC-042 sind Vorschläge zu Statu
 | TC-006 | Anfrage ablehnen · [PK-08](auswahl.md#pk-08) |
 | TC-007 | Zahlungslink in zwei Tabs öffnen · [PK-09](auswahl.md#pk-09), [PK-32](zugriff.md#pk-32) |
 | TC-008 | Alten Link öffnen · [PK-09](auswahl.md#pk-09) |
-| TC-009 | Offene Zahlung wieder aufrufen · [PK-24](zahlung.md#pk-24) |
+| TC-009 | Offene Zahlung wieder aufrufen · [PK-09](auswahl.md#pk-09), [PK-24](zahlung.md#pk-24) |
 | TC-010 | Erfolgreich bezahlen und zurückkehren · [PK-13](buchung.md#pk-13), [PK-24](zahlung.md#pk-24), [PK-25](zahlung.md#pk-25) |
 | TC-011 | Gesamtzahlung endgültig fehlgeschlagen · [PK-24](zahlung.md#pk-24) |
 | TC-012 | Einzelversuch scheitert, Checkout bleibt offen · [PK-24](zahlung.md#pk-24) |
