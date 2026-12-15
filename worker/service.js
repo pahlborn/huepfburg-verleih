@@ -1,4 +1,4 @@
-// Server-only booking service. Google Calendar owns availability.
+// Server-only booking service. Local claims and Google Calendar both constrain availability.
 // Customer records and the accepted terms are stored separately from calendar reads.
 const { startCheckout, reconcile, linkCheckout } = require('direct-payment')
 const { updatePaidCalendar } = require('google-calendar')
@@ -89,18 +89,21 @@ async function reservationReceipt(env, order) {
   ])
   return json({reference, mail: customerMail, test: order.test})
 }
-// A short conditional-write lock serializes submissions for this castle across all site modes.
-async function reserveInCalendar(env, order) {
-  const key = 'submission-lock/' + order.s.slug
-  const {value, etag} = await read(env.BUCKET, key)
-  if (value?.until > Date.now()) return 'busy'
+// Serialize only the same submission, through checkout creation or receipt.
+// Different references compete on the durable per-castle inventory record.
+async function withSubmissionLease(store, orderKey, run) {
+  const key = 'submission-lock/' + orderKey
+  const {value, etag} = await read(store, key)
+  const busy = () => json({code:'availability',message:'Diese Reservierung wird gerade geprüft. Bitte versuchen Sie es gleich erneut.'},503)
+  if (value?.until > Date.now()) return busy()
   const condition = new Headers(etag ? {'If-Match': '"' + etag + '"'} : {'If-None-Match':'*'})
-  const lock = await env.BUCKET.put(key, JSON.stringify({until: Date.now() + 180000, token:crypto.randomUUID()}), {onlyIf:condition})
-  if (!lock) return 'busy'
+  const signal = AbortSignal.timeout(60000)
+  const lock = await store.put(key, JSON.stringify({until: Date.now() + 180000}), {onlyIf:condition})
+  if (!lock) return busy()
   try {
-    return await ensureReservationEvent(env, order, AbortSignal.timeout(60000))
+    return await run(await read(store,orderKey), signal)
   } finally {
-    await env.BUCKET.put(key, '{}', {onlyIf:new Headers({'If-Match':'"' + lock.etag + '"'})})
+    await store.put(key, '{}', {onlyIf:new Headers({'If-Match':'"' + lock.etag + '"'})})
   }
 }
 
@@ -181,7 +184,7 @@ async function api(request, env, termsText) {
     const termsHash=await hash(termsText)
     await env.BUCKET.put('terms/'+termsHash,termsText,{onlyIf:new Headers({'If-None-Match':'*'})})
     const reference=(test?'TEST-':'HB-')+crypto.randomUUID().toUpperCase()
-    order={digest,reference,...(direct ? {paymentMethod:'direct'} : {}),status:'ausstehend',v,s,price,issued:todayISO(),castle:castle.name,termsHash,test,taxId:test?'':env.INVOICE_TAX_ID}
+    order={holdVersion:2,digest,reference,...(direct ? {paymentMethod:'direct'} : {}),status:'ausstehend',v,s,price,issued:todayISO(),castle:castle.name,termsHash,test,taxId:test?'':env.INVOICE_TAX_ID}
     if(!await env.BUCKET.put(orderKey,JSON.stringify(order),{onlyIf:new Headers({'If-None-Match':'*'})})){
       order=(await read(env.BUCKET,orderKey)).value
       if(order.digest!==digest) return fail('Bitte Bestellung erneut prüfen.',409)
@@ -200,32 +203,29 @@ async function api(request, env, termsText) {
     }
     return json({checkout:statusPage})
   }
-  if (direct && order.status !== 'ausstehend') return checkoutResponse(false)
   try {
-    const result = await reserveInCalendar(env, order)
-    if (result === 'busy') return json({code:'availability',message:'Eine weitere Reservierung wird gerade geprüft. Bitte versuchen Sie es gleich erneut.'},503)
-    if (result === 'occupied') return json({code:'availability',message:'Die Burg ist in diesem Zeitraum bereits belegt.'},409)
-    if (result === 'changed') return fail('Diese Reservierung wurde im Kalender geändert oder aufgehoben. Bitte prüfen Sie den aktuellen Termin.',409)
-    if (order.status !== 'reserviert') {
+    return await withSubmissionLease(env.BUCKET, orderKey, async (current, signal) => {
+      order = current.value
+      if (order.digest !== digest) return fail('Bitte Bestellung erneut prüfen.',409)
+      if (direct && order.status !== 'ausstehend') return checkoutResponse(false)
+      if (!direct && order.status === 'reserviert') return reservationReceipt(env,order)
+      if (order.status !== 'ausstehend') return fail('Vorgang bereits abgeschlossen.',409)
+      const result = await ensureReservationEvent(env, order, signal)
+      if (result === 'occupied') return json({code:'availability',message:'Die Burg ist in diesem Zeitraum bereits belegt.'},409)
+      if (result === 'changed') return fail('Diese Reservierung wurde im Kalender geändert oder aufgehoben. Bitte prüfen Sie den aktuellen Termin.',409)
+      signal.throwIfAborted()
       order.status = 'reserviert'
       if (direct) {
         order.checkoutStartedAt = Date.now()
         order.checkoutOrigin = url.origin
       }
-      const latest = await read(env.BUCKET,orderKey)
-      if (latest.value.status === 'ausstehend') {
-        const saved = await env.BUCKET.put(orderKey, JSON.stringify(order),{onlyIf:new Headers({'If-Match':'"' + latest.etag + '"'})})
-        if (!saved) return fail('Bitte Vorgang erneut prüfen.',503)
-      } else if (direct) {
-        order = latest.value
-        return checkoutResponse(false)
-      }
-    }
+      const saved = await env.BUCKET.put(orderKey, JSON.stringify(order),{onlyIf:new Headers({'If-Match':'"' + current.etag + '"'})})
+      if (!saved) return fail('Bitte Vorgang erneut prüfen.',503)
+      return direct ? checkoutResponse(true) : reservationReceipt(env,order)
+    })
   } catch (error) {
     console.error('Kalenderreservierung:', error.message)
     return fail('Der Kalender konnte Ihre Reservierung nicht bestätigen. Bitte versuchen Sie es mit denselben Angaben erneut.',503)
   }
-  if (direct) return checkoutResponse(true)
-  return reservationReceipt(env,order)
 }
 module.exports={api}

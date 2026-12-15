@@ -38,3 +38,13 @@ Der Test führt den gebauten Worker mit synthetischen Daten aus. SQLite im Speic
 - Formular und Verfügbarkeit liegen in `components/booking/` und `lib/availability.ts`. Die serverseitige Prüfung erfolgt in `worker/service.js`.
 - Kalender und Checkout liegen in `worker/google-calendar.js` und `worker/direct-payment.js`. Netcup-Speicher und Mailversand liegen in `deploy/netcup/`.
 - [Planungsseiten](einkauf/README.md) werden separat für GitHub Pages erzeugt. Das Netcup-Paket schließt diese HTML-Dateien aus.
+
+## PK-04 · Schutz vor Doppelbelegung
+
+Die reguläre Paketsuite oben enthält D05/D06 und PK04-R01 bis R05. Für den zusätzlichen Mehrprozesslauf unter Linux mit lokal installiertem MariaDB-Server als normaler Benutzer ausführen. Der Test erzeugt eine temporäre Instanz mit eigener Datenbank auf Loopback. Er verwendet keine bestehende Installation als Datenquelle. Das zweite Argument bezeichnet das Verzeichnis mit `bin/mariadb-install-db` und `sbin/mariadbd`.
+
+```sh
+node tests/pk04-innodb.mjs "$tmp/paket" /usr
+```
+
+[DEV-Prüfprotokoll, Übernahme von Altbeständen und Rückweg](docs/ep-02/testprotokolle/da05beba5a95dbacf6c9b70aba75a0045f118f3a.md)
