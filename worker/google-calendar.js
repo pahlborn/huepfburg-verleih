@@ -1,4 +1,4 @@
-const { addDays, todayISO } = require('@/lib/dates')
+const { addDays, todayISO, isValidISODate } = require('@/lib/dates')
 const calendarId = '2e7f3fd892ff438b914f80de17ee9b34d6d0a270a09cba10f22352d6a35da8da@group.calendar.google.com'
 function resolveCalendarId(env, test) {
   const id = env.GOOGLE_TEST_CALENDAR_ID
@@ -47,48 +47,73 @@ async function accessToken(credentials, signal) {
   return cached.token
 }
 
-// Keep a second record of test checkouts in the booking store. Calendar
-// edits and uncertain DELETE responses must not silently release inventory.
-async function holds(store, slug) {
-  const key = 'test/holds/' + slug
-  const record = await store.get(key)
-  return {key, record, entries:record ? await record.json() : []}
+// One durable compare-and-swap domain per castle and environment. The
+// order lease only serializes retries. Inventory never expires with a lease.
+function checkRange(h) {
+  if (!h.reference || !isValidISODate(h.date) || !isValidISODate(h.endDate) || h.date > h.endDate) {
+    throw Error('Ungültige lokale Belegung')
+  }
 }
 
-async function changeHold(store, order, add) {
+async function holds(store, slug, test) {
+  const key = (test ? 'test/' : 'live/') + 'holds/' + slug
+  const record = await store.get(key)
+  const data = record ? await record.json() : []
+  if (data.version === 2 && Array.isArray(data.entries)) {
+    data.entries.forEach(checkRange)
+    return {key, record, entries:data.entries, migrated:true}
+  }
+  if (!Array.isArray(data)) throw Error('Unbekannte Belegungsversion')
+  // V1 only tracked direct checkouts. Include legacy enquiries and even
+  // unresolved submissions (a calendar POST may have lost its response).
+  // Do not run V1 writers in parallel with this upgrade.
+  const legacy = new Map()
+  function include(h) {
+    checkRange(h)
+    const previous = legacy.get(h.reference)
+    if (previous && (previous.date !== h.date || previous.endDate !== h.endDate)) {
+      throw Error('Widersprüchliche Altbelegung')
+    }
+    legacy.set(h.reference,h)
+  }
+  data.forEach(include)
+  for (const old of await store.legacyOrders(test)) {
+    if (old.s.slug !== slug || (old.holdVersion === 2 && old.status === 'ausstehend')) continue
+    if (old.status === 'aufgehoben' && !old.releasePending) continue
+    include({reference:old.reference,date:old.s.date,endDate:old.s.endDate})
+  }
+  return {key, record, entries:[...legacy.values()], migrated:false}
+}
+
+async function changeHold(store, order, add, signal) {
   const {slug, date, endDate} = order.s
-  for (let attempt=0; attempt<8; attempt++) {
-    const {key,record,entries} = await holds(store,slug)
-    if (entries.some(h => h.reference === order.reference) === add) return
+  for (let attempt=0; attempt<12; attempt++) {
+    const {key,record,entries,migrated} = await holds(store,slug,order.test)
+    const own = entries.find(h => h.reference === order.reference)
+    if (own && (own.date !== date || own.endDate !== endDate)) throw Error('Abweichende Belegung')
+    if (add && entries.some(h => h.reference !== order.reference &&
+        h.date <= endDate && h.endDate >= date)) return 'occupied'
+    if (migrated && Boolean(own) === add) return
     const today = todayISO()
     const next = entries.filter(h => h.reference !== order.reference && h.endDate >= today)
     if (add) next.push({reference:order.reference,date,endDate})
     const onlyIf = new Headers(record ? {'If-Match':'"' + record.etag + '"'} : {'If-None-Match':'*'})
-    if (await store.put(key,JSON.stringify(next),{onlyIf})) return
+    signal?.throwIfAborted()
+    if (await store.put(key,JSON.stringify({version:2,entries:next}),{onlyIf})) return
+    // Another writer won. Re-read and repeat the overlap check on its state.
   }
   throw Error('Belegung konnte nicht gespeichert werden')
 }
 
-async function reserveWithHold(env, order, signal) {
-  if (order.test) {
-    const {entries} = await holds(env.BUCKET,order.s.slug)
-    if (entries.some(h => h.reference !== order.reference &&
-        h.date <= order.s.endDate && h.endDate >= order.s.date)) return 'occupied'
-  }
-  const result = await ensureReservationEvent(env,order,signal)
-  if (!result && order.test && order.paymentMethod === 'direct') await changeHold(env.BUCKET,order,true)
-  return result
-}
-
-async function googleDays(env, slug, first, last, winter, signal) {
+async function googleDays(env, slug, first, last, winter, signal, submission) {
   if (!env.GOOGLE_CALENDAR_SERVICE_ACCOUNT) throw Error('Kalenderzugang fehlt')
   const token = await accessToken(JSON.parse(env.GOOGLE_CALENDAR_SERVICE_ACCOUNT), signal)
   const url = new URL('https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(env.bookingCalendarId)+'/events')
   // Request a slightly wider UTC interval, then clip to Berlin calendar days.
-  url.search = new URLSearchParams({timeMin:addDays(first,-1)+'T00:00:00Z',timeMax:addDays(last,2)+'T00:00:00Z',singleEvents:'true',maxResults:'2500',fields:'accessRole,nextPageToken,items(status,transparency,summary,start,end)'})
+  url.search = new URLSearchParams({timeMin:addDays(first,-1)+'T00:00:00Z',timeMax:addDays(last,2)+'T00:00:00Z',singleEvents:'true',maxResults:'2500',fields:'accessRole,nextPageToken,items(id,status,transparency,summary,start,end)'})
   const result = new Set()
-  if (env.BOOKING_LIVE !== 'yes') {
-    for (const h of (await holds(env.BUCKET,slug)).entries) {
+  if (!submission) {
+    for (const h of (await holds(env.BUCKET,slug,env.BOOKING_LIVE !== 'yes')).entries) {
       for (let d=h.date < first ? first : h.date; d<=last && d<=h.endDate; d=addDays(d,1)) result.add(d)
     }
   }
@@ -101,7 +126,9 @@ async function googleDays(env, slug, first, last, winter, signal) {
       const holidays = (page.items || []).filter(event => event.summary?.trim() === 'Hüpfburg-Winterferien')
       for (const day of blockedDays(holidays, slug, first, last)) winter.add(day)
     }
-    for (const day of blockedDays(page.items || [],slug,first,last)) result.add(day)
+    const events = page.items || []
+    const relevant = submission?.eventId ? events.filter(e => e.id !== submission.eventId) : events
+    for (const day of blockedDays(relevant,slug,first,last)) result.add(day)
     if (!page.nextPageToken) return result
     url.searchParams.set('pageToken',page.nextPageToken)
   } while (true)
@@ -115,7 +142,7 @@ const districts = {
 
 async function ensureReservationEvent(env, order, signal) {
   const marker = 'google-events/' + order.reference
-  const recorded = await env.BUCKET.head(marker)
+  const recorded = await env.BUCKET.get(marker)
   const {s, v, price} = order
   const delivery = s.fulfilment === 'delivery'
   const separate = delivery && v.otherDelivery
@@ -143,35 +170,62 @@ async function ensureReservationEvent(env, order, signal) {
   const headers = {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'}
   // Recognise a matching reservation already entered by the operator.
   const lookup = new URL(url)
-  lookup.search = new URLSearchParams({q:order.reference, fields:'items(id,description,summary,start,end,status)'})
+  lookup.search = new URLSearchParams({q:order.reference, fields:'items(id,description,summary,start,end,status,transparency,extendedProperties)'})
   const existing = await fetch(lookup, {headers, signal})
   if (!existing.ok) throw Error('Google-Kalender: HTTP ' + existing.status)
-  const match = (await existing.json()).items?.find(e => e.status !== 'cancelled'
+  const matches = e => e.id && e.status !== 'cancelled' && e.transparency !== 'transparent'
     && e.start?.date === s.date && e.end?.date === date.end.date
-    && e.description?.includes(order.reference) && e.summary?.startsWith('[' + castleCodes[s.slug] + ']'))
-  if (match) { await env.BUCKET.put(marker, match.id); return }
-  if (recorded || order.status === 'reserviert') return 'changed'
-  if ((await googleDays(env,s.slug,s.date,s.endDate,null,signal)).size) return 'occupied'
+    && e.description?.includes(order.reference) && e.summary?.startsWith('[' + castleCodes[s.slug] + '] RESERVIERT ·')
+  let match = (await existing.json()).items?.find(matches)
+  if (recorded) {
+    // The marker can outlive a failed order write. A lagging list is not
+    // proof that the event was removed. Verify the stored ID directly.
+    const recordedId = await recorded.text()
+    const found = await fetch(url + '/' + encodeURIComponent(recordedId), {headers, signal})
+    if (!found.ok) throw Error('Kalenderreservierung nicht überprüfbar')
+    const event = await found.json()
+    if (event.id !== recordedId || !matches(event)) return 'changed'
+    match = event
+  }
+  // Recheck other calendar blocks even after an interrupted POST. The
+  // local inventory check below excludes only this submission's own hold.
+  const days = await googleDays(env,s.slug,s.date,s.endDate,null,signal,{eventId:match?.id})
+  if (days.size) return 'occupied'
+  if (await changeHold(env.BUCKET,order,true,signal) === 'occupied') return 'occupied'
+  if (match) {
+    // Never start a checkout against a manually matched or replaced event
+    // that automatic settlement cannot subsequently verify and release.
+    const owner = match.extendedProperties?.private?.reservation
+    if (owner && owner !== order.reference) return 'changed'
+    if (match.id === id && owner !== order.reference) return 'changed'
+    if (order.paymentMethod === 'direct' && match.id !== id) return 'changed'
+    await env.BUCKET.put(marker, match.id)
+    return
+  }
+  // From here on even a timeout can mean the write succeeded. Retain the
+  // hold and retry only with this order's deterministic event ID.
   signal.throwIfAborted()
   let response = await fetch(url + '?sendUpdates=none', {method:'POST', headers, signal, body: JSON.stringify(event)})
   if (response.status === 409) response = await fetch(url + '/' + id, {headers, signal})
   if (!response.ok) throw Error('Google-Kalender: HTTP ' + response.status)
   const saved = await response.json()
-  if (saved.status === 'cancelled' || saved.start?.date !== s.date || saved.end?.date !== date.end.date || saved.id !== id || saved.extendedProperties?.private?.reservation !== order.reference) throw Error('Kalendereintrag nicht bestätigt')
+  if (!matches(saved) || saved.id !== id || saved.extendedProperties?.private?.reservation !== order.reference) throw Error('Kalendereintrag nicht bestätigt')
   await env.BUCKET.put(marker, id)
 }
-module.exports = {resolveCalendarId,googleDays,blockedDays,ensureReservationEvent:reserveWithHold,changeHold}
+module.exports = {resolveCalendarId,googleDays,blockedDays,ensureReservationEvent,changeHold}
 
 async function updatePaidCalendar(env, order, paid) {
-  const marker = await env.BUCKET.head('google-events/' + order.reference)
+  const marker = await env.BUCKET.get('google-events/' + order.reference)
   if (!marker) throw Error('Kalenderreservierung fehlt')
   const id = 'ab' + order.reference.split('-').slice(1).join('').toLowerCase()
+  if (await marker.text() !== id) throw Error('Abweichender Kalendereintrag')
   const url = 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(env.bookingCalendarId) + '/events/' + id
   const signal = AbortSignal.timeout(15000)
   const token = await accessToken(JSON.parse(env.GOOGLE_CALENDAR_SERVICE_ACCOUNT), signal)
   const headers = {Authorization:'Bearer ' + token,'Content-Type':'application/json'}
   const found = await fetch(url,{headers,signal})
-  if (!paid && [404,410].includes(found.status)) return
+  // A 404 can also mean lost access. Require positive deletion evidence.
+  if (!paid && found.status === 410) return
   if (!found.ok) throw Error('Kalendereintrag nicht lesbar')
   const event = await found.json()
   if (!paid && event.status === 'cancelled') return

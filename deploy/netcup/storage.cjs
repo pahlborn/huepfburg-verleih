@@ -2,6 +2,16 @@ const { randomUUID } = require('node:crypto')
 
 function bookingStore(db) {
   return {
+    // One-time bootstrap per castle. VARBINARY key range, exclusive upper
+    // bound immediately after "orders/". Only read within the selected mode.
+    async legacyOrders(test) {
+      const prefix = test ? 'test/orders' : 'live/orders'
+      const [rows] = await db.execute(
+        'SELECT body FROM booking_objects WHERE object_key >= ? AND object_key < ?',
+        [prefix + '/', prefix + '0']
+      )
+      return rows.map(row => JSON.parse(row.body.toString('utf8')))
+    },
     async head(key) {
       const [rows] = await db.execute('SELECT etag FROM booking_objects WHERE object_key = ?', [key])
       return rows[0] || null
@@ -9,7 +19,8 @@ function bookingStore(db) {
     async get(key) {
       const [rows] = await db.execute('SELECT body, etag FROM booking_objects WHERE object_key = ?', [key])
       if (!rows.length) return null
-      return { etag: rows[0].etag, json: () => JSON.parse(rows[0].body.toString('utf8')) }
+      const text = () => rows[0].body.toString('utf8')
+      return { etag: rows[0].etag, text, json: () => JSON.parse(text()) }
     },
     async put(key, body, { onlyIf } = {}) {
       const etag = randomUUID()

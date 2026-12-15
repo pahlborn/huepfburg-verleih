@@ -29,6 +29,11 @@ async function fixture(t) {
         delete faults.insert
         throw Error('Simulierter Speicherausfall')
       }
+      if (faults.reserveWrite && sql.startsWith('UPDATE') && params[2].startsWith('test/orders/')
+          && JSON.parse(params[0]).status==='reserviert') {
+        delete faults.reserveWrite
+        throw Error('Simulierter Ausfall vor Speicherung der Reservierung')
+      }
       if (faults.release && sql.startsWith('UPDATE') && params[2].startsWith('test/holds/')) {
         delete faults.release
         throw Error('Simulierter Ausfall bei interner Freigabe')
@@ -66,9 +71,13 @@ async function fixture(t) {
         const event={...JSON.parse(init.body),etag:'v1'}
         if(events.some(e=>event.id===e.id)) return new Response(null,{status:409})
         events.push(event)
+        if(faults.lostInsertReply) throw Error('POST ausgeführt, Antwort verloren')
         return Response.json(event)
       }
-      if(url.pathname.endsWith('/events')) return Response.json({accessRole:'writer',items:events})
+      if(url.pathname.endsWith('/events')) {
+        if(faults.calendarRead) return new Response(null,{status:503})
+        return Response.json({accessRole:'writer',items:faults.stale ? [] : events})
+      }
       const event=events.find(e=>url.pathname.endsWith('/'+e.id))
       if(!event) return new Response(null,{status:404})
       if(init.method==='PATCH' || init.method==='DELETE'){
@@ -103,7 +112,12 @@ async function fixture(t) {
     }
     throw Error('Unerwarteter Aufruf')
   })
-  const {default:site}=await import(pathToFileURL(resolve(root,'booking-site.mjs')))
+  const workerURL=pathToFileURL(resolve(root,'booking-site.mjs'))
+  let {default:site}=await import(workerURL)
+  // Recreate the worker module, retaining only the external doubles and backing store.
+  async function restart() {
+    site=(await import(workerURL.href+'?restart='+randomUUID())).default
+  }
   const call=(path,body)=>site.fetch(new Request(origin+path,body===undefined?{}:{
     method:'POST',headers:{Origin:origin},body:JSON.stringify(body)
   }),env)
@@ -148,7 +162,7 @@ async function fixture(t) {
     assert.equal(new Set(mails.map(m=>m.messageId)).size,2)
     assert.deepEqual(await queue(),[])
   }
-  return {call,book,order,dates,env,status,webhook,orders,queue,checkPaid,events,payments,posts,mails,attempts,faults}
+  return {call,book,order,dates,env,restart,status,webhook,orders,queue,checkPaid,events,payments,posts,mails,attempts,faults}
 }
 
 async function start(t) {
@@ -536,4 +550,262 @@ test('Testkalender · ungültige oder gemischte Konfiguration blockiert vor jede
   assert.equal((await f.book({...f.order,paymentMethod:'reserve'})).status,503)
   assert.equal(fetch.mock.callCount(),before)
   assert.deepEqual(f.orders(),[])
+})
+
+function effects(f) {
+  return {
+    reservations:f.orders().filter(o=>o.status==='reserviert').length,
+    events:f.events.length, attempts:f.attempts.length, mails:f.mails.length,
+    checkouts:f.posts.length
+  }
+}
+
+for (const [id,paymentMethod] of [['D05','reserve'],['D06','direct']]) {
+  test(id+' · Anfrage vor weiterem Auftrag bei veralteter Kalenderliste',async t=>{
+    const f=await fixture(t)
+    const first={...f.order,paymentMethod:'reserve'}
+    assert.equal((await f.book(first)).status,200)
+    f.faults.stale=true
+    const second=await f.book({...first,key:randomUUID(),paymentMethod})
+    const actual={status:second.status,...effects(f)}
+    t.diagnostic(JSON.stringify(actual))
+    assert.deepEqual(actual,{status:409,reservations:1,events:1,attempts:2,mails:2,checkouts:0})
+  })
+}
+
+const routes=['reserve','direct']
+function submission(f,paymentMethod,from=30,to=from,slug='mini-zirkus') {
+  const daily=slug==='partyburg'?19900:16900
+  return {...f.order,key:randomUUID(),paymentMethod,
+    selection:{...f.order.selection,slug,date:day(from),endDate:day(to)},
+    totalCents:daily+(to-from)*daily*7/10}
+}
+
+function singleWinner(f,method) {
+  const direct=method==='direct'
+  assert.deepEqual(effects(f),{reservations:1,events:1,attempts:direct?0:2,mails:direct?0:2,checkouts:direct?1:0})
+  const ref=f.orders().find(o=>o.status==='reserviert').reference
+  assert.equal(f.events[0].extendedProperties.private.reservation,ref)
+  if(direct) assert.equal(f.payments[0].metadata.reference,ref)
+  else assert.ok(f.mails.every(m=>m.subject.includes(ref)))
+  return ref
+}
+
+for(const first of routes) for(const second of routes) {
+  for(const parallel of [false,true]) for(const stale of [false,true]) {
+    const variant=[first,second,parallel?'parallel':'versetzt',stale?'veraltet':'aktuell']
+    test('PK04-R01 · '+variant.join(' · '),async t=>{
+      const f=await fixture(t)
+      f.faults.stale=stale
+      const orders=[submission(f,first),submission(f,second)]
+      const results=parallel ? await Promise.all(orders.map(f.book))
+        : [await f.book(orders[0]),await f.book(orders[1])]
+      const codes=results.map(r=>r.status)
+      assert.deepEqual([...codes].sort(),[200,409])
+      if(!parallel) assert.equal(codes[0],200)
+      singleWinner(f,orders[codes.indexOf(200)].paymentMethod)
+      assert.deepEqual((await f.dates()).days,[orders[0].selection.date])
+    })
+  }
+}
+
+for(const method of routes) {
+  test('PK04-R02 · '+method+' · Randtage, Einschluss, Nachbarn und andere Burg',async t=>{
+    const f=await fixture(t)
+    f.faults.stale=true
+    const other=method==='direct'?'reserve':'direct'
+    assert.equal((await f.book(submission(f,method,30,32))).status,200)
+    for(const [a,b] of [[29,30],[32,33],[31,31],[29,33]]) {
+      assert.equal((await f.book(submission(f,other,a,b))).status,409)
+      singleWinner(f,method)
+    }
+    assert.deepEqual((await f.dates()).days,[day(30),day(31),day(32)])
+    for(const n of [29,33]) assert.equal((await f.book(submission(f,other,n))).status,200)
+    assert.equal((await f.book(submission(f,other,30,32,'partyburg'))).status,200)
+    assert.equal(f.events.length,4)
+  })
+
+  test('PK04-R03 · '+method+' · Antwort verloren und identischer Wiederanlauf',async t=>{
+    const f=await fixture(t)
+    const order=submission(f,method)
+    assert.equal((await f.book(order)).status,200)
+    const reference=singleWinner(f,method)
+    await f.restart()
+    f.faults.stale=true
+    const retry=await f.book(order)
+    assert.equal(retry.status,200)
+    const receipt=method==='direct'?await f.status(order):await retry.json()
+    assert.equal(receipt.reference,reference)
+    assert.equal((await f.book({...order,values:{...order.values,notes:'geändert'}})).status,409)
+    assert.equal(f.orders().length,1)
+    assert.equal(singleWinner(f,method),reference)
+  })
+
+  test('PK04-R03 · '+method+' · identischer Doppelstart',async t=>{
+    const f=await fixture(t)
+    f.faults.stale=true
+    const order=submission(f,method)
+    const replies=await Promise.all([f.book(order),f.book(order)])
+    assert.ok(replies.some(r=>r.status===200))
+    assert.ok(replies.every(r=>[200,503].includes(r.status)))
+    assert.equal((await f.book(order)).status,200)
+    assert.equal(f.orders().length,1)
+    singleWinner(f,method)
+  })
+
+  for(const fault of ['insert','calendarRead','lostInsertReply']) {
+    test('PK04-R04 · '+method+' · '+fault+' und Neustart',async t=>{
+      const f=await fixture(t)
+      const order=submission(f,method)
+      f.faults[fault]=fault==='insert'?'test/holds/':true
+      assert.equal((await f.book(order)).status,503)
+      const lost=fault==='lostInsertReply'
+      assert.equal(f.events.length,lost?1:0)
+      assert.equal(f.posts.length,0)
+      assert.equal(f.attempts.length,0)
+      delete f.faults[fault]
+      await f.restart()
+      if(lost) {
+        f.faults.stale=true
+        assert.equal((await f.book(submission(f,'direct'))).status,409)
+        assert.deepEqual((await f.dates()).days,[order.selection.date])
+        f.faults.stale=false
+      }
+      assert.equal((await f.book(order)).status,200)
+      singleWinner(f,method)
+    })
+  }
+
+  for(const changed of [false,true]) {
+    const markerCase=changed?'fremde Referenz':'eigene Referenz'
+    test('PK04-R04 · '+method+' · Statusausfall nach Kalendereintrag, veraltete Liste, '+markerCase,async t=>{
+      const f=await fixture(t)
+      const order=submission(f,method)
+      f.faults.reserveWrite=true
+      assert.equal((await f.book(order)).status,503)
+      assert.equal(f.faults.reserveWrite,undefined)
+      const [saved]=f.orders()
+      assert.equal(saved.status,'ausstehend')
+      assert.ok(await f.env.BUCKET.head('google-events/'+saved.reference))
+      assert.deepEqual(effects(f),{reservations:0,events:1,attempts:0,mails:0,checkouts:0})
+      await f.restart()
+      f.faults.stale=true
+      assert.equal((await f.book(submission(f,'reserve'))).status,409)
+      if(changed) {
+        f.events[0].extendedProperties.private.reservation='TEST-'+randomUUID().toUpperCase()
+        assert.ok([409,503].includes((await f.book(order)).status))
+        assert.deepEqual(effects(f),{reservations:0,events:1,attempts:0,mails:0,checkouts:0})
+        assert.deepEqual((await f.dates()).days,[order.selection.date])
+        f.events[0].extendedProperties.private.reservation=saved.reference
+      }
+      assert.equal((await f.book(order)).status,200)
+      assert.equal(singleWinner(f,method),saved.reference)
+    })
+  }
+
+  test('PK04-R04 · '+method+' · externe Kalendersperre ohne lokalen Auftrag',async t=>{
+    const f=await fixture(t)
+    f.events.push({summary:'[ALLE] GESPERRT',start:{date:day(30)},end:{date:day(31)}})
+    assert.equal((await f.book(submission(f,method))).status,409)
+    assert.deepEqual(effects(f),{reservations:0,events:1,attempts:0,mails:0,checkouts:0})
+  })
+
+  for(const state of ['expired','failed','canceled']) {
+    test('PK04-R05 · '+state+' · Ersatz per '+method+' und verspätete Rückmeldung',async t=>{
+      const f=await start(t)
+      f.faults.timeout=true
+      assert.equal((await f.status()).payment,'unknown')
+      await f.restart()
+      f.faults.stale=true
+      assert.equal((await f.book(submission(f,method))).status,409)
+      const old=singleWinner(f,'direct')
+      f.faults.timeout=false
+      f.payment.status=state
+      assert.equal((await f.status()).status,'aufgehoben')
+      assert.deepEqual((await f.dates()).days,[])
+      assert.equal((await f.book(submission(f,method))).status,200)
+      const replacement=f.events[0].extendedProperties.private.reservation
+      assert.notEqual(replacement,old)
+      const before=effects(f)
+      assert.equal((await f.webhook()).status,200)
+      f.payment.status='paid'
+      await f.webhook()
+      assert.equal((await f.status()).payment,'unknown')
+      assert.equal((await f.book(submission(f,'reserve'))).status,409)
+      assert.deepEqual(effects(f),before)
+      assert.equal(f.events[0].extendedProperties.private.reservation,replacement)
+      assert.deepEqual((await f.dates()).days,[f.order.selection.date])
+    })
+  }
+}
+
+for(const legacyArray of [false,true]) {
+  test('PK04-R04 · Altanfrage '+(legacyArray?'mit zusätzlicher Altsperre':'ohne Sperrliste'),async t=>{
+    const f=await fixture(t)
+    const store=f.env.BUCKET
+    const reference='TEST-'+randomUUID().toUpperCase()
+    const {selection:s,values:v}=f.order
+    await store.put('test/orders/'+'a'.repeat(64),JSON.stringify({reference,s,v,test:true,status:'reserviert'}))
+    if(legacyArray) await store.put('test/holds/'+s.slug,JSON.stringify([
+      {reference:'TEST-'+randomUUID().toUpperCase(),date:day(31),endDate:day(31)}
+    ]))
+    f.faults.stale=true
+    assert.equal((await f.book(submission(f,'direct'))).status,409)
+    if(legacyArray) assert.equal((await f.book(submission(f,'reserve',31))).status,409)
+    assert.deepEqual(effects(f),{reservations:1,events:0,attempts:0,mails:0,checkouts:0})
+    assert.equal((await f.book(submission(f,'reserve',32))).status,200)
+    await f.restart()
+    assert.deepEqual((await f.dates()).days,legacyArray?[day(30),day(31),day(32)]:[day(30),day(32)])
+  })
+}
+
+for (const variant of ['zusätzliche Sperre','GESPERRT','GESPERRT bei veralteter Liste','transparent']) {
+  test('PK04-R04 · Wiederanlauf nach POST mit '+variant,async t=>{
+    const f=await fixture(t)
+    f.faults.lostInsertReply=true
+    assert.equal((await f.book(f.order)).status,503)
+    f.faults.lostInsertReply=false
+    const saved=structuredClone(f.events[0])
+    if (variant==='zusätzliche Sperre') {
+      f.events.push({id:'other',summary:'[ALLE] GESPERRT',start:saved.start,end:saved.end})
+    } else if (variant==='transparent') f.events[0].transparency='transparent'
+    else f.events[0].summary='[MINI] GESPERRT'
+    f.faults.stale=variant.endsWith('Liste')
+    await f.restart()
+    const before=effects(f)
+    assert.ok([409,503].includes((await f.book(f.order)).status))
+    assert.deepEqual(effects(f),before)
+    f.faults.stale=true
+    assert.equal((await f.book(submission(f,'reserve'))).status,409)
+    f.events.splice(0,f.events.length,saved)
+    f.faults.stale=false
+    assert.equal((await f.book(f.order)).status,200)
+    singleWinner(f,'direct')
+  })
+}
+
+test('PK04-R04 · Manuelle Fremd-ID ist kein automatisch lösbarer Checkout-Termin',async t=>{
+  const f=await fixture(t)
+  f.faults.calendarRead=true
+  assert.equal((await f.book(f.order)).status,503)
+  f.faults.calendarRead=false
+  const [{reference}]=f.orders()
+  f.events.push({id:'manual',summary:'[MINI] RESERVIERT · Test',description:reference,
+    start:{date:day(30)},end:{date:day(31)}})
+  assert.equal((await f.book(f.order)).status,409)
+  f.faults.stale=true
+  assert.equal((await f.book(submission(f,'reserve'))).status,409)
+  assert.deepEqual(effects(f),{reservations:0,events:1,attempts:0,mails:0,checkouts:0})
+})
+
+test('PK04-R05 · Fehlende Leseberechtigung oder verschwundener Termin ist keine sichere Löschung',async t=>{
+  const f=await start(t)
+  const saved=f.events.pop()
+  f.payment.status='expired'
+  assert.equal((await f.webhook()).status,503)
+  await f.restart()
+  assert.equal((await f.book(submission(f,'reserve'))).status,409)
+  f.events.push(saved)
+  assert.equal((await f.webhook()).status,200)
+  assert.equal((await f.book(submission(f,'reserve'))).status,200)
 })
