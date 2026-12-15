@@ -7,8 +7,8 @@ import {randomUUID} from 'node:crypto'
 import {reviewFixture, origin, day} from './fixture.mjs'
 
 const {chromium}=createRequire(import.meta.url)('playwright')
-for (const width of [360,1366]) {
-  test('TC-005/006/007/009 · packaged UI '+width+'px', async t=>{
+for (const own of [false,true]) for (const width of [360,1366]) {
+  test((own?'A04-03 · ':'')+'TC-005/006/007/009 · packaged UI '+width+'px', async t=>{
     const f=await reviewFixture(t)
     const browser=await chromium.launch({executablePath:process.env.CHROMIUM || '/usr/bin/chromium'})
     t.after(()=>browser.close())
@@ -41,6 +41,8 @@ for (const width of [360,1366]) {
       assert.ok(reference)
       return reference
     }
+    if (own) f.order.values.surface='hartflaeche'
+    if (own) f.order.values.notes='Eigene Absicherung <b>prüfen</b>'
     const accepted=await reserve(30)
     const rejected=await reserve(37)
     const admin=await context.newPage()
@@ -59,6 +61,15 @@ for (const width of [360,1366]) {
     assert.equal(f.token(),undefined)
     assert.equal(f.posts.length,0)
     await card(accepted).getByRole('button',{name:'Freigeben'}).click()
+    if (own) {
+      // A04-03 · no implicit approval, escaped notes, persisted decision.
+      await admin.getByText('Bitte prüfen und bestätigen Sie zuerst die Eigenlösung.').waitFor()
+      assert.equal(f.token(),undefined)
+      await card(accepted).getByText(/Eigene Absicherung <b>prüfen/).waitFor()
+      await card(accepted).getByRole('checkbox').check()
+      await card(accepted).getByRole('button',{name:'Freigeben'}).click()
+      await card(accepted).getByText(/Eigenlösung geprüft und bestätigt durch admin/).waitFor()
+    }
     await card(accepted).getByText('Link ersetzen').waitFor()
     assert.ok(f.token())
     const invitation=origin+'/api/einladung#'+f.token()

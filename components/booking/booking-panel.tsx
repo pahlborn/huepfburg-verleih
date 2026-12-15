@@ -65,7 +65,7 @@ function Step({ number, title, children }: { number: number; title: string; chil
 }
 
 export function BookingPanel({ directAvailable, winter, mode, castle, bookedDates, today, initialDate, initialEndDate }: BookingPanelProps) {
-  const [paymentMethod,setPaymentMethod] = useState<'reserve'|'direct'>('reserve')
+  const [preferredPayment, setPaymentMethod] = useState<'reserve'|'direct'>('reserve')
   const [values, setValues] = useState<BookingFormValues>(emptyBookingForm)
   const [errors, setErrors] = useState<BookingFormErrors>({})
   const [reviewed, setReviewed] = useState('')
@@ -74,7 +74,7 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
   const locked = busy || unresolved
   const clearDialog = useRef<HTMLDialogElement>(null)
   const [notice, setNotice] = useState('')
-  const [receipt, setReceipt] = useState<{reference:string;mail:string} | null>(null)
+  const [receipt, setReceipt] = useState<{reference:string;mail:string;callRequested?:boolean;callPhone?:string} | null>(null)
   const attempt = useRef({key:'', payload:''})
 
   const [calendar, setCalendar] = useState({ days: bookedDates, winter })
@@ -89,6 +89,8 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
   const extrasForFulfilment = availableExtras(fulfilment)
   const activeExtras = sanitizeExtras(chosenExtras, fulfilment)
 
+  const ownSafety = values.surface === 'hartflaeche' && !activeExtras.includes('safety-set-2')
+  const paymentMethod = ownSafety ? 'reserve' : preferredPayment
   const rangeStatus = date ? getRangeSelectability(date, endDate || date, booked, today) : undefined
   const rangeOK = rangeStatus === 'ok'
   const price = useMemo(
@@ -110,6 +112,10 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
   function toggleExtra(id: string, on: boolean) {
     if (locked) return
     setReviewed('')
+    // Removing Set 2 or replacing it with Set 1 cancels the previous payment choice.
+    if (values.surface === 'hartflaeche' && ((id === 'safety-set-2' && !on) || (id === 'safety-set-1' && on))) {
+      setPaymentMethod('reserve')
+    }
     setChosenExtras(current => {
       const remaining = current.filter(entry => entry !== id && !(on && id.startsWith('safety-set-') && entry.startsWith('safety-set-')))
       return on ? [...remaining, id] : remaining
@@ -205,10 +211,13 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
 
   if (receipt) return (
     <section className="space-y-5 rounded-3xl bg-secondary p-6">
-      <h3 id="bestaetigt" tabIndex={-1} className="font-heading text-2xl font-semibold">Vielen Dank für Ihre Reservierung</h3>
+      <h3 id="bestaetigt" tabIndex={-1} className="font-heading text-2xl font-semibold">Vielen Dank für Ihre {ownSafety ? 'Anfrage' : 'Reservierung'}</h3>
       <p>{castle.name} · {selection?.date} bis {selection?.endDate}</p>
-      <p className="break-all">Reservierungsnummer {receipt.reference}</p>
+      <p className="break-all">{ownSafety ? 'Anfragenummer' : 'Reservierungsnummer'} {receipt.reference}</p>
       <p>Wir prüfen Ihre Angaben und melden uns mit unserer Entscheidung. Dies ist noch keine Buchungsbestätigung.</p>
+      {ownSafety && receipt.callRequested && (
+        <p>Bitte rufen Sie uns direkt{receipt.callPhone && ` unter ${receipt.callPhone}`} an, damit wir Ihre Lösung rechtzeitig besprechen können. Die Freigabe erfolgt erst nach unserer Prüfung.</p>
+      )}
       <p>Eingangsbestätigung per E-Mail: {receipt.mail}.</p>
 
     </section>
@@ -400,7 +409,7 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
           </FormField>
           {values.surface === 'hartflaeche' && <p role="status">Auf hartem Boden sind Fallschutz und eine geeignete Verankerung unbedingt erforderlich. {activeExtras.includes('safety-set-2') && 'Wir haben Safety-Set 2 für Sie ausgewählt.'}</p>}
           {values.surface === 'rasen' && <p role="status">Für Partyspaß und weiche Landungen empfehlen wir auf Rasen Safety-Set 1. {activeExtras.includes('safety-set-1') && 'Wir haben es für Sie ausgewählt.'}</p>}
-          <FormField name="notes" label="Hinweise zum Aufstellort" required={false} error={errors.notes}  hint={fulfilment === 'delivery' ? 'Zum Beispiel: Wie kommt unser Team vom Fahrzeug zur Aufbaufläche?' : 'Zum Beispiel: Was sollen wir bei der Vorbereitung für Ihren Aufbau berücksichtigen?'}>
+          <FormField name="notes" label="Hinweise zum Aufstellort" required={false} error={errors.notes}  hint={ownSafety ? 'Hier können Sie beschreiben, wie Sie die Hüpfburg verankern und für Fallschutz sorgen möchten.' : fulfilment === 'delivery' ? 'Zum Beispiel: Wie kommt unser Team vom Fahrzeug zur Aufbaufläche?' : 'Zum Beispiel: Was sollen wir bei der Vorbereitung für Ihren Aufbau berücksichtigen?'}>
             {(a11y) => (
               <textarea {...a11y} name="notes" rows={3} className={textareaClass} value={values.notes} onChange={(e) => update('notes', e.target.value)} />
             )}
@@ -483,12 +492,19 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
             <PriceSummary locked={locked} removeExtra={(id) => toggleExtra(id, false)} price={price} date={date} endDate={endDate} />
           </div>
           {price?.status === 'ok' && price.days > 1 && !values.business && <small>{privateOfferNote}</small>}
+          {ownSafety && (
+            <div role="status" className="space-y-2 rounded-xl bg-secondary p-4">
+              <p className="font-semibold">Anfrage ohne Sofortzahlung</p>
+              <p>Auf hartem Boden ohne Safety-Set 2 klären wir mit Ihnen, wie Sie für Verankerung und Fallschutz sorgen. Erst nach unserer Prüfung können Sie bezahlen und verbindlich buchen.</p>
+              <p>Unter „Hinweise zum Aufstellort“ können Sie Ihre Lösung beschreiben. Das ist freiwillig.</p>
+            </div>
+          )}
           {directAvailable && <fieldset disabled={locked} className="grid gap-3 rounded-xl border p-4">
             <legend className="px-1 font-heading font-semibold">Wie möchten Sie buchen?</legend>
             <label className="flex items-start gap-3"><input type="radio" name="payment" checked={paymentMethod === 'reserve'} onChange={() => setPaymentMethod('reserve')} />
               <span>Reservierung anfragen<small className="block">Wir prüfen Ihre Anfrage persönlich.</small></span></label>
-            <label className="flex items-start gap-3"><input type="radio" name="payment" checked={paymentMethod === 'direct'} onChange={() => setPaymentMethod('direct')} />
-              <span>Sofort online bezahlen<small className="block">Kartenzahlung mit Mollie. Mit erfolgreicher Zahlung ist Ihre Hüpfburg verbindlich gebucht. Im Testmodus wird kein Geld eingezogen.</small></span></label>
+            <label className="flex items-start gap-3"><input type="radio" name="payment" disabled={ownSafety} checked={paymentMethod === 'direct'} onChange={() => setPaymentMethod('direct')} />
+              <span className={ownSafety ? 'text-muted-foreground' : undefined}>Sofort online bezahlen{!ownSafety && <small className="block">Kartenzahlung mit Mollie. Mit erfolgreicher Zahlung ist Ihre Hüpfburg verbindlich gebucht. Im Testmodus wird kein Geld eingezogen.</small>}</span></label>
           </fieldset>}
           {notice && <p role="alert" className="text-destructive">{notice}</p>}
           {unresolved && !busy && (
@@ -498,7 +514,7 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
           )}
           <button type="submit" disabled={!selection || busy || price?.status !== 'ok' || price.totalCents == null}
             className="min-h-12 w-full rounded-full bg-primary px-4 py-3 font-heading font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
-            {busy ? 'Buchung wird gespeichert …' : unresolved ? 'Denselben Vorgang erneut aufrufen' : !confirmed ? 'Buchung prüfen' : paymentMethod === 'direct' ? 'Verbindlich buchen und Testzahlung starten' : mode === 'test' ? 'Testbuchung abschließen' : 'Zahlungspflichtig bestellen'}
+            {busy ? (ownSafety ? 'Anfrage wird gespeichert …' : 'Buchung wird gespeichert …') : unresolved ? 'Denselben Vorgang erneut aufrufen' : ownSafety ? (confirmed ? 'Anfrage senden' : 'Anfrage prüfen') : !confirmed ? 'Buchung prüfen' : paymentMethod === 'direct' ? 'Verbindlich buchen und Testzahlung starten' : mode === 'test' ? 'Testbuchung abschließen' : 'Zahlungspflichtig bestellen'}
           </button>
         </div>
       </aside>

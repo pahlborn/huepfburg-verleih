@@ -1,3 +1,4 @@
+const safety=require('safety')
 const { changeHold } = require('google-calendar')
 const apiRoot = 'https://api.mollie.com/v2/payments'
 const onlyNew = {onlyIf: new Headers({'If-None-Match': '*'})}
@@ -42,6 +43,9 @@ async function startCheckout(env, order, owner, token, origin) {
     await linkCheckout(env.BUCKET, owner, await recorded.json())
     return null // A previous checkout might no longer be payable.
   }
+  // Preserve recorded payments, but never start an unchecked attempt.
+  if(order.paymentMethod==='invitation' ? !await safety.valid(order) : safety.required(order))
+    throw Error('Eigenlösung vor Zahlungsstart prüfen')
   // Mollie caches idempotency keys for one hour. Never retry an old or
   // undated attempt as a new payment. This is NOT a reservation deadline.
   const age = Date.now() - order.checkoutStartedAt

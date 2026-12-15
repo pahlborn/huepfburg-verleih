@@ -76,8 +76,10 @@ def exercise(browser, width, mobile):
     cart.get_by_role("button", name="Gebläse-Schallschutz entfernen").click()
     expect(sound).not_to_be_checked()
     expect(total).to_have_text("301 €")
+    direct = cart.locator('[name=payment]').last
+    direct.check()
     submit.click()
-    expect(submit).to_have_text("Testbuchung abschließen")
+    expect(submit).to_have_text("Verbindlich buchen und Testzahlung starten")
     if mobile:
         remove.tap()
     else:
@@ -88,8 +90,14 @@ def exercise(browser, width, mobile):
         page.keyboard.press("Enter")
     expect(safety).not_to_be_checked()
     expect(total).to_have_text("169 €")
-    expect(submit).to_have_text("Buchung prüfen")
+    # A04-R1: previously selected direct payment must no longer apply.
+    expect(direct).not_to_be_checked()
+    expect(direct).to_be_disabled()
+    expect(submit).to_have_text("Anfrage prüfen")
+    expect(cart.get_by_text("Anfrage ohne Sofortzahlung")).to_be_visible()
     safety.check()
+    expect(direct).to_be_enabled()
+    expect(direct).not_to_be_checked()
     expect(total).to_have_text("301 €")
     expect(submit).to_have_text("Buchung prüfen")
     submit.click()
@@ -163,6 +171,64 @@ def exercise(browser, width, mobile):
         expect(submit).to_have_text("Buchung prüfen")
         expect(remove).to_be_enabled()
         expect(clear).to_be_enabled()
+        # A04-05: returning to the cart after a definitive conflict permits a
+        # new request. An ambiguous failure above must instead reuse its key.
+        remove.click()
+        submit.click()
+        expect(submit).to_have_text("Anfrage senden")
+        submit.click()
+        expect(submit).to_be_disabled()
+        assert posts[-1]["key"] != posts[-2]["key"]
+        assert posts[-1]["selection"]["extras"] == []
+        pending.pop().fulfill(json=dict(reference="TEST", mail="Test"))
+        expect(page.locator("#bestaetigt")).to_be_visible()
+    # A04-01/02/05: removing the set on grass keeps both payment paths.
+    page.goto(origin + "/faq/")
+    page.goto(url)
+    fill()
+    surface = page.locator("select[name=surface]")
+    surface.select_option("rasen")
+    direct.check()
+    cart.get_by_role("button", name="Safety-Set 1 entfernen").click()
+    expect(total).to_have_text("169 €")
+    expect(direct).to_be_checked()
+    surface.select_option("hartflaeche")
+    expect(total).to_have_text("301 €")
+    expect(direct).to_be_checked()
+    page.locator('[value="safety-set-1"]').check()
+    expect(direct).to_be_disabled()
+    expect(direct).not_to_be_checked()
+    safety.check()
+    expect(direct).to_be_enabled()
+    expect(direct).not_to_be_checked()
+
+    # A04-R1: go through the full customer flow with no note or a voluntary note.
+    direct.check()
+    submit.click()
+    remove.click()
+    expect(total).to_have_text("169 €")
+    expect(direct).to_be_disabled()
+    expect(cart.locator('[name=payment]').first).to_be_checked()
+    note = "Eigene Lösung" if mobile else ""
+    page.locator("textarea[name=notes]").fill(note)
+    expect(submit).to_have_text("Anfrage prüfen")
+    count = len(posts)
+    submit.click()
+    expect(submit).to_have_text("Anfrage senden")
+    assert len(posts) == count
+    assert cart.evaluate("el => el.scrollWidth <= el.clientWidth")
+    submit.click()
+    expect(submit).to_be_disabled()
+    assert len(posts) == count + 1
+    request = posts[-1]
+    assert request["key"] and request["key"] not in {post["key"] for post in posts[:-1]}
+    assert request["paymentMethod"] == "reserve" and request["totalCents"] == 16900
+    assert request["selection"]["extras"] == [] and request["values"]["notes"] == note
+    assert request["values"]["surface"] == "hartflaeche"
+    pending.pop().fulfill(json=dict(reference="TEST", mail="Test", callRequested=mobile, callPhone="0000"))
+    expect(page.locator("#bestaetigt")).to_have_text("Vielen Dank für Ihre Anfrage")
+    expect(page.get_by_text("Bitte rufen Sie uns direkt unter 0000 an")).to_have_count(int(mobile))
+    assert page.url == url
     assert not errors, errors
     page.close()
     print(width, "OK")
