@@ -92,7 +92,19 @@ const deadline = (id,title,day) => example(id,title,
   {cable:[part('K-1',1,{due:'2027-06-11'}),part('K-2',1,{state:'defect'})]},
   demand('cable',1),{asOf:day,to:at(44)})
 const second = {bought:'2027-03-15'}
+function continuousExample(id,title,description,second) {
+  return example(id,title,description,
+    {...baseStock('M'),M:[part('M-01'),part('M-02')]},rental('M'),{
+      bindings:[binding('A',8,14,item('M',1,'M-01')),binding('B',14,20,item('M',1,second))],
+    })
+}
 const warehouse = [
+  continuousExample('LAG-04-R1','Wechselnde freie Exemplare',
+    'Ab 14 Uhr wechselt die freie Burg. Für den gesamten Zeitraum fehlt ein Exemplar.','M-02'),
+  continuousExample('LAG-04-R1-F','Ein Exemplar bleibt frei',
+    'Beide Vorgänge binden M-01. M-02 bleibt durchgehend frei.','M-01'),
+  continuousExample('LAG-04-R1-U','Offene Inventarzuordnung',
+    'Für Vorgang B fehlt die Inventar-ID. Die Zuteilung bleibt offen.'),
   example('LAG-01','Kabeltrommeln im gemeinsamen Pool','Zwei im Set und zwei einzeln. Von vier benötigten Trommeln fehlt eine.',
     cables(),{offers:['pair'],extra:[item('cable',2)]}),
   example('LAG-01-T','Einsätze ohne Überschneidung','Zwei Trommeln für das Set bis 14 Uhr. Zwei einzeln ab 14 Uhr.',

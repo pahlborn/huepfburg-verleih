@@ -34,3 +34,9 @@ CHROMIUM=/pfad/zu/chromium python3 tests/lager-ui.py
 ```
 
 Die Browserprüfung benötigt Python mit Playwright und Chromium. Sie startet selbst einen temporären lokalen Server und prüft auch den Ausschluss anderer Dateien und schreibender Anfragen.
+
+## Durchgängige Verfügbarkeit bei Einzelverwaltung
+
+In **LAG-04-R1** ist je Abschnitt eine Burg frei. Bis 14 Uhr bindet A die Burg M-01, danach bindet B die Burg M-02. Für die Anfrage von 08 bis 20 Uhr bleibt kein gemeinsames Exemplar. Ende auf 14 Uhr vorziehen, um M-02 für den kürzeren Zeitraum zu sehen. In **LAG-04-R1-F** bleibt M-02 auch für den ganzen Einsatz frei. In **LAG-04-R1-U** fehlt die Zuordnung für B.
+
+„Frei“ zählt pro Zeitabschnitt. Bei Einzelverwaltung zeigen „Zuteilbar“ und „Fehlt“ in jeder Zeile denselben Wert für die Gesamtanfrage. Die Vorschau schneidet dafür die Mengen der geeigneten, geprüften und freien Inventar-IDs aller Abschnitte. Fehlende oder widersprüchliche Zuordnungen lassen das Ergebnis offen. Ersatz muss bei fehlender durchgängiger Verfügbarkeit ab Packbeginn eingeplant werden. Mengenartikel behalten ihre abschnittsweise Rechnung. Die Anzeige möglicher IDs reserviert kein Exemplar.

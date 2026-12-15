@@ -48,6 +48,13 @@ function article(row,s) {
   const unclear=row.segments.some(seg=>status(seg)==='warn')
   add(heading,'span',peak ? 'Größte Fehlmenge · '+peak : unclear ? 'Klärung nötig' : 'Kein Engpass',
     'badge '+(peak?'bad':unclear?'warn':''))
+  if (row.continuity) {
+    const {ids,refs,missing}=row.continuity
+    const availability=ids===null ? 'Zuordnung ungeklärt' : ids.length ? ids.join(', ') : 'kein Exemplar'
+    add(card,'p','Durchgehend verfügbar · '+availability+(refs.length?' · Beteiligte Vorgänge '+refs.join(', '):''),
+      ids===null || missing>0 ? 'warning' : '')
+    add(card,'small','„Frei“ gilt je Abschnitt. „Zuteilbar“ und „Fehlt“ gelten für die gesamte Anfrage.')
+  }
   if(row.sources.length) add(card,'small',row.sources.join(' / '))
   if(row.own) add(card,'p',row.gross+' benötigt · '+row.own+' durch geprüften Eigenanteil gedeckt')
   if(row.firstShortage!=null) add(card,'p','Ersatz ab '+stamp(row.firstShortage)+' · '+

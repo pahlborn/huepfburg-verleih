@@ -28,11 +28,17 @@ function slice(row, from, to) {
   const losses = row.losses.filter(l => active(l, from))
   const refs = unique(bindings.map(b => b.ref))
   const issues = []
+  const single = article?.mode === 'single'
+  const eligible = []
   const date = local(from).slice(0, 10)
   const bound = sum(bindings)
   let stock = 0, checked = 0, loss = 0
   let unknown = !row.known
   if (unknown) issues.push('Bestand unbekannt')
+  if (single && [...bindings,...losses].some(x => !x.part || x.qty !== 1)) {
+    unknown = true
+    issues.push('Inventarzuordnung ungeklärt')
+  }
   if (need == null) issues.push('Bedarf ungeklärt')
   if (bindings.some(b => b.to == null)) issues.push('Kontrolle und Freigabe nach Rückgabe offen')
   for (const b of bindings) {
@@ -42,7 +48,12 @@ function slice(row, from, to) {
     }
   }
   for (const p of parts) {
+    const held = sum(bindings.filter(b => b.part === p.id))
     if (p.state === 'expected' || p.state === 'retired' || p.bought > date) {
+      if (single && held) {
+        unknown = true
+        issues.push(p.id + ' · außerhalb des Bestands gebunden')
+      }
       issues.push(p.id + ' · ' + (states[p.state] || 'Eingang offen'))
       continue
     }
@@ -51,10 +62,13 @@ function slice(row, from, to) {
     if (test.checked) checked += p.qty
     else issues.push(p.id + ' · ' + test.inspectionLabel)
     if (p.state !== 'ready') issues.push(p.id + ' · ' + (states[p.state] || 'Zustand ungeklärt'))
-    const held = sum(bindings.filter(b => b.part === p.id))
-    if (held > p.qty) issues.push(p.id + ' · mehrfach zugeordnet')
+    if (held > p.qty) {
+      if (single) unknown = true
+      issues.push(p.id + ' · mehrfach zugeordnet')
+    }
     const blocked = Math.max(0, ...losses.filter(l => l.part === p.id).map(l => l.qty))
     const unavailable = p.state === 'ready' && test.checked ? blocked : p.qty
+    if (single && !held && !unavailable) eligible.push(p.id)
     loss += Math.max(0, Math.min(p.qty, unavailable) - held)
   }
   for (const l of losses) {
@@ -68,10 +82,27 @@ function slice(row, from, to) {
   const balance = stock - loss - bound
   const free = unknown ? null : Math.max(0, balance)
   const unclear = unknown || need == null
-  return {from, to, stock:unknown ? null : stock, checked:unknown ? null : checked,
+  return {from, to, ...(single ? {eligible:unknown ? null : eligible} : {}), stock:unknown ? null : stock, checked:unknown ? null : checked,
     loss:unknown ? null : loss, bound, free, need, refs, issues:unique(issues),
     assigned:unclear ? null : Math.min(free, need),
     missing:unclear ? null : Math.max(0, need - balance)}
+}
+
+// Only the same identity can cover the entire rental. Preserve the local free
+// count for diagnosis, but never offer separate half-day units as one unit.
+function continuousAvailability(segments, need) {
+  const refs = unique(segments.flatMap(s => s.refs))
+  const known = segments.every(s => s.eligible !== null)
+  const ids = known ? segments[0].eligible.filter(id => segments.every(s => s.eligible.includes(id))) : null
+  const assigned = ids === null || need == null ? null : Math.min(ids.length, need)
+  const missing = assigned === null ? null : need - assigned
+  for (const segment of segments) {
+    segment.assigned = assigned
+    segment.missing = missing
+    if (!known) segment.issues.push('Durchgängige Inventarzuordnung ungeklärt')
+    else if (missing > 0) segment.issues.push('Zu wenige durchgängig verfügbare Exemplare')
+  }
+  return {ids, refs, assigned, missing}
 }
 
 export function preview(scenario, catalog) {
@@ -107,10 +138,12 @@ export function preview(scenario, catalog) {
     }
     const times = unique(points.filter(t => t != null && from <= t && t <= to)).sort((a,b) => a-b)
     const segments = times.slice(1).map((end,i) => slice(row, times[i], end))
+    const continuity = article?.mode === 'single' && line
+      ? continuousAvailability(segments, need) : null
     const firstShortage = segments.find(s => s.missing > 0)?.from ?? null
     const knownLead = [leadHours,checkHours].every(h => Number.isFinite(h) && h >= 0)
     const orderBy = firstShortage == null || !knownLead ? null : firstShortage - (leadHours + checkHours)*3600000
-    return {...row, segments, firstShortage, orderBy}
+    return {...row, segments, continuity, firstShortage, orderBy}
   })
   return {rows, issues:list.issues, ownSafety:list.ownSafety}
 }
