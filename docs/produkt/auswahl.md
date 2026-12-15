@@ -65,7 +65,15 @@
 
 **Untergrund und Bestand** · Kunde nennt Untergrund. Set bestimmen, verfügbare Teile binden, Rest klären.
 
-**Softwarestand** · Das [Formular](../../components/booking/booking-panel.tsx) wählt Set 1 auf Rasen und Set 2 auf Hartfläche automatisch vor. Beide sind abwählbar. Eine vollständige Mengenprüfung fehlt.
+**Softwarestand** · Das [Formular](../../components/booking/booking-panel.tsx) wählt Set 1 auf Rasen und Set 2 auf Hartfläche automatisch vor. Beide sind abwählbar. Entfernen und Leeren aktualisieren den Preis sofort. Der Auftrag enthält nur das gewählte Zubehör. Die gemeinsame Mengenprüfung ist noch offen.
+
+### A04 · Eigene Absicherung auf Hartfläche
+
+1. **Auswahl** · Ohne Set 2 wechselt eine zuvor gewählte Sofortzahlung zur Anfrage. Unter „Hinweise zum Aufstellort“ können Kunden ihre Lösung freiwillig beschreiben. Auch eine alte direkte API-Anfrage läuft durch die [Anfrageprüfung](../../worker/service.js). Bei fehlendem Prüfdienst bleibt der Zahlungsweg gesperrt.
+2. **Eingang** · Die Burg wird vorgemerkt. Frist, Erinnerungen und Vorbereitung folgen [PK-07](#pk-07). Bei weniger als drei Berliner Kalendertagen bis zur geplanten Übergabe bitten wir um einen Anruf. Genau drei Tage lösen diese Bitte nicht aus. Die Vorbereitungsgrenze gilt unabhängig davon.
+3. **Prüfung** · Der Vermieter sieht Untergrund, Zeitraum, Wunschzeit, Burg, Zubehör, Preis und Hinweise. Vor der Freigabe muss die berechtigte Person die Eignung der konkreten Eigenlösung ausdrücklich bestätigen. Telefonat und Text allein genügen nicht. Offenlassen und Ablehnen bleiben möglich.
+4. **Entscheidung** · [PK-08](#pk-08) speichert die Entscheidung mit Bearbeiter, Serverzeit und Auswahlbezug. [PK-09](#pk-09) lädt erst danach zur Zahlung ein. Erst der ausdrückliche Zahlungsstart öffnet den Checkout. Preis, Zubehör und Belegung werden vor Freigabe und Start erneut geprüft.
+5. **Änderung und Bestand** · Bereits eingereichte Vorgänge sind unveränderlich. Eine geänderte Auswahl braucht eine eigene Anfrage mit neuer Prüfung. Bestehende Belegungen bleiben geschützt. Bei abweichendem gespeicherten Stand sperrt der Server den alten Link und verwirft die Bestätigung beim nächsten Prüflauf oder Linkaufruf. Laufende Zahlungen werden weiter abgeglichen. Altreservierungen ohne Prüfablauf erscheinen nur zur persönlichen Klärung, ohne automatische Freigabe oder neue Einladung.
 
 **Fachregel** · Set 1 auf Rasen empfehlen, Set 2 auf Hartfläche abwählbar vorauswählen. Die Eignung eigener Ausrüstung separat prüfen.
 

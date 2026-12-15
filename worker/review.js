@@ -1,3 +1,4 @@
+const safety=require('safety')
 // TEST only. The existing V2 order is the single decision record. Persist
 // intent before I/O, then repair unfinished effects by their stable IDs.
 const {createClock,tickClock,replanClock}=require('review-clock')
@@ -49,9 +50,22 @@ function permitted(actor,order) {
 }
 async function listing(env,actor) {
   const items=[]
-  for(const {order} of await env.BUCKET.reviews()) {
+  for(const {order} of await env.BUCKET.reviews(true)) {
+    // Pre-review reservations are read-only. Do not invent a decision or replay their effects.
+    if(!order.review) {
+      items.push({...summary({...order,review:{phase:'legacy'}}),actions:[],conflict:null,
+        safety:{required:true,confirmed:false,surface:order.v.surface,notes:order.v.notes,timeSlot:order.v.timeSlot},
+        issues:['Altvorgang ohne Prüfnachweis zur Eigenlösung. Belegung und Zahlungsstand persönlich klären.']})
+      continue
+    }
     const r=order.review
     const issues=[]
+    const check=await safety.inspect(order)
+    const {surface,notes,timeSlot}=order.v
+    const stale=r.phase==='approved' && !await safety.valid(order)
+    if(!check.intact) issues.push('Auswahl geändert. Preis und Belegung mit einer neuen Anfrage prüfen.')
+    if(check.required && !check.confirmed) issues.push('Hartfläche ohne Safety-Set 2 · Prüfnachweis zur Eigenlösung fehlt.')
+    if(stale) issues.push('Einladung gesperrt. Prüflauf zur erneuten Prüfung ausführen.')
     if(r.receiptUnconfirmed) issues.push('Früheren Eingangsversand anhand der Versandmarker prüfen')
     if(r.receipt) issues.push('Eingangsversand prüfen')
     if(r.outbox.length) issues.push('Versand oder Kalenderhinweis offen')
@@ -65,7 +79,7 @@ async function listing(env,actor) {
       catch { issues.push('Belegung konnte nicht überprüft werden') }
     }
     items.push({...summary(order),revision:r.history.length,assigned:r.assigned,dueAt:r.clock.dueAt,issues,
-      conflict:blocked,actions:permitted(actor,order)})
+      safety:{...check,surface,notes,timeSlot},conflict:blocked,actions:stale?[]:permitted(actor,order)})
   }
   return json({items})
 }
@@ -103,7 +117,7 @@ async function flush(ctx) {
   }
   for(const e of [...r.outbox]) {
     signal.throwIfAborted()
-    if(e.kind==='invite' && Date.now()>=r.expiresAt) break
+    if(e.kind==='invite' && (Date.now()>=r.expiresAt || !await safety.valid(order))) break
     const to=e.to==='customer'?order.v.email.trim():e.to==='trusted'?env.REVIEW.trustedEmail:env.ORDER_RECIPIENT
     if(!e.mailDone && e.kind!=='entry') {
       try { e.mailDone=await sendNotice(env,order,e.id,to,e.subject,e.text+'\n\n'+order.reference)===accepted }
@@ -135,6 +149,7 @@ async function decide(ctx,actor,data) {
   const {order,env,signal,hash,save}=ctx
   const r=order.review
   const action=data.action
+  const decision={action,actor:actor.id}
   if(!permitted(actor,order).includes(action)) return changed()
   if(action==='claim') r.assigned=actor.id
   else if(action==='replan') {
@@ -149,12 +164,25 @@ async function decide(ctx,actor,data) {
     r.outbox=[{id:'absage',kind:'reject',to:'customer',subject:'Ihre Anfrage',
       text:'Vielen Dank für Ihre Anfrage. Leider können wir Ihnen diesen Termin nicht anbieten. Gerne prüfen wir einen anderen Termin für Sie.'}]
   } else {
+    const check=await safety.inspect(order)
+    if(!check.intact || (action==='replace' && !await safety.valid(order))) return changed()
+    if(action==='approve' && check.required &&
+       (data.safetyConfirmed!==true || data.selection!==check.selection || data.revision!==r.history.length))
+      return fail('Bitte die Eigenlösung für diese Auswahl ausdrücklich prüfen und bestätigen.')
     const ms=env.REVIEW.linkHours*3600000
     if(!Number.isFinite(env.REVIEW.linkHours) || !Number.isSafeInteger(ms) || ms<=0 ||
        !env.MOLLIE_TEST_KEY?.match(/^test_[A-Za-z0-9]+$/)) return fail('Zahlungsweg oder Linkfrist fehlt.',503)
     if(await conflict(env,order,signal)) return fail('Preis oder Belegung prüfen.')
     if(!permitted(actor,order).includes(action)) return changed()
     if(action==='replace' && data.revision!==r.history.length) return changed()
+    if(action==='approve') {
+      r.approvedSelection=check.selection
+      if(check.required) {
+        decision.selection=check.selection
+        decision.at=Date.now()
+        r.safety={confirmed:true,selection:check.selection,actor:actor.id,at:decision.at}
+      }
+    }
     const token=crypto.randomUUID()+crypto.randomUUID()
     if(r.tokenHash) (r.retired ||= []).push(r.tokenHash)
     r.tokenHash=await hash(token)
@@ -168,7 +196,7 @@ async function decide(ctx,actor,data) {
     delete r.receipt
     r.receiptUnconfirmed=true
   }
-  r.history.push({action,actor:actor.id,at:Date.now(),dueAt:r.clock.dueAt})
+  r.history.push({at:Date.now(),...decision,dueAt:r.clock.dueAt})
   await save()
   await flush(ctx)
   return null
@@ -237,6 +265,20 @@ async function handle(request,env,hooks) {
       if(!saved) throw Error('Überholter Prüfstand')
       record.etag=saved.etag
     }
+    // Retire stale invitations under the same lease, even on a status check.
+    // Never rewind a payment already in progress or release its hold.
+    const r=order.review
+    if(r.phase==='approved' && !await safety.valid(order)) {
+      if(r.tokenHash) (r.retired ||= []).push(r.tokenHash)
+      delete r.tokenHash
+      delete r.expiresAt
+      delete r.safety
+      delete r.approvedSelection
+      r.phase='pending'
+      r.outbox=r.outbox.filter(e=>e.kind!=='invite')
+      r.history.push({action:'invalidate',at:Date.now()})
+      await save()
+    }
     return fn({...hooks,owner,order,signal,save,env})
   })
   if(request.method!=='POST') return fail('Unbekannter Aufruf.',404)
@@ -261,7 +303,7 @@ async function handle(request,env,hooks) {
     const entry=(await rows()).find(({order:{review:r}})=>r.tokenHash===digest || r.retired?.includes(digest))
     if(!entry) return fail('Ungültige Einladung.',403)
     if(entry.order.review.tokenHash!==digest) return json({phase:'replaced'})
-    if(data.action==='status' && entry.order.review.phase==='approved' && Date.now()<entry.order.review.expiresAt)
+    if(data.action==='status' && entry.order.review.phase==='approved' && Date.now()<entry.order.review.expiresAt && await safety.valid(entry.order))
       return json(summary(entry.order))
     return run(entry.owner,ctx=>customer(ctx,data,digest))
   }

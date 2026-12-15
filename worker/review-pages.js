@@ -24,6 +24,7 @@ dd{margin:0;text-align:right;font-weight:600}
 a{color:#155798}
 button,input,.cta{font:inherit;min-height:46px;padding:.65rem 1rem;border-radius:.75rem;max-width:100%;margin:.5rem .5rem 0 0}
 input{display:block;width:100%;border:1px solid #566e86}
+input[type=checkbox]{display:inline-block;width:1.3rem;min-height:1.3rem;vertical-align:middle;margin:0 .5rem 0 0}
 button,.cta{display:inline-block;font-weight:bold;cursor:pointer;background:#155798;color:white;border:0;text-decoration:none}
 button:disabled{opacity:.55;cursor:wait}
 .primary,.cta{background:#ffcf42;color:#152949}
@@ -127,7 +128,7 @@ function run(admin) {
     button(section,'Aktualisieren',()=>send('list'))
     button(section,'Abmelden',()=>location.reload())
     if (!items.length) add(section,'p','Keine offenen Anfragen.')
-    const phases = {pending:'Prüfung offen', approved:'Freigegeben', paying:'Zahlung läuft',
+    const phases = {legacy:'Altvorgang',pending:'Prüfung offen', approved:'Freigegeben', paying:'Zahlung läuft',
       rejected:'Abgelehnt', expired:'Abgelaufen', booked:'Gebucht'}
     const actions = {
       approve:['Freigeben','Zahlungseinladung senden und Termin weiter halten?','primary'],
@@ -144,6 +145,21 @@ function run(admin) {
       add(card,'p',item.conflict===false?'Kein Konflikt erkannt':item.conflict?'Konflikt erkannt':'Konflikte ungeklärt',
         item.conflict===false?'':'warning')
       for (const issue of item.issues || []) add(card,'p',issue,'warning')
+      const check=item.safety
+      let proof
+      if (check) {
+        add(card,'p','Untergrund: '+({rasen:'Rasen',hartflaeche:'Hartfläche',sonstiges:'Sonstiges'}[check.surface] || check.surface)+' · Wunschzeit: '+check.timeSlot)
+        if (check.required) {
+          add(card,'p','Anmerkungen zur Anfrage: '+(check.notes || 'Keine Angaben'))
+          if (check.confirmed) add(card,'p','Eigenlösung geprüft und bestätigt durch '+check.actor+' am '+berlin(check.at))
+          else if (item.actions.includes('approve')) {
+            const label=add(card,'label')
+            proof=add(label,'input')
+            proof.type='checkbox'
+            label.append('Ich habe die Eigenlösung für diese Auswahl geprüft und bestätige ihre Eignung.')
+          }
+        }
+      }
       for (const action of item.actions) {
         if (!Object.hasOwn(actions,action)) continue
         const [label, warning, style] = actions[action]
@@ -154,6 +170,14 @@ function run(admin) {
         }
         button(card,label,()=>{
           const data = {reference:item.reference}
+          if (action==='approve' && proof) {
+            if (!proof.checked) {
+              alert.textContent='Bitte prüfen und bestätigen Sie zuerst die Eigenlösung.'
+              proof.focus()
+              return
+            }
+            Object.assign(data,{safetyConfirmed:true,selection:check.selection,revision:item.revision})
+          }
           if (action==='replace') data.revision=item.revision
           if (input) {
             data.dueAt = wallTime(input.value)

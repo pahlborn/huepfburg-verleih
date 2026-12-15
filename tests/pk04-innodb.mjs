@@ -17,7 +17,7 @@ const mysql = require('mysql2/promise')
 const origin = 'https://test.invalid'
 
 async function runWorker() {
-  const [{connection, privateKey}] = await once(process, 'message')
+  const [{connection, privateKey, actor}] = await once(process, 'message')
   const pool = mysql.createPool(connection)
   const store = require('./storage.cjs').bookingStore(pool)
   // Stop after the real SELECT, before either process can attempt the CAS.
@@ -48,7 +48,7 @@ async function runWorker() {
   const key=randomUUID()
   const reviewEnv={...env,PUBLIC_ORIGIN:origin,reviewCalendar:async()=>{},REVIEW:{
     clock:{preparationHours:8,handoverHour:8}, linkHours:24,
-    people:[{id:'reviewer',hash:createHash('sha256').update(key).digest('hex'),rights:['list','approve','reject']}]
+    people:[{id:actor,hash:createHash('sha256').update(key).digest('hex'),rights:['list','approve','reject']}]
   }}
   let event,deleted
   globalThis.fetch = async (target,init={}) => {
@@ -92,6 +92,7 @@ async function runWorker() {
     }),review || decision ? reviewEnv : env)
     const result={status:response.status,...counts}
     if (decision) result.deleted=deleted
+    if (decision?.action==='list') result.items=(await response.json()).items
     if (review) result.event=event
     process.send(result)
   }
@@ -116,15 +117,35 @@ async function submit(child,msg) {
 
 // Force both decision handlers past the same real lease SELECT. The first
 // two rounds also cover both possible winners with a delayed competing CAS.
-async function decisions(db,children) {
+async function decisions(db,children,restart) {
+  const safety=Boolean(restart)
   const store=require('./storage.cjs').bookingStore(db)
   for (let round=0;round<6;round++) {
-    const date=new Date(Date.now()+(60+round)*86400000).toISOString().slice(0,10)
-    const {event,...receipt}=await submit(children[0],{review:true,order:order(date,'reserve')})
+    const date=new Date(Date.now()+((safety?70:60)+round)*86400000).toISOString().slice(0,10)
+    const booking=order(date,'reserve')
+    if(safety) booking.values.surface='hartflaeche'
+    const {event,...receipt}=await submit(children[0],{review:true,order:booking})
     assert.deepEqual(receipt,{status:200,events:1,checkouts:0,mails:2})
     const reference=event.extendedProperties.private.reservation
     assert.ok(reference)
-    const commands=['approve','reject'].map(action=>({event,decision:{action,reference}}))
+    const quiet={events:0,checkouts:0,mails:0,deleted:0}
+    const actions=safety && round>=4 ? ['approve','approve'] : ['approve','reject']
+    const commands=actions.map(action=>({event,decision:{action,reference}}))
+    const list=async()=>{
+      const {items}=await submit(children[0],{event,decision:{action:'list'}})
+      return items.find(item=>item.reference===reference)
+    }
+    if(safety) {
+      // An old approval request without evidence may neither invite nor release.
+      assert.deepEqual(await submit(children[0],commands[0]),{status:409,...quiet})
+      const item=await list()
+      assert.equal(item.safety.required,true)
+      assert.equal(item.safety.confirmed,false)
+      assert.ok(item.safety.selection)
+      for(const {decision} of commands) if(decision.action==='approve') {
+        Object.assign(decision,{safetyConfirmed:true,selection:item.safety.selection,revision:item.revision})
+      }
+    }
     const snapshots=await Promise.all(children.map((child,i)=>
       submit(child,{...commands[i],parallel:'decision'})))
     assert.equal(typeof snapshots[0].etag,'string',JSON.stringify(snapshots))
@@ -139,30 +160,43 @@ async function decisions(db,children) {
     const winner=results.findIndex(r=>r.status===200)
     assert.notEqual(winner,-1,JSON.stringify(results))
     if (round<2) assert.equal(winner,round)
-    assert.deepEqual(results[winner],{status:200,events:0,checkouts:0,mails:1,deleted:winner})
-    const quiet={events:0,checkouts:0,mails:0,deleted:0}
+    const rejected=actions[winner]==='reject'
+    assert.deepEqual(results[winner],{status:200,events:0,checkouts:0,mails:1,deleted:Number(rejected)})
     assert.deepEqual(results[1-winner],{status:503,...quiet})
+    if(safety && round===5) {
+      // Replay both approvals in fresh processes using the persisted record.
+      children=await restart()
+      assert.deepEqual(await submit(children[winner],commands[winner]),{status:409,...quiet})
+    }
     assert.deepEqual(await submit(children[1-winner],commands[1-winner]),{status:409,...quiet})
     const rows=(await store.reviews()).filter(r=>r.order.reference===reference)
     assert.equal(rows.length,1)
     const {review,status}=rows[0].order
     assert.deepEqual(review.history.map(h=>h.action),[commands[winner].decision.action])
-    assert.equal(review.phase,winner?'rejected':'approved')
-    assert.equal(status,winner?'aufgehoben':'reserviert')
-    assert.equal(Boolean(review.tokenHash),winner===0)
+    assert.equal(review.phase,rejected?'rejected':'approved')
+    assert.equal(status,rejected?'aufgehoben':'reserviert')
+    assert.equal(Boolean(review.tokenHash),!rejected)
     const holds=JSON.parse(await (await store.get('test/holds/mini-zirkus')).text())
-    assert.equal(holds.entries.filter(e=>e.reference===reference).length,winner?0:1)
+    assert.equal(holds.entries.filter(e=>e.reference===reference).length,rejected?0:1)
+    if(safety && !rejected) {
+      const item=await list()
+      assert.equal(item.safety.confirmed,true)
+      assert.equal(item.safety.actor,'reviewer-'+winner)
+      assert.equal(item.safety.selection,commands[winner].decision.selection)
+      assert.ok(item.safety.at)
+    }
   }
-  console.log('TC-005/006 approve vs reject: ordered CAS 2/2, concurrent CAS 4/4')
+  if(safety) console.log('A04-07 approve vs reject: ordered CAS 2/2, concurrent CAS 2/2, simultaneous approvals 2/2')
+  else console.log('TC-005/006 approve vs reject: ordered CAS 2/2, concurrent CAS 4/4')
 }
 
 async function exercise(db,connection) {
   const privateKey = generateKeyPairSync('rsa',{modulusLength:2048}).privateKey.export({type:'pkcs8',format:'pem'})
   const workers = new Set()
-  async function start() {
+  async function start(actor='reviewer-0') {
     const child=fork(import.meta.filename,[root])
     workers.add(child)
-    assert.equal(await submit(child,{connection,privateKey}),'ready')
+    assert.equal(await submit(child,{connection,privateKey,actor}),'ready')
     return child
   }
   const rejected={status:409,events:0,checkouts:0,mails:0}
@@ -191,17 +225,23 @@ async function exercise(db,connection) {
     const [rows]=await db.execute("SELECT body FROM booking_objects WHERE object_key LIKE 'test/orders/%'")
     const saved=rows.map(r=>JSON.parse(r.body)).filter(o=>o.status==='reserviert')
     assert.deepEqual(saved.map(o=>o.s.date).sort(),dates)
-    await Promise.all(children.map(child=>{
+    const stop=group=>Promise.all(group.map(child=>{
       const done=once(child,'exit')
       child.send(null)
       return done
     }))
+    await stop(children)
     const fresh=await start()
     for (const date of dates) for (const method of ['request','direct']) {
       assert.deepEqual(await submit(fresh,{order:order(date,method)}),rejected)
     }
     console.log('PK04-R04 process restart 40/40')
-    await decisions(db,[fresh,await start()])
+    const reviewers=[fresh,await start('reviewer-1')]
+    await decisions(db,reviewers)
+    await decisions(db,reviewers,async()=>{
+      await stop(reviewers)
+      return Promise.all([start(),start('reviewer-1')])
+    })
   } finally {
     for (const child of workers) if (child.exitCode===null) child.kill()
   }

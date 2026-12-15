@@ -15,7 +15,14 @@ const json = (body,status=200) => Response.json(body,{status,headers:{'Cache-Con
 const fail = (message,status=400) => json({message},status)
 const money = cents => (cents/100).toLocaleString('de-DE',{minimumFractionDigits:2})+' EUR'
 const keyPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
-const hash = async text => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),v=>v.toString(16).padStart(2,'0')).join('')
+const {hash,required}=require('safety')
+function reviewReceipt(order) {
+  const {clock,receipt,receiptUnconfirmed}=order.review
+  const callRequested=clock.short || clock.personal
+  return json({reference:order.reference,test:order.test,callRequested,
+    ...(callRequested?{callPhone:clock.phone}:{}),
+    mail:receipt || receiptUnconfirmed?'Versand ausstehend':'zum Versand angenommen'})
+}
 async function read(bucket,key) {
   const object = await bucket.get(key)
   return object ? {value:await object.json(),etag:object.etag} : {value:null,etag:null}
@@ -69,6 +76,7 @@ async function receipt(env, order) {
     s.fulfilment === 'delivery' ? 'Lieferung mit Auf- und Abbau: ' + venue : 'Selbstabholung',
     'Wunschzeit: ' + siteConfig.timeSlots.find(slot => slot.value === v.timeSlot)?.label,
     'Untergrund: ' + siteConfig.surfaces.find(surface => surface.value === v.surface)?.label,
+    ...(required(order)?['Hartfläche ohne Safety-Set 2 · Wir müssen Ihre eigene Absicherung vor der Freigabe prüfen.']:[]),
     ...price.lines.map(line => line.label + ': ' + money(line.cents)),
     'Gesamtpreis: ' + money(price.totalCents), 'Kaution bei Übergabe: ' + money(price.depositCents),
   ].join('\n')
@@ -174,7 +182,9 @@ async function api(request, env, termsText) {
     if(typeof v[field]!==typeof initial || (typeof initial==='string' && v[field].length>1000)) return fail('Ungültige Formulardaten.')
   }
   if(Object.keys(validateBookingForm(v,s.fulfilment)).length||!Array.isArray(s.extras)||s.fulfilment==='delivery' && (v.otherDelivery?v.venuePostal:v.addressPostal)!==s.postalCode) return fail('Bitte Angaben und Zubehör prüfen.')
-  const direct = data.paymentMethod === 'direct'
+  const needsReview=required({v,s})
+  if(needsReview && (!test || !env.REVIEW)) return fail('Die persönliche Prüfung ist derzeit nicht verfügbar.',503)
+  const direct = !needsReview && data.paymentMethod === 'direct'
   if (!direct && test && env.reviewInvalid) return fail('Anfrageprüfung ist derzeit nicht verfügbar.',503)
   if (direct && !directAvailable) return fail('Sofortzahlung ist derzeit nicht verfügbar.',503)
   const digest=await hash(JSON.stringify(direct ? [s,v,data.totalCents,'direct'] : [s,v,data.totalCents])), owner=await hash(key)
@@ -218,7 +228,7 @@ async function api(request, env, termsText) {
       order = current.value
       if (order.digest !== digest) return fail('Bitte Bestellung erneut prüfen.',409)
       if (direct && order.status !== 'ausstehend') return checkoutResponse(false)
-      if (order.review) return json({reference:order.reference,test:order.test,mail:(order.review.receipt || order.review.receiptUnconfirmed)?'Versand ausstehend':'zum Versand angenommen'})
+      if (order.review) return reviewReceipt(order)
       if (!direct && order.status === 'reserviert') return reservationReceipt(env,order)
       if (order.status !== 'ausstehend') return fail('Vorgang bereits abgeschlossen.',409)
       if (!direct && test && env.REVIEW) review.initialize(order,env)
@@ -242,7 +252,7 @@ async function api(request, env, termsText) {
           etag=next.etag
         }
         await review.flush({order,env,signal,save,receipt,sendNotice})
-        return json({reference:order.reference,test:true,mail:(order.review.receipt || order.review.receiptUnconfirmed)?'Versand ausstehend':'zum Versand angenommen'})
+        return reviewReceipt(order)
       }
       return direct ? checkoutResponse(true) : reservationReceipt(env,order)
     })

@@ -1,3 +1,5 @@
+import safety from '../worker/safety.js'
+import {createHash} from 'node:crypto'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -12,6 +14,7 @@ function setup() {
     paymentMethod:'invitation',review:{phase:'paying'},status:'reserviert',
     price:{totalCents:16900,depositCents:10000},s:{date:'2027-06-01',endDate:'2027-06-01'},
     v:{email:'a@example.invalid'},checkoutStartedAt:Date.now(),checkoutOrigin:origin}
+  order.digest=createHash('sha256').update(JSON.stringify([order.s,order.v,order.price.totalCents])).digest('hex')
   const owner='a'.repeat(64), key='test/orders/'+owner
   const records=new Map()
   const store={
@@ -48,7 +51,7 @@ function setup() {
   function worker() {
     const module={exports:{}}
     runInNewContext(source,{module,Date,fetch,URL,Headers,AbortSignal,
-      require:()=>({changeHold:async(s,o,add)=>releases.push([o.reference,add])})})
+      require:name=>name==='safety'?safety:({changeHold:async(s,o,add)=>releases.push([o.reference,add])})})
     return module.exports
   }
   const check=(start=false)=>worker().invitationPayment(env,records.get(key).json(),owner,'demo',origin,updateCalendar,sendNotice,start)
