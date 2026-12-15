@@ -140,7 +140,9 @@ async function decide(ctx,actor,data) {
   else if(action==='replan') {
     if(!Number.isSafeInteger(data.dueAt) || !Number.isFinite(new Date(data.dueAt).getTime())) return changed()
     try { replanClock(r.clock,data.dueAt,Date.now()) } catch { return changed() }
-    r.outbox=[]
+    // Only the old deadline is obsolete. Keep due one-off notices and their
+    // original IDs so the mailer can distinguish refusal from uncertain delivery.
+    r.outbox=r.outbox.filter(e=>!['entry','reminder','extension'].includes(e.kind))
   } else if(action==='reject') {
     r.phase='rejected'
     r.release=true

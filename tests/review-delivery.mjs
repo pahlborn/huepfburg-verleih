@@ -79,3 +79,122 @@ for (const lost of [false,true]) {
     assert.equal((await f.dates()).days.length,1)
   })
 }
+
+const refused = to => ({to,error:{code:'EMESSAGE',command:'DATA',responseCode:451}})
+async function dayFour(t,kind,mode) {
+  const f = await open(t)
+  const day4 = f.clock.dueAt + 24*H
+  f.set(f.clock.dueAt)
+  assert.ok((await f.tick()).ok)
+  const to = kind==='trusted' ? f.env.REVIEW.trustedEmail : f.order.values.email
+  if(mode==='refused') f.faults.smtp=refused(to)
+  if(mode==='unknown') f.faults.smtp={to,accepted:true,error:{code:'ETIMEDOUT',command:'DATA'}}
+  f.set(day4)
+  assert.ok((await f.tick()).ok)
+  const id = f.attempts.find(m=>m.messageId.includes('-'+kind+'-') && m.messageId.includes(String(day4)))?.messageId
+  assert.ok(id)
+  const deliveries = () => f.mails.filter(m=>m.messageId===id && m.to.address===to).length
+  const attempts = () => f.attempts.filter(m=>m.messageId===id).length
+  const queued = () => f.orders()[0].review.outbox.some(e=>id.includes(e.id))
+  assert.equal(queued(),mode!=='success')
+  assert.equal(deliveries(),mode==='refused'?0:1)
+  f.set(day4+60000)
+  return {...f,day4,to,deliveries,attempts,queued}
+}
+
+for(const kind of ['trusted','delay']) {
+  for(const mode of ['control','refused','success','unknown']) {
+    test('A23/A24-R1 · '+kind+' · '+mode,async t=>{
+      const f=await dayFour(t,kind,mode==='control'?'refused':mode)
+      const replan=mode!=='control'
+      const dueAt=replan ? f.day4+60000+30*H : f.day4+24*H
+      if(replan) assert.equal((await f.admin('replan',f.reference,f.adminKey,{dueAt})).status,200)
+      await f.restart()
+      for(const at of [f.day4+60000,dueAt-24*H,dueAt-6*H,dueAt-H,dueAt,dueAt]) {
+        if(at<=f.day4) continue
+        f.set(at)
+        assert.ok((await f.tick()).ok)
+      }
+      assert.equal(f.deliveries(),1)
+      assert.equal(f.attempts(),['unknown','success'].includes(mode)?1:2)
+      assert.equal(f.queued(),mode==='unknown')
+      assert.equal(f.mails.filter(m=>m.to.address===f.env.REVIEW.trustedEmail).length,1)
+      assert.equal(f.mails.filter(m=>m.messageId.includes('-delay-')).length,3)
+      assert.equal(f.events.length,1)
+      assert.equal(f.posts.length,0)
+    })
+  }
+
+  for(const stop of ['preparation','reject']) {
+    test('A23/A24-R1 · '+kind+' · retry still refused before '+stop,async t=>{
+      const f=await dayFour(t,kind,'refused')
+      f.faults.smtp=refused(f.to)
+      const dueAt=f.clock.prepareAt
+      assert.equal((await f.admin('replan',f.reference,f.adminKey,{dueAt})).status,200)
+      assert.equal(f.queued(),true)
+      await f.restart()
+      if(stop==='reject') {
+        f.set(dueAt-60000)
+        assert.equal((await f.admin('reject',f.reference)).status,200)
+      }
+      f.set(dueAt)
+      await f.tick()
+      await f.tick()
+      assert.equal(f.deliveries(),0)
+      assert.equal(f.attempts(),2)
+      assert.equal(f.queued(),false)
+      assert.equal(f.mails.filter(m=>m.messageId.includes('-preparation-')).length,stop==='reject'?0:3)
+    })
+  }
+}
+
+for(const kind of ['reminder','extension']) {
+  test('A23/A24-R1 · discard superseded '+kind+' after refusal',async t=>{
+    const f=await open(t)
+    f.set(f.clock.dueAt-(kind==='reminder'?H:0))
+    f.faults.smtp=refused(f.env.ORDER_RECIPIENT)
+    await f.tick()
+    const [old]=f.orders()[0].review.outbox
+    assert.equal(old.kind,kind)
+    f.set(Date.now()+60000)
+    const dueAt=Date.now()+30*H
+    assert.equal((await f.admin('replan',f.reference,f.adminKey,{dueAt})).status,200)
+    await f.restart()
+    f.set(dueAt-H)
+    await f.tick()
+    assert.equal(f.attempts.filter(m=>m.messageId.includes(old.id)).length,1)
+    assert.equal(f.orders()[0].review.outbox.length,0)
+    assert.ok(f.mails.at(-1).messageId.includes('-reminder-'))
+  })
+}
+
+test('A23/A24-R1 · repeated replan preserves both due notices with original IDs',async t=>{
+  const f=await open(t)
+  f.set(f.clock.dueAt)
+  await f.tick()
+  f.set(f.clock.dueAt+24*H)
+  const send=f.env.sendBookingMail
+  const refusedIds=new Set()
+  f.env.sendBookingMail=(id,message)=>{
+    if(/-(delay|trusted)-/.test(id)) {
+      refusedIds.add(id)
+      f.faults.smtp=refused(message.to)
+    }
+    return send(id,message)
+  }
+  await f.tick()
+  assert.equal(refusedIds.size,2)
+  for(const hours of [30,36]) {
+    f.set(Date.now()+60000)
+    const dueAt=Date.now()+hours*H
+    assert.equal((await f.admin('replan',f.reference,f.adminKey,{dueAt})).status,200)
+    await f.restart()
+  }
+  f.env.sendBookingMail=send
+  await Promise.all([f.tick(),f.tick()])
+  await f.tick()
+  assert.equal(f.orders()[0].review.outbox.length,0)
+  for(const id of refusedIds) assert.equal(f.mails.filter(m=>m.messageId.startsWith('<'+id+'@')).length,1)
+  assert.equal(f.events.length,1)
+  assert.equal(f.posts.length,0)
+})
