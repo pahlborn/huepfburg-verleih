@@ -1,5 +1,7 @@
 # Hüpfburg-Verleih Ahlborn
 
+[Produktdokumentation · Kundenwege, Prozessketten und Prüffälle](docs/produkt/README.md)
+
 GitHub `main` ist der verbindliche Entwicklungszweig. Änderungen gehen über einen geprüften Pull Request zurück. Lokale Kopien sind temporär. Netcup dient als geschützte Testumgebung. Für HB-DEV-001 bleibt der PR bis zum Abgleich und zur Prüfung offen. Keine Produktivfreigabe.
 
 [Backlog E0–E11](BACKLOG.md) · [Integrationsauftrag](https://github.com/pahlborn/huepfburg-verleih/issues/2) · [Netcup-Testinstallation](deploy/netcup/README.md)
