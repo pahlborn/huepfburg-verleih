@@ -102,6 +102,11 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
       'Stand geändert. Bitte neu lesen und Auswahl prüfen.','VERSION')
     const o=create?{ref,version:0,status:'held',model:c.model,slot:c.slot,original:c.slot,
       clock:newClock(c.slot,at),weekends:{},accessories:'open',kit:false,lines:[],notices:[]}:structuredClone(previous)
+    if(create && c.r02) {
+      o.source=c.source??'phone'
+      if(c.workerClock) o.clock=structuredClone(c.workerClock)
+      o.originalClock=structuredClone(o.clock)
+    }
     check(Object.hasOwn(equipment,o.model) && active(o),'Modell oder Status prüfen.')
     check(at>=(o.updatedAt??at),'Zeit liegt vor der letzten Änderung.')
     const config=equipment[o.model]
@@ -112,9 +117,24 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
       check(at<o.slot.end,'Mietzeit bereits abgelaufen.')
       check(create || c.slot===undefined && c.model===undefined,'Zum Terminwechsel bitte die Umbuchung verwenden.')
       if (!create || c.mats!=null) check(text(c.reason),'Bitte einen Grund angeben.')
+      if (create && c.r02===true) o.r02=true
+      if (c.noise!==undefined) {
+        check(typeof c.noise==='boolean','Schallschutz prüfen.')
+        o.noise=c.noise
+      }
+      if (c.surface!==undefined) {
+        check(['rasen','hartflaeche','sonstiges'].includes(c.surface) &&
+          (!o.surface || o.surface===c.surface),'Untergrund erneut prüfen.')
+        o.surface=c.surface
+        if (o.surface!=='rasen') o.safety={surface:o.surface,verified:false}
+      }
+      if (create && c.timeSlot) o.timeSlot=c.timeSlot
       if (c.mats!==undefined) {
         check(Number.isSafeInteger(c.mats),'Mietmenge prüfen.')
-        if (c.mats!==o.mats) delete o.own
+        if (c.mats!==o.mats) {
+          delete o.own
+          if (o.safety) o.safety={surface:o.surface,verified:false}
+        }
         o.mats=c.mats
         o.accessories='S1'
       }
@@ -128,6 +148,10 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     } else if (action==='own') {
       check(positive(c.qty) && c.qty+o.mats<=o.need && text(c.site),'Eigenanteil und Standort prüfen.')
       o.own={qty:c.qty,site:c.site,model:o.model,verified:false}
+    } else if (action==='verify' && c.safety===true) {
+      check(o.safety && text(c.site) && c.model===o.model && text(c.reason),
+        'Eigenabsicherung für Burg und Standort nachweisen.')
+      o.safety={surface:o.surface,verified:true,site:c.site,model:o.model,by:actor,reason:c.reason}
     } else if (action==='verify') {
       check(o.own && c.site===o.own.site && c.model===o.model && text(c.reason),'Eignung für Burg und Standort nachweisen.')
       Object.assign(o.own,{verified:true,by:actor,reason:c.reason})
@@ -144,6 +168,8 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
         o.lines.push({id:'fan',part:c.part,unit:'Stück',held:1,issued:0,returned:0,checked:0,cleared:0})
       }
     } else if (action==='confirm') {
+      check(!o.r02 || o.kit,'Tasche und Gebläse noch nicht eingeplant.','CONFLICT')
+      check(!o.safety || o.safety.verified,'Eignung der Eigenabsicherung noch offen.','CONFLICT')
       check(o.accessories!=='open' && !shortage(o) && (!o.kit || o.fan) && at<o.slot.end,
         'Zubehör, Fehlmenge oder Eignung noch offen.','CONFLICT')
       o.status='booked'

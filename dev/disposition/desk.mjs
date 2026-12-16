@@ -1,3 +1,8 @@
+import {createHash} from 'node:crypto'
+import {ledger} from './ledger.mjs'
+import {submit} from './online.mjs'
+import {onlineCommand} from './booking.mjs'
+import {stock} from './stock.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import {setTimeout as wait} from 'node:timers/promises'
 import {openDispatch} from './service.mjs'
@@ -14,6 +19,7 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
   const db=new DatabaseSync(path,{timeout:5000})
   let at
   const dispatch=openDispatch(db,{actor,rights,now:()=>at})
+  const project=ledger(db)
   db.exec('PRAGMA busy_timeout=0')
   let pending=Promise.resolve()
   function transaction(fn,preview=false) {
@@ -47,12 +53,44 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
         .map(row=>JSON.parse(row.body)).filter(b=>overlap(b.from,b.to,from,to))
       return {orders,blocks}
     }
-    if(action==='reserve') c.r02=true
+    if(action==='online') {
+      check(rights.includes('plan'),'Keine Berechtigung.','DENIED')
+      const {slot,payload}=c
+      check(typeof payload?.key==='string' && slot,'Eingang und Planung prüfen.')
+      const digest=createHash('sha256').update(JSON.stringify([slot,payload],(_,v)=>
+        v && typeof v==='object' && !Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))):v)).digest('hex')
+      const saved=db.prepare('SELECT * FROM web_receipts WHERE id=?').get(payload.key)
+      let receipt
+      if(saved) {
+        check(saved.digest===digest,'Abweichende Wiederholung.','KEY')
+        receipt=JSON.parse(saved.body)
+      } else {
+        const result=await submit(db,payload,worker=>{
+          const command=onlineCommand(worker,slot)
+          dispatch.run({...command,r02:true,source:'online',workerClock:worker.review?.clock})
+        },at)
+        receipt=result.receipt
+        db.prepare('INSERT INTO web_receipts VALUES (?,?,?)').run(payload.key,digest,JSON.stringify(receipt))
+      }
+      const order=decorate(dispatch.run({action:'read',ref:receipt.reference}))
+      check(order.source==='online','Zuordnung prüfen.','CONFLICT')
+      if(!saved) project(order,action)
+      return {order,receipt}
+    }
+    if(action==='reserve'||action==='edit') {
+      check(!['offers','extras','lines','workerClock','bom'].some(k=>Object.hasOwn(c,k)),
+        'Material über die vorgesehenen Felder planen.')
+      check(c.source===undefined||['phone','owner'].includes(c.source),'Herkunft prüfen.')
+      if(action==='reserve') c.r02=true
+    }
+    const replay=typeof c.key==='string' && db.prepare('SELECT 1 FROM dis_keys WHERE id=?').get(c.key)
     const result=dispatch.run(c)
     if(action==='block'||action==='unblock') return {block:result}
     if(action==='history') return {history:result}
     if(action==='list') return {orders:result.map(decorate)}
-    return {order:decorate(result)}
+    const order=decorate(result)
+    if(action!=='read' && !replay) project(order,action)
+    return {order}
   }
 
   async function run(input) {
@@ -65,5 +103,5 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
       return {ok:false,revision,code:e.code??'INVALID',message:e.message}
     }
   }
-  return {run,close:()=>db.close()}
+  return {run,stock:input=>transaction(()=>stock(db,input,rights,at)),close:()=>db.close()}
 }

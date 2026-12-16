@@ -95,6 +95,7 @@ export function assign(o,cap,config,planFan) {
     requireThat(!left,'Nicht genügend freigegebener Bestand für '+id+'.','CONFLICT')
   }
   const selection={model:o.model,version:currentBomVersion,offers:o.mats==null?[]:['S1']}
+  if (o.noise) selection.offers.push('noise')
   const bill=pack(cap.catalog,selection)
   requireThat(!bill.issues.length,bill.issues.join(' '))
   o.bom=selection

@@ -1,0 +1,28 @@
+// Local DEV effects share the writer transaction. No network delivery.
+// Each revision and each reminder is applied once, or the entire change rolls back.
+import {syncOrder} from './online.mjs'
+
+export function ledger(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS booking_objects(object_key TEXT PRIMARY KEY,body TEXT NOT NULL,etag TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS business(ref TEXT PRIMARY KEY,version INTEGER NOT NULL,body TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS local_calendar(ref TEXT PRIMARY KEY,version INTEGER NOT NULL,body TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS local_mail(ref TEXT,id TEXT,body TEXT NOT NULL,PRIMARY KEY(ref,id));
+    CREATE TABLE IF NOT EXISTS web_receipts(id TEXT PRIMARY KEY,digest TEXT,body TEXT);`)
+  const write=table=>db.prepare('INSERT INTO '+table+' VALUES (?,?,?) ON CONFLICT(ref) DO UPDATE SET version=excluded.version,body=excluded.body')
+  const business=write('business'), calendar=write('local_calendar')
+  const mail=db.prepare('INSERT INTO local_mail VALUES (?,?,?) ON CONFLICT(ref,id) DO NOTHING')
+  return function project(o,action) {
+    const {ref,version,source,model,status,rejected,slot,clock,originalClock,lines,notices}=o
+    const event={ref,version,source,model,status,rejected,slot,receivedAt:clock.receivedAt,dueAt:o.dueAt}
+    const items=lines.map(({id,part,held,issued,returned,checked,cleared})=>({id,part,held,issued,returned,checked,cleared}))
+    const record={...event,originalClock,items,own:o.own,safety:o.safety}
+    business.run(ref,version,JSON.stringify(record))
+    calendar.run(ref,version,JSON.stringify(event))
+    if(source==='online') syncOrder(db,ref,record)
+    // The Worker's own receipt and initial reminders already exist for web orders.
+    if(action!=='online' && ['reserve','confirm','move','cancel','reject','delay','edit'].includes(action))
+      mail.run(ref,String(version),JSON.stringify({action,...event}))
+    for(const {id,kind,to,at} of notices)
+      mail.run(ref,id,JSON.stringify({ref,kind,to,at}))
+  }
+}

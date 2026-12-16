@@ -37,6 +37,7 @@ export function seed(path,{mats=4}={}) {
     article('wind','Windmesser',['wind-1','wind-2','wind-3'],{uses:2,count:'rental'})
     article('bag','Tasche',['bag-M','bag-P','bag-C'])
     article('fan','Gebläse',['fan-1','fan-2'],{uses:2,count:'rental'})
+    article('noise','Gebläse-Schallschutz',1)
     j.batch('local',events,false,()=>true)
   } finally {j.close()}
 }
