@@ -1,3 +1,4 @@
+import {midnight} from '../lager/berlin.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import {isDeepStrictEqual} from 'node:util'
 import {catalog as reference} from '../lager/catalog.mjs'
@@ -189,11 +190,32 @@ export function openJournal(path,rights={}) {
           const previous=prior.get(e.id)
           if (previous) check(isDeepStrictEqual(JSON.parse(previous.body),e),'Meldungs-ID mit abweichenden Daten bereits vorhanden.')
           else {
+            // Validate dates even when the requested snapshot predates the event.
+            midnight(e.date)
+            if (e.bought!=null) midnight(date(e.bought))
             insert.run(e.id,e.date,actor,new Date().toISOString(),body)
             added++
           }
         }
         check(!added || added===inputs.length,'Meldungs-ID bereits in einer anderen Änderung verwendet.')
+        // Old journals contain only individual entries. Record membership
+        // inside the same transaction, leaving old files untouched on reads.
+        const first=inputs[0].id
+        if (added && inputs.length>1) {
+          db.exec(`CREATE TABLE IF NOT EXISTS batch_members(
+            id TEXT PRIMARY KEY, first_id TEXT NOT NULL, position INTEGER NOT NULL, size INTEGER NOT NULL)`)
+          const member=db.prepare('INSERT INTO batch_members VALUES(?,?,?,?)')
+          inputs.forEach(({id},index)=>member.run(id,first,index,inputs.length))
+        }
+        if (!added) {
+          const grouped=db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='batch_members'").get()
+          const member=grouped && db.prepare('SELECT * FROM batch_members WHERE id=?')
+          inputs.forEach(({id},index)=>{
+            const old=member?.get(id)
+            check(old ? old.first_id===first && old.position===index && old.size===inputs.length : inputs.length===1,
+              'Meldungs-ID gehört zu einem anderen Vorgang. Bitte den vollständigen Vorgang unverändert wiederholen.')
+          })
+        }
         if (added) {
           const events=all.all('9999-12-31')
           const {exceptions}=replay(events)
