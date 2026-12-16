@@ -10,5 +10,5 @@ export function shift(day,delta){
   return d.toISOString().slice(0,10)
 }
 const names={...models,mat:'Fallschutzmatten',fan:'Gebläse',bag:'Tasche',vest:'Warnwesten',wind:'Windmesser',
-  water:'Wassersäcke',drum:'Kabeltrommel'}
+  noise:'Gebläse-Schallschutz',water:'Wassersäcke',drum:'Kabeltrommel'}
 export const itemName=line=>line.name||names[line.id]||line.id

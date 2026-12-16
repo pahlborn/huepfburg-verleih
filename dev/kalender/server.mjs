@@ -20,7 +20,7 @@ let warehouse
 try{
   const path=join(tmp,'lager.html')
   execFileSync(process.execPath,['../lager-ui/pflege/build.mjs',path],{cwd})
-  warehouse=readFileSync(path,'utf8').replace('</body>',()=>'<script>'+bundle('lager.mjs')+'</script></body>')
+  warehouse=readFileSync(path,'utf8').replace('<body class="pflege">','<body class="pflege" data-desk="'+role+'">').replace('</body>',()=>'<script>'+bundle('lager.mjs')+'</script></body>')
 }finally{rmSync(tmp,{recursive:true})}
 const html=`<!doctype html><html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Disposition · Vermietung</title>

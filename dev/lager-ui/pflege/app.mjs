@@ -1,5 +1,5 @@
 import {esc,date} from '../shared.mjs'
-import {instant} from '../../lager/berlin.mjs'
+import {instant,local} from '../../lager/berlin.mjs'
 import {scenarios} from '../../lager/data.mjs'
 import {texte as t,hilfe} from './texte.mjs'
 import {header,overview,listing,detail} from './ansicht.mjs'
@@ -12,6 +12,17 @@ const app=document.querySelector('#app')
 const find=s=>app.querySelector(s)
 const view={query:'',criterion:'all',example:'none',current:null,demand:{id:'',qty:1}}
 let period={asOf:'2027-06-10',from:instant('2027-06-10T08:00'),to:instant('2027-06-10T20:00')}
+if(document.body.dataset.desk){
+  // The caller supplies the actual interval, independent of the selected calendar day.
+  const args=new URLSearchParams(location.search)
+  const from=Number(args.get('from')),to=Number(args.get('to'))
+  if(Number.isSafeInteger(from)&&Number.isSafeInteger(to)&&from<to&&Math.abs(from)<8e15&&Math.abs(to)<8e15)
+    period={from,to,asOf:local(from).slice(0,10)}
+  else {
+    const midnight=instant(local(Date.now()).slice(0,10)+'T00:00')
+    period={from:midnight,to:instant(local(midnight+36*3600000).slice(0,10)+'T00:00'),asOf:local(midnight).slice(0,10)}
+  }
+}
 let origin,loading=false
 const current=()=>view.rows.find(r=>r.id===view.current)
 function scenario(){
@@ -53,7 +64,7 @@ async function load(initial=false){
   if(status) status.textContent=t.loading
   try{
     let data=await exchange({action:'read',scenario:scenario()})
-    if(initial&&data.scenario.stock.mat?.some(p=>p.id==='M-11')){
+    if(!document.body.dataset.desk&&initial&&data.scenario.stock.mat?.some(p=>p.id==='M-11')){
       view.example='R6'
       data=await exchange({action:'read',scenario:scenario()})
     }

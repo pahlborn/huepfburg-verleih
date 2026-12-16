@@ -3,7 +3,7 @@
 .fields>* {min-width:0}
 .fields label {align-content:start}
 .wide {grid-column:1/-1}
-.inline {display:flex;align-items:center;gap:10px;min-height:44px}
+.option-row {display:flex;align-items:center;gap:10px;min-height:44px}
 .summary {display:grid;grid-template-columns:minmax(90px,1fr) 2fr;gap:8px 14px}
 .summary dt {color:var(--muted)}
 .summary dd {margin:0}
@@ -60,7 +60,7 @@
 @media (max-width:620px) {
   .plan-intro .actions button[data-reload] {grid-column:1/-1}
 }
-.inline input[type=checkbox] {flex:0 0 22px}
+.option-row input[type=checkbox] {flex:0 0 22px}
 @media (max-width:530px) {
   .summary {grid-template-columns:125px 1fr;gap:8px;font-size:14px}
 }

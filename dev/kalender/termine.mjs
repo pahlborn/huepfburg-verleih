@@ -47,16 +47,16 @@ export function booking(model,day,api,order=null){
       ${original?'':`<label>Burg<select name="model">${Object.entries(models).map(([id,name])=>
         `<option value="${esc(id)}" ${model===id?'selected':''}>${esc(name)}</option>`).join('')}</select></label>`}
       <label>${original?'Neuer Termin':'Termin'}<input name="day" required type="date" value="${esc(initial)}"></label>
-      <label class="inline"><input name="delivery" type="checkbox" ${original?.delivery?'checked':''}>Lieferung</label>
-      <label class="inline"><input name="collection" type="checkbox" ${original?.collection?'checked':''}>Abholung beim Kunden</label>
+      <label class="option-row"><input name="delivery" type="checkbox" ${original?.delivery?'checked':''}>Lieferung</label>
+      <label class="option-row"><input name="collection" type="checkbox" ${original?.collection?'checked':''}>Abholung beim Kunden</label>
     </div>
     <p data-window class="notice"></p>
     <details><summary>Zeiten anpassen · Berlin</summary>
       <div class="fields">${times.map(([key,label,time])=>field(key,label,original?local(original[key]):initial+'T'+time)).join('')}</div>
     </details>
-    <label class="inline"><input name="weekend" type="checkbox">Wochenendanschluss einzeln geprüft und Personal verfügbar</label>
+    <label class="option-row"><input name="weekend" type="checkbox">Wochenendanschluss einzeln geprüft und Personal verfügbar</label>
     <div hidden data-by><label>Geprüft von<input name="by" maxlength="80"></label></div>
-    ${original?'<label class="inline"><input type="checkbox" name="logistics" required>Personal und Transport für den neuen Termin geprüft</label>':
+    ${original?'<label class="option-row"><input type="checkbox" name="logistics" required>Personal und Transport für den neuen Termin geprüft</label>':
       '<p role="status" class="notice" data-result></p>'}
     ${actions(original?'Umbuchung bestätigen':'Vormerken',!original)}`,command)
   const f=form.elements

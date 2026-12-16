@@ -1,3 +1,4 @@
+import {siteConfig} from '../../lib/site-config.ts'
 import {plan} from './plan.mjs'
 import {help,errorText} from './texte.mjs'
 import {esc,dayOf,stamp,shift,clock,models} from './common.mjs'
@@ -19,6 +20,7 @@ function show(title,html,focusSelector='h2'){
   return dialog
 }
 function error(message){
+  dialog.querySelector('.notice[role=status]')?.remove()
   const feedback=dialog.querySelector('#feedback')
   feedback.textContent=message
   feedback.scrollIntoView({block:'nearest'})
@@ -35,6 +37,7 @@ function close(){
   if(busy||unresolved)return
   dialog.close()
   order=null
+  if(!state)return load(day)
   hash()
   focusOrigin()
 }
@@ -117,6 +120,14 @@ async function save(input,retry=false){
 }
 const names={held:'Vorgemerkt',booked:'Gebucht',cancelled:'Storniert',rejected:'Abgelehnt',declined:'Abgelehnt'}
 const btn=(a,t,primary=false)=>`<button data-do="${a}" class="${primary?'primary':''}">${t}</button>`
+function requested(o){
+  const wish=siteConfig.timeSlots.find(x=>x.value===o.timeSlot)?.label
+  const site=siteConfig.surfaces.find(x=>x.value===o.surface)?.label
+  const planned=stamp(o.slot.start)+(o.slot.delivery?' bis '+stamp(o.slot.start+7200000):'')
+  return (wish?'<p class="notice">Wunschzeit · '+esc(wish)+'<br>Geplant · '+planned+
+    (o.status==='held'?'<br>Vor der Bestätigung mit dem Kundenwunsch abgleichen.':'')+'</p>':'')+
+    (site?'<p>Untergrund · '+esc(site)+'</p>':'')
+}
 function details(note=''){
   const o=order,s=o.slot,m=o.mat,held=o.status==='held',booked=o.status==='booked'
   const actions=[]
@@ -142,6 +153,8 @@ function details(note=''){
   }
   const time=(at,range)=>stamp(at)+(range?' bis '+stamp(at+7200000):'')
   const rows=[
+    ['Miettag',dayOf(s.party).split('-').reverse().join('.')+(dayOf(s.party)!==dayOf(s.end)?' bis '+dayOf(s.end).split('-').reverse().join('.'):'')],
+    ['Belegung',stamp(s.pack)+' bis '+stamp(s.ready)],
     ['Packbeginn',stamp(s.pack)],[s.delivery?'Lieferung':'Selbstabholung',time(s.start,s.delivery)],
     ['Feierbeginn',stamp(s.party)],[s.collection?'Abholung beim Kunden':'Rückgabe',time(s.end,s.collection)],
     ['Wieder einsatzbereit',stamp(s.ready)]]
@@ -149,6 +162,10 @@ function details(note=''){
     ${note?'<p class="notice" role="status">'+esc(note)+'</p>':''}
     <p><b>${esc(o.rejected?'Abgelehnt':names[o.status]||o.status)}</b> · ${o.source==='online'?'Online':o.source==='owner'?'Intern':'Telefon'} · Stand ${o.version}</p>
     ${o.dueAt?'<p>Entscheiden bis '+stamp(o.dueAt)+' Uhr</p>':''}
+    ${o.originalClock?'<small>Eingang · '+stamp(o.originalClock.receivedAt)+(o.originalClock.dueAt?' · Ursprüngliche Frist · '+stamp(o.originalClock.dueAt):'')+'</small>':''}
+    ${requested(o)}
+    ${o.safety?.verified?'<p>Nachweis · '+esc(o.safety.site)+' · '+esc(o.safety.reason)+'</p>':''}
+    ${o.safety?'<p class="notice">Eigenabsicherung · '+(o.safety.verified?'geprüft':'Eignungsnachweis offen')+'</p>':''}
     ${o.conflict?'<p class="alert">Konflikt mit einer Sperre oder dem verfügbaren Material.</p>':''}
     ${held&&o.accessories==='open'?'<p class="notice">Zubehör offen</p>':''}
     ${o.missingFan?'<p class="alert">Gebläse fehlt. '+(o.proposal?'Vorschlag · '+esc(o.proposal)+' ist noch nicht reserviert.':'')+'</p>':''}
@@ -172,20 +189,30 @@ async function act(action){
     return
   }
   if(action==='confirm'||action==='tick')return save({action})
+  if(action==='propose'){
+    const part=o.alternatives?.[0]
+    if(!part)return error('Es ist kein kompatibles Ersatzgerät hinterlegt.')
+    try{
+      await api().preview({action,ref:o.ref,version:o.version,part})
+      if(!dialog.open||order!==o)return
+    }catch(e){if(order===o)error(e.message);return}
+  }
   if(action==='replace')return save({action,part:o.proposal})
   const reason='<label>Grund oder Nachweis<input required name="reason" maxlength="240"></label>'
   const qty=(val,min)=>`<label>Menge in Stück<input type="number" min="${min}" required name="qty" value="${val}" step="1"></label>`
   const site='<label>Standort<input name="site" required maxlength="120"></label>'
   const forms={
-    edit:`<label class="inline"><input name="kit" type="checkbox" checked ${o.kit?'disabled':''}>Grundausstattung mit Tasche und Gebläse</label>
-      <label class="inline"><input type="checkbox" name="partial">Bei fehlendem Gebläse nur die übrigen Artikel vormerken</label>
-      <label class="inline"><input name="set" type="checkbox" ${o.mat?'checked disabled':''}>Set 1 mit Fallschutzmatten</label>
+    edit:`<label class="option-row"><input name="kit" type="checkbox" checked ${o.kit?'disabled':''}>Grundausstattung mit Tasche und Gebläse</label>
+      <label class="option-row"><input type="checkbox" name="partial">Bei fehlendem Gebläse nur die übrigen Artikel vormerken</label>
+      <label class="option-row"><input name="set" type="checkbox" ${o.mat?'checked disabled':''}>Set 1 mit Fallschutzmatten</label>
       <label>Mietmatten · gewünschte Teilmenge<input name="mats" type="number" min="0" value="${o.mat?.held??''}" ${o.mat?'required':'disabled'}></label>
       <p class="muted">Nur die tatsächlich gewünschte Mietmenge eintragen. Der Dienst prüft den Bestand und zeigt anschließend den offenen Bedarf.</p>
-      <label>Grund<input name="reason" required maxlength="240" value="Zubehör abgestimmt"></label>`,
+      <label class="option-row"><input type="checkbox" name="noise" ${o.noise?'checked':''}>Gebläse-Schallschutz</label>
+      ${o.surface?'':'<label>Untergrund<select name="surface"><option value="">Noch offen</option><option value="rasen">Rasen</option><option value="hartflaeche">Hartfläche</option><option value="sonstiges">Anderer Untergrund</option></select></label>'}
+      <label>Grund<input name="reason"  required maxlength="240" value="Zubehör abgestimmt"></label>`,
     own:qty(o.mat?.missing||1,1)+site,
     verify:'<p>'+esc(o.own?.site)+' · '+esc(models[o.model])+'</p>'+reason,
-    safety:site+reason,
+    safety:requested(o)+site+reason,
     propose:`<label>Kompatibles Ersatzgerät<select name="part" required>${(o.alternatives??[]).map(p=>'<option>'+esc(p)+'</option>').join('')}</select></label>
       <p>Der Vorschlag hält kein Gerät frei. Erst die Bestätigung reserviert es für diesen Einsatz.</p>`,
     delay:'<label>Wieder einsatzbereit ab<input name="ready" required type="datetime-local" value="'+local(o.slot.ready)+'"></label>'+reason,
@@ -201,6 +228,8 @@ async function act(action){
     if(f.reason)c.reason=f.reason.value.trim()
     if(f.site)c.site=f.site.value.trim()
     if(action==='edit'){
+      c.noise=f.noise.checked
+      if(f.surface?.value)c.surface=f.surface.value
       if(f.set.checked)c.mats=f.mats.valueAsNumber
       if(f.kit.checked){c.kit=true;c.allowMissingFan=f.partial.checked}
       if(!f.kit.checked&&!f.set.checked)return error('Bitte die Grundausstattung oder ein Set auswählen.')
@@ -232,11 +261,11 @@ document.addEventListener('click',e=>{
   if('back' in d)return back()
   if('help' in d)return show('Hilfe zur Disposition',help)
   if('lager' in d && state){
-    location.href='/lager?'+new URLSearchParams({day:day||dayOf(Date.now()),ref:order?.ref||'',read:can('stock')?'0':'1'})
+    location.href='/lager?'+new URLSearchParams({day,ref:order?.ref||'',from:order?.slot.pack??midnight(day),to:order?.slot.ready??midnight(shift(day,1))})
     return
   }
   if('reload' in d)return load(day)
-  if('refresh' in d)return load(day,order?.ref)
+  if('refresh' in d)return load(day,order?.ref??(!state?params.get('ref'):null))
   if(d.day)return select(d.day)
   if(d.open){order=state.orders.find(o=>o.ref===d.open);hash();return details()}
   if(d.new)return booking(d.new,d.date,api())
