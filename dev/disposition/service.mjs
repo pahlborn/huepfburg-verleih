@@ -6,7 +6,7 @@ import {newClock,tick,checkMove,validateSlot} from './time.mjs'
 import {handover,presentLine} from './handover.mjs'
 
 const grants=new Map(Object.entries({
-  reserve:'plan',edit:'plan',confirm:'plan',move:'plan',delay:'plan',cancel:'plan',tick:'plan',
+  reserve:'plan',edit:'plan',confirm:'plan',move:'plan',delay:'plan',cancel:'plan',reject:'plan',tick:'plan',
   propose:'plan',replace:'plan',own:'plan',verify:'inspect',issue:'handover',return:'handover',
   check:'inspect',release:'inspect',block:'plan',unblock:'plan'
 }))
@@ -26,7 +26,7 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
   now=Date.now,equipment=standard}={}) {
   check(text(actor) && Array.isArray(rights),'Rolle prüfen.')
   const permissions=new Set(rights)
-  const db=new DatabaseSync(path)
+  const db=path instanceof DatabaseSync?path:new DatabaseSync(path)
   const journal=openJournal(db,{[actor]:['dispatch']})
   db.exec(`CREATE TABLE IF NOT EXISTS dis_orders(ref TEXT PRIMARY KEY,body TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS dis_keys(id TEXT PRIMARY KEY,actor TEXT,request TEXT,response TEXT);
@@ -105,7 +105,7 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     check(Object.hasOwn(equipment,o.model) && active(o),'Modell oder Status prüfen.')
     check(at>=(o.updatedAt??at),'Zeit liegt vor der letzten Änderung.')
     const config=equipment[o.model]
-    if (o.status==='held' && !['cancel','confirm'].includes(action)) o.notices.push(...tick(o.clock,at))
+    if (o.status==='held' && !['cancel','reject','confirm'].includes(action)) o.notices.push(...tick(o.clock,at))
     if (['edit','confirm','own','verify','propose','replace','tick'].includes(action))
       check(o.status==='held','Nur für eine offene Vormerkung möglich.')
     if (create || action==='edit') {
@@ -160,7 +160,11 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
       // Record disruption even when the new end conflicts with a later hire.
       o.slot.ready=c.ready
       validateSlot(o.slot)
-    } else if (action==='cancel') {
+    } else if (action==='cancel' || action==='reject') {
+      if(action==='reject') {
+        check(o.status==='held','Nur offene Anfragen ablehnen.')
+        o.rejected=true
+      }
       check(text(c.reason) && !o.lines.some(l=>l.issued),'Storno erfordert Grund und einen Vorgang ohne Ausgabe.')
       o.status='cancelled'
     } else if (action!=='tick') handover(o,c,at,journal,actor,view(o).lines.some(l=>l.canIssue))
@@ -177,15 +181,17 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
   function execute(input,simulate) {
     const c=JSON.parse(encode(input))
     check(c && typeof c==='object' && !Array.isArray(c),'Vorgang prüfen.')
-    db.exec('BEGIN IMMEDIATE')
+    const nested=db.isTransaction
+    db.exec(nested?'SAVEPOINT dispatch_change':'BEGIN IMMEDIATE')
     try {
       const at=now()
       check(Number.isSafeInteger(at) && Number.isFinite(new Date(at).valueOf()),'Uhrzeit prüfen.')
       const result=process(c,at)
-      db.exec(simulate?'ROLLBACK':'COMMIT')
+      if(nested) db.exec((simulate?'ROLLBACK TO dispatch_change; ':'')+'RELEASE dispatch_change')
+      else db.exec(simulate?'ROLLBACK':'COMMIT')
       return JSON.parse(encode(result))
     } catch (error) {
-      db.exec('ROLLBACK')
+      db.exec(nested?'ROLLBACK TO dispatch_change; RELEASE dispatch_change':'ROLLBACK')
       error.code??='INVALID'
       throw error
     }
