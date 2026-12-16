@@ -1,0 +1,480 @@
+{
+  "catalog": {
+    "articles": [
+      {
+        "id": "M",
+        "number": "B-01",
+        "name": "Mini-Zirkus",
+        "kind": "Hüpfburg",
+        "mode": "single",
+        "unit": "Stück",
+        "rentCents": 16900,
+        "depositCents": 10000
+      },
+      {
+        "id": "P",
+        "number": "B-02",
+        "name": "Partyburg",
+        "kind": "Hüpfburg",
+        "mode": "single",
+        "unit": "Stück",
+        "rentCents": 19900,
+        "depositCents": 20000
+      },
+      {
+        "id": "C",
+        "number": "B-03",
+        "name": "Clown Standard",
+        "kind": "Hüpfburg",
+        "mode": "single",
+        "unit": "Stück",
+        "rentCents": 20900,
+        "depositCents": 20000
+      },
+      {
+        "id": "mat",
+        "number": "Z-01",
+        "name": "Fallschutzmatte",
+        "kind": "Fallschutz",
+        "mode": "bulk",
+        "unit": "Stück",
+        "rentCents": null,
+        "depositCents": null,
+        "exchangeGroup": "Geprüfter Beispielpool Matten"
+      },
+      {
+        "id": "vest",
+        "number": "Z-02",
+        "name": "Warnweste",
+        "kind": "Textil",
+        "mode": "bulk",
+        "unit": "Stück",
+        "rentCents": null,
+        "depositCents": null,
+        "inspection": null
+      },
+      {
+        "id": "wind",
+        "number": "Z-03",
+        "name": "Windmesser",
+        "kind": "Messgerät",
+        "mode": "single",
+        "unit": "Stück",
+        "rentCents": null,
+        "depositCents": null
+      },
+      {
+        "id": "water",
+        "number": "Z-04",
+        "name": "Wassersack",
+        "kind": "Ballast",
+        "mode": "bulk",
+        "unit": "Stück",
+        "rentCents": null,
+        "depositCents": null
+      },
+      {
+        "id": "noise",
+        "number": "Z-05",
+        "name": "Gebläse-Schallschutz",
+        "kind": "Zubehör",
+        "mode": "bulk",
+        "unit": "Stück",
+        "rentCents": 1500,
+        "depositCents": null
+      },
+      {
+        "id": "X",
+        "number": "D-02",
+        "name": "Testmodell",
+        "kind": "Demoartikel",
+        "mode": "single",
+        "unit": "Stück",
+        "rentCents": null,
+        "depositCents": null
+      },
+      {
+        "id": "g1",
+        "number": "D-03",
+        "name": "Testgerät",
+        "kind": "Demoartikel",
+        "mode": "single",
+        "unit": "Stück",
+        "rentCents": null,
+        "depositCents": null
+      },
+      {
+        "id": "g2",
+        "number": "D-04",
+        "name": "Testgerät",
+        "kind": "Demoartikel",
+        "mode": "single",
+        "unit": "Stück",
+        "rentCents": null,
+        "depositCents": null
+      },
+      {
+        "id": "cable",
+        "number": "D-01",
+        "name": "Kabeltrommel",
+        "kind": "Demoartikel",
+        "mode": "bulk",
+        "unit": "Stück",
+        "rentCents": 850,
+        "depositCents": null,
+        "inspection": {
+          "value": 6,
+          "unit": "Monate"
+        }
+      }
+    ],
+    "offers": [
+      {
+        "id": "S1",
+        "version": 1,
+        "name": "Safety-Set 1",
+        "items": [
+          {
+            "id": "mat",
+            "purpose": "Einstieg",
+            "quantityKey": "entrance"
+          },
+          {
+            "id": "vest",
+            "purpose": "Aufsicht",
+            "qty": 2
+          },
+          {
+            "id": "wind",
+            "purpose": "Windkontrolle",
+            "qty": 1
+          }
+        ]
+      },
+      {
+        "id": "S2",
+        "version": 1,
+        "name": "Safety-Set 2",
+        "covers": "hartflaeche",
+        "includes": [
+          {
+            "id": "S1",
+            "version": 1
+          }
+        ],
+        "items": [
+          {
+            "id": "water",
+            "purpose": "Verankerung",
+            "quantityKey": "ballast"
+          }
+        ]
+      },
+      {
+        "id": "noise",
+        "version": 1,
+        "name": "Gebläse-Schallschutz",
+        "items": [
+          {
+            "id": "noise",
+            "purpose": "Lärmschutz",
+            "qty": 1
+          }
+        ]
+      },
+      {
+        "id": "pair",
+        "version": 1,
+        "name": "Kabelpaar (Demo)",
+        "items": [
+          {
+            "id": "cable",
+            "purpose": "Stromversorgung",
+            "qty": 2
+          }
+        ]
+      }
+    ],
+    "models": [
+      {
+        "id": "M",
+        "version": 1,
+        "quantities": {
+          "entrance": 5,
+          "ballast": null
+        },
+        "offers": {
+          "S1": 1,
+          "S2": 1,
+          "noise": 1,
+          "pair": 1
+        },
+        "items": [
+          {
+            "id": "M",
+            "qty": 1,
+            "purpose": "Mietgerät"
+          },
+          {
+            "id": "vest",
+            "qty": 2,
+            "purpose": "Aufsicht"
+          },
+          {
+            "id": "cable",
+            "qty": 1,
+            "purpose": "Stromversorgung",
+            "compatibleOnly": true
+          }
+        ]
+      },
+      {
+        "id": "P",
+        "version": 1,
+        "quantities": {
+          "entrance": 6,
+          "ballast": null
+        },
+        "offers": {
+          "S1": 1,
+          "S2": 1,
+          "noise": 1,
+          "pair": 1
+        },
+        "items": [
+          {
+            "id": "P",
+            "qty": 1,
+            "purpose": "Mietgerät"
+          },
+          {
+            "id": "vest",
+            "qty": 2,
+            "purpose": "Aufsicht"
+          },
+          {
+            "id": "cable",
+            "qty": 1,
+            "purpose": "Stromversorgung",
+            "compatibleOnly": true
+          }
+        ]
+      },
+      {
+        "id": "C",
+        "version": 1,
+        "quantities": {
+          "entrance": 6,
+          "ballast": null
+        },
+        "offers": {
+          "S1": 1,
+          "S2": 1,
+          "noise": 1,
+          "pair": 1
+        },
+        "items": [
+          {
+            "id": "C",
+            "qty": 1,
+            "purpose": "Mietgerät"
+          },
+          {
+            "id": "vest",
+            "qty": 2,
+            "purpose": "Aufsicht"
+          },
+          {
+            "id": "cable",
+            "qty": 1,
+            "purpose": "Stromversorgung",
+            "compatibleOnly": true
+          }
+        ]
+      },
+      {
+        "id": "M",
+        "version": 2,
+        "quantities": {
+          "entrance": 7,
+          "ballast": null
+        },
+        "offers": {
+          "S1": 1,
+          "S2": 1,
+          "noise": 1,
+          "pair": 1
+        },
+        "items": [
+          {
+            "id": "M",
+            "qty": 1,
+            "purpose": "Mietgerät"
+          },
+          {
+            "id": "vest",
+            "qty": 2,
+            "purpose": "Aufsicht"
+          },
+          {
+            "id": "cable",
+            "qty": 1,
+            "purpose": "Stromversorgung",
+            "compatibleOnly": true
+          }
+        ]
+      },
+      {
+        "id": "X",
+        "version": 1,
+        "quantities": {
+          "entrance": 3,
+          "ballast": null
+        },
+        "offers": {
+          "S1": 1,
+          "S2": 1,
+          "noise": 1,
+          "pair": 1
+        },
+        "items": [
+          {
+            "id": "X",
+            "qty": 1,
+            "purpose": "Mietgerät"
+          },
+          {
+            "id": "vest",
+            "qty": 2,
+            "purpose": "Aufsicht"
+          },
+          {
+            "id": "cable",
+            "qty": 1,
+            "purpose": "Stromversorgung",
+            "compatibleOnly": true
+          }
+        ]
+      },
+      {
+        "id": "X",
+        "version": 2,
+        "quantities": {
+          "entrance": 4,
+          "ballast": null
+        },
+        "offers": {
+          "S1": 1,
+          "S2": 1,
+          "noise": 1,
+          "pair": 1
+        },
+        "items": [
+          {
+            "id": "X",
+            "qty": 1,
+            "purpose": "Mietgerät"
+          },
+          {
+            "id": "vest",
+            "qty": 2,
+            "purpose": "Aufsicht"
+          },
+          {
+            "id": "cable",
+            "qty": 1,
+            "purpose": "Stromversorgung",
+            "compatibleOnly": true
+          }
+        ]
+      }
+    ]
+  },
+  "scenario": {
+    "id": "R1",
+    "title": "Voll ausgelastet",
+    "description": "Mini-Zirkus und Partyburg brauchen zwischen 9 und 14 Uhr alle elf Matten.",
+    "from": 1812607200000,
+    "to": 1812650400000,
+    "asOf": "2027-06-10",
+    "stock": {
+      "mat": [
+        {
+          "id": "M-11",
+          "qty": 11,
+          "bought": "2027-01-15",
+          "state": "ready",
+          "last": "2027-06-01",
+          "result": "pass",
+          "due": "2027-12-01"
+        }
+      ]
+    },
+    "bindings": [
+      {
+        "ref": "M",
+        "from": 1812607200000,
+        "to": 1812628800000,
+        "items": [
+          {
+            "id": "mat",
+            "qty": 5
+          }
+        ]
+      },
+      {
+        "ref": "P",
+        "from": 1812610800000,
+        "to": 1812636000000,
+        "items": [
+          {
+            "id": "mat",
+            "qty": 6
+          }
+        ]
+      }
+    ],
+    "losses": [],
+    "request": {
+      "ref": "Vorschau-R1",
+      "selection": {}
+    },
+    "legend": "Belegungsplan · Alle Einsätze stehen in „Gebunden“. Kein zusätzlicher Bedarf. M = Mini-Zirkus, P = Partyburg, C = Clown Standard."
+  },
+  "locations": [
+    {
+      "articleId": "mat",
+      "part": "M-11",
+      "site": "Garage",
+      "place": "Regal 2 / Fach 3",
+      "qty": 6
+    },
+    {
+      "articleId": "mat",
+      "part": "M-11",
+      "site": "Anhänger",
+      "place": "Fach 1",
+      "qty": 5
+    }
+  ],
+  "movements": [
+    {
+      "id": "WE-01",
+      "articleId": "mat",
+      "part": "M-11",
+      "date": "2027-01-15",
+      "kind": "in",
+      "qty": 11,
+      "reason": "Zugang zum Beispielbestand"
+    }
+  ],
+  "inspections": [
+    {
+      "articleId": "mat",
+      "part": null,
+      "date": "2027-06-01",
+      "result": "pass",
+      "due": "2027-12-01"
+    }
+  ]
+}

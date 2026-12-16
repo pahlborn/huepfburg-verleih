@@ -1,0 +1,214 @@
+import {DatabaseSync} from 'node:sqlite'
+import {isDeepStrictEqual} from 'node:util'
+import {catalog as reference} from '../lager/catalog.mjs'
+import {check,date,validateRule,inspect,usage,status,reminders} from './inspection.mjs'
+
+const grants=new Map(Object.entries({
+  article:'catalog',edit:'catalog',inventory:'catalog',place:'stock',split:'stock',
+  expected:'stock',zero:'stock',in:'stock',out:'stock',correction:'stock',state:'stock',
+  use:'stock',inspect:'inspection'
+}))
+const text=x=>typeof x==='string' && x.length && x.trim()===x
+const units=x=>Number.isSafeInteger(x) && x>0
+const sum=list=>list.reduce((n,x)=>n+x.qty,0)
+const needReason=e=>check(text(e.reason),'Bitte einen Grund angeben.')
+function inventory(parts,p,number) {
+  check(text(number) && !parts.some(other=>other!==p && other.inventory===number),
+    'Inventarnummer fehlt oder ist bereits vergeben.')
+  p.inventory=number
+}
+function place(p,locations) {
+  check(Array.isArray(locations) && locations.every(l=>text(l.site) && text(l.place) && units(l.qty)) &&
+    sum(locations)<=p.qty,'Die Lagerplatzmengen müssen in den vorhandenen Bestand passen.')
+  p.locations=locations.map(({site,place,qty})=>({site,place,qty}))
+}
+function master({articles,bulkDue},a,e,parts) {
+  const f=e.fields
+  check(f && typeof f==='object' && Object.keys(f).every(k=>
+    ['number','name','mode','unit','kind','inspection','rentCents','depositCents','exchangeGroup'].includes(k)),
+    'Unbekanntes oder fehlendes Stammdatenfeld.')
+  const next={...a,...f,id:e.articleId}
+  check([next.number,next.name,next.unit,next.kind].every(text) && ['bulk','single'].includes(next.mode),
+    'Artikelnummer, Name, Einheit, Artikelart und Bestandsführung prüfen.')
+  check(!articles.some(x=>x!==a && x.number===next.number),'Artikelnummer bereits vergeben.')
+  check([next.rentCents,next.depositCents].every(v=>v==null || (Number.isSafeInteger(v) && v>=0)),
+    'Mietpreis und Kaution bitte in ganzen Cent angeben.')
+  validateRule(next.inspection,next.mode)
+  if (!a) return articles.push(next)
+  check(!parts.length || (a.mode===next.mode && a.unit===next.unit),
+    'Bestandsführung und Einheit vorhandener Positionen dürfen sich nicht ändern.')
+  const policy=({reminders,...rest}={})=>rest
+  if (!isDeepStrictEqual(policy(a.inspection ?? {}),policy(next.inspection ?? {}))) {
+    bulkDue.delete(a.id)
+    if (next.inspection) for (const p of parts) {
+      p.needsCheck=true
+      p.due=null
+      delete p.uses
+    }
+  }
+  Object.assign(a,next)
+}
+
+function apply(s,e) {
+  const {kind,articleId:id,part,qty}=e
+  const a=s.articles.find(x=>x.id===id)
+  const parts=s.parts.filter(p=>p.articleId===id)
+  check(kind==='article' ? !a : a,'Artikel-ID fehlt oder ist schon vergeben.')
+  if (kind==='article' || kind==='edit') return master(s,a,e,parts)
+  const single=a.mode==='single'
+  const p=parts.find(x=>x.id===part)
+  if (kind==='zero') {
+    check(!parts.some(x=>x.qty),'Vorhandenen Bestand über eine Bewegung korrigieren.')
+    s.known.add(id)
+    return
+  }
+  if (kind==='expected') {
+    check(units(qty),'Erwartete Menge prüfen.')
+    s.expected.push({id:e.id,articleId:id,qty,date:e.date,expectedAt:date(e.expectedAt)})
+    return
+  }
+  if (kind==='inspect') {
+    check(single ? p?.qty===1 : part===null,'Prüfung je Exemplar oder für den gesamten Mengenbestand erfassen.')
+    // Returning to ready never substitutes for the subsequent control.
+    const eligible=(single?[p]:parts).filter(x=>x.qty>0 && x.state==='ready')
+    // Older journals could record a check while every target was under
+    // repair or defective. Keep the event on disk, never use it as proof.
+    if (!eligible.length && (single?[p]:parts).some(x=>x.qty>0 && ['repair','defect'].includes(x.state))) {
+      s.exceptions.set(e.id,'Prüfung erst nach Ende der Reparatur oder Behebung des Defekts möglich.')
+      return
+    }
+    // A returning lot can carry an obsolete date, even if it is the only one left.
+    const result=inspect(a,eligible,e,single?p.due:s.bulkDue.get(id))
+    // A due date submitted with a check is an assertion, never the source
+    // of the next cycle. Old journals may contain the order-dependent date.
+    if (e.due!==undefined && e.due!==result.due)
+      s.exceptions.set(e.id,'Fälligkeit passt nicht zum Prüfverfahren.')
+    if (!single && result.result==='pass') s.bulkDue.set(id,result.due)
+    s.inspections.push(result)
+    return
+  }
+  check(text(part),'Positions-ID fehlt.')
+  if (kind==='in' || (kind==='correction' && !p)) {
+    needReason(e)
+    check(!s.parts.some(x=>x.id===part) && units(qty) && (!single || qty===1),
+      'Neue Position mit eindeutiger ID und positiver Menge erforderlich.')
+    check(single || e.inventory===undefined,'Mengenartikel haben keine Einzelnummer.')
+    const entry={articleId:id,id:part,qty,bought:date(e.bought ?? e.date),state:'ready',locations:[]}
+    check(entry.bought<=e.date,'Einkauf liegt nach dem Zugang.')
+    if (single) inventory(s.parts,entry,e.inventory)
+    if (e.locations) place(entry,e.locations)
+    if (e.expectedId!==undefined) {
+      const expected=s.expected.find(x=>x.id===e.expectedId && x.articleId===id)
+      check(expected && expected.qty>=qty,'Zugang und angekündigte Restmenge abgleichen.')
+      expected.qty-=qty
+    }
+    s.parts.push(entry)
+    s.known.add(id)
+  } else {
+    check(p && (p.qty>0 || kind==='correction'),'Position fehlt oder ist nicht mehr im Bestand.')
+    if (kind==='inventory') {
+      check(single,'Inventarnummern sind nur für Einzelstücke vorgesehen.')
+      return inventory(s.parts,p,e.number)
+    }
+    if (kind==='place') return place(p,e.locations)
+    if (kind==='split') {
+      check(!single && units(qty) && qty<p.qty && text(e.newPart) && !s.parts.some(x=>x.id===e.newPart),
+        'Teilmenge oder neue Positions-ID prüfen.')
+      const child={...p,id:e.newPart,qty,origin:p.id,locations:[]}
+      p.qty-=qty
+      place(p,e.remainingLocations ?? p.locations)
+      place(child,e.locations ?? [])
+      s.parts.push(child)
+      return
+    }
+    if (kind==='state') {
+      needReason(e)
+      check(['ready','defect','repair','lost','retired'].includes(e.state),'Zustand unbekannt.')
+      if (e.plannedEnd!=null) date(e.plannedEnd)
+      if (e.state!=='ready') p.needsCheck=true
+      p.state=e.state
+      p.plannedEnd=e.plannedEnd ?? null
+      return
+    }
+    if (kind==='use') {
+      check(!e.issued || (p.state==='ready' && e.start>=p.bought),'Ausgabe und Positionszustand prüfen.')
+      return usage(p,a.inspection,e)
+    }
+    check(['correction','out'].includes(kind),'Unbekannte Bewegung.')
+    needReason(e)
+    check(Number.isSafeInteger(qty) && qty!==0 && (kind!=='out' || qty<0) &&
+      Number.isSafeInteger(p.qty+qty) && p.qty+qty>=0 && (!single || p.qty+qty<=1),
+      'Bewegung ergibt eine unzulässige Bestandsmenge.')
+    if (qty>0) {
+      // Keep any already inspected remainder separate from new stock.
+      if (p.qty>0 && p.result==='pass') throw Error('Zusatzmenge bitte als eigene Position korrigieren.')
+      p.needsCheck=true
+    }
+    p.qty+=qty
+    place(p,e.locations ?? (p.qty===0?[]:p.locations))
+  }
+  s.movements.push({id:e.id,articleId:id,part,date:e.date,kind,qty,reason:e.reason})
+}
+
+function replay(events) {
+  const s={articles:[],parts:[],known:new Set(),exceptions:new Map(),bulkDue:new Map(),expected:[],movements:[],inspections:[]}
+  for (const {body} of events) apply(s,JSON.parse(body))
+  return s
+}
+
+export function openJournal(path,rights={}) {
+  const acl=new Map(Object.entries(rights).map(([actor,areas])=>[actor,new Set(areas)]))
+  const db=new DatabaseSync(path)
+  db.exec(`PRAGMA busy_timeout=5000;
+    CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL,
+      effective TEXT NOT NULL, actor TEXT NOT NULL, recorded TEXT NOT NULL, body TEXT NOT NULL);`)
+  const all=db.prepare('SELECT id,body FROM events WHERE effective<=? ORDER BY effective,seq')
+  const insert=db.prepare('INSERT INTO events(id,effective,actor,recorded,body) VALUES(?,?,?,?,?)')
+  const prior=db.prepare('SELECT body FROM events WHERE id=?')
+  return {
+    write(actor,input) {
+      const body=JSON.stringify(input)
+      const e=JSON.parse(body)
+      check(grants.has(e.kind) && acl.get(actor)?.has(grants.get(e.kind)),'Keine Schreibberechtigung für diesen Bereich.')
+      check(text(e.id) && text(e.articleId) && !Object.hasOwn(Object.prototype,e.articleId),'Ungültige Meldungs- oder Artikel-ID.')
+      date(e.date)
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        const previous=prior.get(e.id)
+        if (previous) check(isDeepStrictEqual(JSON.parse(previous.body),e),'Meldungs-ID mit abweichenden Daten bereits vorhanden.')
+        else {
+          insert.run(e.id,e.date,actor,new Date().toISOString(),body)
+          // Validate the entire timeline, including later withdrawals after a backdated entry.
+          const events=all.all('9999-12-31')
+          const {exceptions}=replay(events)
+          if (exceptions.size) {
+            // Neither a new inspection nor a backdated state change may
+            // introduce another invalid proof into the recorded history.
+            const before=replay(events.filter(row=>row.id!==e.id))
+            for (const [id,message] of exceptions)
+              check(before.exceptions.get(id)===message,message)
+          }
+        }
+        db.exec('COMMIT')
+        return !previous
+      } catch (error) {
+        db.exec('ROLLBACK')
+        throw error
+      }
+    },
+    snapshot(asOf) {
+      const s=replay(all.all(date(asOf)))
+      const stock=Object.fromEntries([...s.known].map(id=>[id,[]]))
+      const locations=[]
+      for (const {articleId,locations:places,...p} of s.parts) {
+        if (!p.qty) continue
+        const rule=s.articles.find(a=>a.id===articleId).inspection
+        stock[articleId].push({...p,checkStatus:status(p,rule,asOf),reminders:reminders(p,rule)})
+        for (const place of places) locations.push({articleId,part:p.id,...place})
+      }
+      return {catalog:{...structuredClone(reference),articles:s.articles},
+        scenario:{asOf,stock,expected:s.expected},locations,movements:s.movements,inspections:s.inspections}
+    },
+    close:()=>db.close()
+  }
+}
