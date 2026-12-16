@@ -1,0 +1,148 @@
+/* HB-DIS-US02 R01 · Farben und Bedienelemente der Lagerverwaltung R02 */
+:root {
+  --ink:#153639; --muted:#516769; --line:#d7e1dc; --accent:#086b62;
+  color:var(--ink); background:#f6f7f3; font:15px/1.45 system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+* {box-sizing:border-box}
+body,h1,h2,h3,p {margin:0}
+body {overflow-wrap:anywhere}
+h1,h2,h3 {line-height:1.2;letter-spacing:-.03em}
+h1 {font-size:clamp(25px,3vw,34px)}
+h2 {font-size:21px}
+h3 {font-size:17px}
+p+p,h2+p,h3+p {margin-top:7px}
+small,.muted {font-size:13px;color:var(--muted)}
+small {display:block}
+a {color:var(--accent)}
+button,input,select {font:inherit;color:inherit;min-height:44px;min-width:0;max-width:100%;
+  border-radius:10px;border:1px solid #aebfba;background:white;padding:8px 12px}
+button,summary,select,label:has([type=checkbox]) {cursor:pointer;touch-action:manipulation}
+button {display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  color:var(--accent);font-weight:650;font-size:14px}
+button:disabled {cursor:default;background:#eef1ef;color:#627072;border-color:#dee5e1}
+button:enabled:hover {background:#f0f8f5;border-color:#086b62}
+button.primary:enabled,button[aria-pressed=true]:enabled {
+  background:var(--accent);color:white;border-color:transparent}
+button.primary:enabled:hover {background:#07564f}
+:focus-visible {outline:3px solid #087970;outline-offset:2px}
+svg {flex:none}
+.wrap {width:min(1180px,94%);margin-inline:auto}
+.row,.actions,.mast .wrap,.mast strong,.legend,.legend span,.badge {
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.row {justify-content:space-between}
+.actions {gap:8px}
+.mast {background:#103f42;color:white}
+.mast .wrap {min-height:68px;gap:16px;padding-block:10px}
+.mast strong {font-size:21px;letter-spacing:-.025em;gap:7px}
+.mast strong svg {color:#81e7c5}
+.mast strong span {font-weight:400;color:#d4e4e3}
+.sample {font-size:13px;font-weight:600;background:#295457;border-radius:20px;padding:4px 11px;color:#dcf7ee}
+.mast .actions {margin-left:auto}
+.mast button {color:white;background:none;border-color:#749896}
+.mast button:enabled:hover {background:#295457;border-color:#afc3c0}
+.mast :focus-visible {outline-color:white}
+main {padding-block:26px 52px}
+main>*+* {margin-top:18px}
+.panel {background:white;border:1px solid var(--line);border-radius:18px;box-shadow:0 2px 4px #0e312c05;
+  padding:clamp(14px,2vw,24px)}
+/* Zeitachse. Die Burg bleibt am linken Rand beim Blättern sichtbar. */
+.scroll {overflow:auto;padding:5px;margin:10px -5px;scroll-padding-inline:146px 6px}
+.calendar {width:100%;border-spacing:0;table-layout:fixed;min-width:914px}
+.calendar th,.calendar td {padding:3px}
+.calendar th:first-child {position:sticky;left:-5px;width:144px;text-align:left;background:white;
+  z-index:1;padding-right:10px;box-shadow:2px 0 white}
+.calendar th button {width:100%;border-color:transparent;padding:6px;color:var(--muted)}
+.calendar th button[aria-pressed=true] small {color:white}
+.slot {width:100%;height:100%;min-height:70px;flex-direction:column;gap:2px;
+  font-size:13px;line-height:1.3;padding:6px 3px;border-color:transparent}
+.slot small {font-size:12px;color:inherit;font-weight:500}
+.free {--fg:#34625a;--bg:#f4f9f6;--dot:#74b7a5}
+.booked {--fg:#124d45;--bg:#d5eee7;--dot:#08776b}
+.hold {--fg:#704403;--bg:#fff0c8;--dot:#cd8c0c}
+.block {--fg:#38454d;--bg:#e6ebed;--dot:#64717a}
+.gap {--fg:#992819;--bg:#ffe4dd;--dot:#be4024}
+.buffer {--fg:#335c82;--bg:#e4f0fc;--dot:#618bb6}
+.late {--fg:#6c326c;--bg:#f1e4f4;--dot:#995d9c}
+.slot,.badge {background:var(--bg);color:var(--fg)}
+.slot.free {border:1px dashed #bbd4c9}
+.slot.block {background-image:repeating-linear-gradient(-45deg,transparent 0 6px,#5365700a 6px 9px)}
+button.slot:enabled:hover {background-color:var(--bg);box-shadow:inset 0 0 0 1px var(--fg);border-color:var(--fg)}
+.legend {gap:6px 18px;font-size:13px;color:var(--muted)}
+.legend span,.badge {gap:6px}
+.legend span::before,.badge::before {content:'';flex:none;width:9px;height:9px;border-radius:50%;background:var(--dot)}
+.badge {display:inline-flex;font-size:13px;font-weight:650;border-radius:14px;padding:4px 10px}
+.event {display:grid;align-items:center;grid-template-columns:125px 1fr auto;gap:14px;
+  border-top:1px solid var(--line);padding-block:16px}
+.event:first-of-type,h2+.event {margin-top:16px}
+.event:last-child {padding-bottom:0}
+time {font-weight:700;color:var(--accent)}
+.notice,.alert {border-radius:12px;padding:12px 15px;background:#e8f4f0;color:#14514b}
+.alert {background:#fff0e8;color:#8f2f1e}
+.notice:empty,.alert:empty {display:none}
+/* Vorgang und beide Übergaben */
+body:has(dialog[open]) {overflow:hidden}
+dialog {color:inherit;border:0;border-radius:20px;padding:clamp(16px,3vw,28px);width:min(640px,95vw);
+  max-width:95vw;max-height:92dvh;box-shadow:0 16px 70px #042c2f35;overscroll-behavior:contain}
+dialog::backdrop {background:#08242780}
+dialog>*+*,form>*+*,details[open]>*+* {margin-top:16px}
+dialog>.actions:last-child,form>.actions:last-child {justify-content:flex-end;
+  border-top:1px solid var(--line);padding-top:16px}
+summary {font-weight:650;color:var(--accent);padding-block:10px}
+label {display:grid;gap:5px;font-weight:650;font-size:14px}
+input,select {font-weight:400;font-size:16px}
+input[type=checkbox] {margin:0;accent-color:var(--accent);width:22px;min-height:22px}
+.check {display:grid;align-items:center;grid-template-columns:auto 1fr auto;gap:12px;
+  padding-block:12px;border-top:1px solid var(--line)}
+.check+.check {margin-top:0}
+.check small {font-weight:400}
+.check input[type=number] {width:76px}
+.stats {display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.stats>div {padding:10px 12px;background:#f2f6f4;border-radius:10px}
+.stats b {font-size:20px}
+@media (max-width:740px) {
+  main {padding-block:18px 36px}
+  .mast .wrap {gap:8px}
+  .mast strong {font-size:18px}
+  .mast strong span {display:none}
+  .mast button {padding-inline:9px}
+  .event {grid-template-columns:96px 1fr;gap:10px;font-size:14px}
+  .event .actions {grid-column:1/-1}
+  .calendar th:first-child {width:97px;font-size:13px}
+  .calendar {min-width:830px}
+  .scroll {scroll-padding-left:100px}
+  .legend {gap:6px 11px;font-size:12px}
+  .actions button {flex-grow:1}
+  dialog .actions {width:100%}
+}
+.calendar:not(:has(tr>:nth-child(4))) {min-width:0}
+@media (max-width:380px) {
+  .calendar th:first-child {width:83px;padding-inline:0 3px}
+  .calendar th,.calendar td {padding:2px}
+  .slot {font-size:12px;padding-inline:1px}
+  .slot small {font-size:11px}
+}
+.check:has(input:checked) {background:#f1faf6}
+.check label {cursor:pointer}
+.check:has(input[type=checkbox]:disabled) label {cursor:default;color:var(--muted)}
+dialog section>p+button {margin-top:8px}
+dialog section>small {margin-top:4px}
+@media (max-width:480px) {
+  div.check {gap:8px;align-items:start}
+  div.check input[type=number] {width:60px;padding:5px}
+  div.check input[type=checkbox] {margin-block:10px}
+  div.check label {position:relative;padding-top:10px}
+  div.check:has(input[type=number]) label small {margin-right:-68px;margin-top:8px}
+}
+.panel>.row .actions button {min-width:44px;font-size:21px;padding:4px}
+.panel>.row .actions b {text-align:center;min-width:98px}
+@media (max-width:575px) {
+  .mast .actions {width:100%}
+  .sample {margin-left:auto}
+  main>.row>.actions {width:100%}
+  .stats {grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:409px) {
+  .panel>.row .actions {width:100%;justify-content:space-between}
+  .panel>.row .actions button {flex-grow:0}
+}
