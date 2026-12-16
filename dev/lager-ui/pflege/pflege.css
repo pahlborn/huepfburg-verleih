@@ -1,0 +1,110 @@
+/* HB-DEV-013 ergänzt die freigegebene Oberfläche R02 nur in der lokalen Pflege. */
+:root {--amber-text:#754706;--amber-bg:#fff3d7}
+.mast .btn {width:auto;padding-inline:12px}
+.mast .btn span {display:inline}
+.btn:disabled,.lform button:disabled {background:#e8edeb;border-color:#cdd8d3;color:#4a6360;cursor:wait}
+.pflege-actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pflege-empty {
+  padding:clamp(24px,6vw,66px) 18px;text-align:center;overflow-wrap:anywhere
+}
+.pflege-empty p {max-width:48ch;margin:10px auto 18px;color:var(--muted)}
+.pflege-empty .pflege-actions {justify-content:center}
+.pflege-note,.minimum-note {
+  padding:12px 16px;margin-block:14px;border-radius:12px;
+  color:var(--ink);background:#e6f0ee;overflow-wrap:anywhere
+}
+.pflege-note:empty {display:none}
+.pflege-main .pflege-note[role=alert] {background:#fff1eb;color:var(--red)}
+.pflege-note.success {background:#d7f0e5;color:#13493d}
+.pflege-main .pflege-note.warning[role=alert],.pflege-note.warning,.minimum-note,.article-view .minimum-note {
+  color:var(--amber-text);background:var(--amber-bg)
+}
+.stock-row .minimum-note {
+  grid-column:1/-1;margin:4px 0 0;padding:7px 12px;font-size:14px;font-weight:600
+}
+.article-view .stock-values {
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px
+}
+.article-view .stock-values div {
+  display:flex;flex-direction:column;justify-content:space-between;gap:6px;
+  background:#f0f5f2;padding:14px;border:none;border-radius:12px
+}
+.article-view .stock-values dt {margin:0;font-size:14px;font-weight:550}
+.article-view .stock-values dd {
+  text-align:left;font-size:clamp(19px,2vw,24px);font-variant-numeric:tabular-nums
+}
+@media(max-width:950px){
+  .article-view .stock-values {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:540px){
+  .article-view .stock-values {grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .article-view .stock-values div {padding:10px}
+  .stock-values div:last-child:nth-child(odd) {grid-column:1/-1}
+}
+.lager-hilfe {overflow-wrap:anywhere;line-height:1.55}
+.lager-hilfe h3 {margin:20px 0 6px;font-size:17px}
+.lager-hilfe h3:first-child {margin-top:0}
+.lager-hilfe dl {margin:0}
+.lager-hilfe dt {font-weight:650;color:var(--ink);margin:14px 0 2px}
+.lager-hilfe dd {margin:0;color:var(--muted)}
+
+/* Die beiden lokalen Aktionen bleiben auch unterhalb der Tabletbreite benannt. */
+.pflege-header .btn + .btn {margin-left:0}
+.pflege-main {overflow-wrap:anywhere}
+.pflege-tools {flex-wrap:wrap}
+.pflege-tools select {max-width:100%}
+.pflege-case {display:flex;align-items:center;gap:12px;margin:16px 0;font-size:14px;color:var(--muted);font-weight:600}
+.pflege-main .pflege-select {min-width:0;max-width:100%;width:auto;color:var(--ink)}
+@media(max-width:540px){
+  .pflege-case {display:grid;grid-template-columns:minmax(0,1fr);gap:5px}
+}
+.pflege-events {padding:0;list-style:none;margin:12px 0 0}
+.pflege-events li {border-top:1px solid var(--line);padding:12px 0}
+.pflege-events li div {color:var(--muted);margin-top:4px}
+
+dialog.pflege-help {
+  width:min(640px,96vw);max-width:100vw;max-height:94dvh;
+  border:none;border-radius:16px;padding:0;color:var(--ink);background:white;
+  box-shadow:0 18px 50px #09212536
+}
+dialog.pflege-help[open] {display:flex;flex-direction:column}
+dialog.pflege-help::backdrop {background:#0b232ab0}
+body:has(.pflege-help[open]) {overflow:hidden}
+.pflege-help>h2 {padding:18px;border-bottom:1px solid var(--line)}
+.pflege-help>.lager-hilfe {overflow:auto;padding:18px;overscroll-behavior:contain}
+.pflege-help>.btn {align-self:flex-end;margin:12px 18px}
+.lager-hilfe p {margin:5px 0 8px}
+
+@media(max-width:767px){
+  .pflege-header .btn {padding:6px 9px}
+  .pflege-header .wrap {column-gap:8px}
+  .pflege-main input,.pflege-main select {font-size:16px}
+}
+@media(max-width:540px){
+  .pflege-header .wrap {display:grid;grid-template-columns:1fr auto auto}
+  .pflege-header .sample {grid-row:2;justify-self:start;padding:2px 6px;overflow-wrap:anywhere}
+  .pflege-header strong {font-size:17px}
+  .pflege-header .btn {grid-row:1/3}
+  .pflege-header strong svg {width:23px;height:23px}
+  .pflege-header .btn:first-of-type {grid-column:2}
+  .pflege-header .btn:last-of-type {grid-column:3}
+}
+.pflege-case[hidden] {display:none}
+#simulation {flex-wrap:wrap;row-gap:10px}
+#simulation .pflege-case {min-width:0;margin:0}
+#simulation [name=qty] {max-width:100px}
+.article-view .stock-values+.minimum-note {display:block}
+@media(max-width:767px){
+  #simulation .pflege-case {width:100%;display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+  #simulation .pflege-case[hidden] {display:none}
+}
+
+@media(min-width:768px){
+  .pflege-main .stock-columns,.pflege-main .stock-row {
+    grid-template-columns:minmax(0,1fr) max(112px,11%) max(83px,12%) 15% 19% 20px
+  }
+}
+.pflege-main .pflege-note.warning {
+  border-inline-start:5px solid #ae6900;
+  font-weight:600;
+}
