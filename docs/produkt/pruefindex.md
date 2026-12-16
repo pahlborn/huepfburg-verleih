@@ -2,7 +2,7 @@
 
 [Kundenwege](README.md) · [Mandate und Rechnungen](mandate.md) · [Disposition](disposition.md)
 
-Der Index verknüpft Anforderungen, keine Ergebnisse. Ein Verweis kann nur einen Teilschritt betreffen. Zum Beispiel prüft TC-023 die Kartenzahlung im Direktweg, keine Einrichtung über 0 €. TC-006 betrifft die Ablehnung vor Vertragsschluss, kein Storno. TC-027 prüft doppelte Rückmeldungen, keinen getrennten Mandatswiderruf. Der [Zusatzkatalog M01–M20 und SM-M00–08](../ep-02/mandatstests.md) ergänzt Mandate, Kassieren, Rechnung und Erstattung. Die gesonderte Abnahme der Nichtabholung bleibt offen.
+Der Index verknüpft Anforderungen, keine Ergebnisse. Ein Verweis kann nur einen Teilschritt betreffen. Zum Beispiel prüft TC-023 die Kartenzahlung im Direktweg, keine Einrichtung über 0 €. TC-006 betrifft die Ablehnung vor Vertragsschluss, kein Storno. TC-027 prüft doppelte Rückmeldungen, keinen getrennten Mandatswiderruf. Der [Zusatzkatalog M01–M23 und SM-M00–11](../ep-02/mandatstests.md) ergänzt Mandate, Kassieren, Rechnung und Erstattung. M21 behandelt Nichtabholung. Die integrierte Abnahme steht aus.
 
 ## EP-02
 

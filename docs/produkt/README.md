@@ -64,6 +64,9 @@ flowchart TB
 | Storno, Preisänderung und Zustimmung | M10, M12, M17 |
 | Rückbelastung, Widerrufsfehler und Erstattung | M13–M15 |
 | Restrechnung für Schaden, Barvermerk und spät erkannter Widerruf | M18–M20 |
+| Nichtabholung, Rechnungslink, Zahlungszuordnung und Wiederanlauf | M21–M23 |
+
+**Mandat nur bei Übergabe.** Bei Storno, Nichtabholung, offenem Rest nach Widerruf oder ungültigem Mandat sowie berechtigten Nachforderungen erhält der Kunde eine [Rechnung mit neuem Mollie-Zahlungslink](mandate.md#rechnung-mit-neuem-zahlungslink). Er bestätigt die Zahlung selbst.
 
 ## Geplanter Ablauf
 
@@ -86,7 +89,12 @@ flowchart TB
   V -->|Fälliger Rest sicher offen| R[Rechnung erstellen]
   W --> J[Rückgabe und Prüfung]
   J --> K[Kaution abrechnen]
-  K -->|Schaden über Kaution| S[Differenz in Rechnung stellen]
+  K -->|Berechtigte Restforderung| R
+  E -->|Storno oder Nichtabholung| P[Anspruch und Restbetrag prüfen]
+  P -->|Fällig und offen| R
+  R --> Z[Neuen Link mit Rechnung senden]
+  Z --> Y[Kunde bestätigt Zahlung]
+  Y --> X[Zahlung mit Rechnung abgleichen]
 ```
 
 **Fachvorgabe** ist ein gemeinsamer Zahlungsschritt mit getrennten Positionen für Miete und Kaution. Barzahlung bleibt möglich. **Geplant** ist eine Zahlungsberechtigung (Mandat) auch für spätere Barzahler. Nach Zustimmung, wirksamer Einrichtung und Annahme folgt die Bestätigung. Vor dem Termin erinnert der Verleih einmal. Bei Übergabe kassiert er bar oder digital, nach Rückgabe prüft er das Material und rechnet die Kaution ab. Die Einrichtung über 0 € bezahlt keine Miete. Der [Kartentest](mandate.md) bestätigt den Einzelwiderruf beim Anbieter. Die Integration steht aus. Die heutigen [Mietbedingungen](../../app/mietbedingungen/page.tsx) nennen für die Kaution bar oder Überweisung. Zahlungsweg und Wortlaut vor Umstellung gemeinsam klären.

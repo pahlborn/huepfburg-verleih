@@ -94,7 +94,8 @@ export default function RentalTermsPage() {
                 <div className="mt-3 space-y-3">
                   <p>
                     Dieser Ablauf ist noch nicht verfügbar. Bei der Buchung erlauben Sie uns über Mollie, Ihre Karte
-                    für diese Buchung zu belasten (Mandat). Das gilt auch, wenn Sie später bar zahlen möchten.
+                    ausschließlich für die vereinbarte Miete einschließlich Extras und Lieferung sowie die Kaution
+                    bei der Übergabe zu belasten (Mandat). Diese Erlaubnis benötigen wir auch bei geplanter Barzahlung.
                     Die Einrichtung kostet 0 € und bezahlt noch keine Miete. Sie erhalten eine Buchungsbestätigung,
                     sobald wir Ihre Buchung annehmen.
                   </p>
@@ -104,9 +105,15 @@ export default function RentalTermsPage() {
                   </p>
                   <p>
                     Bei Abholung oder Lieferung zahlen Sie Miete und Kaution zusammen. Wir weisen beide Beträge
-                    getrennt aus. Sie zahlen entweder bar gegen Quittung oder wir belasten Ihre Karte.
-                    Nach vollständiger Zahlung beenden wir das Mandat. Bleibt nach einem Widerruf ein fälliger
-                    Betrag offen, erhalten Sie dafür eine Rechnung.
+                    getrennt aus. Sie wählen zwischen Barzahlung gegen Quittung und der hinterlegten Karte.
+                    Nach vollständiger Zahlung beenden wir das Mandat.
+                  </p>
+                  <p>
+                    <strong>Wann erhalten Sie eine Rechnung?</strong> Wenn bei Stornierung oder Nichtabholung Kosten
+                    anfallen, senden wir Ihnen eine Rechnung mit einem neuen Zahlungslink von Mollie. Das gilt auch für
+                    offene Beträge nach einem Widerruf oder bei ungültigem Mandat und für berechtigte Nachforderungen,
+                    etwa für Schäden oder zusätzliche Reinigung nach Abzug der Kaution.
+                    Sie bestätigen die Zahlung selbst über den Link. Für diese Beträge nutzen wir das Mandat nicht.
                   </p>
                 </div>
               </details>

@@ -19,7 +19,7 @@
 
 ## PK-28
 
-**Für beide Zahlungswege (M18)** · Übersteigt der zu ersetzende Schaden die verfügbare Kaution, nur die offene Differenz in Rechnung stellen. Keine neue Kartenbelastung.
+**Für beide Zahlungswege (M18)** · Übersteigt der zu ersetzende Schaden die verfügbare Kaution, nur die offene Differenz in Rechnung stellen und einen neuen Mollie-Zahlungslink mitsenden. Keine neue Kartenbelastung.
 
 **Kaution digital** · Verleih prüft digital gezahlte Kaution. Abzüge belegen und höchstens den offenen Kautionsbetrag erstatten.
 

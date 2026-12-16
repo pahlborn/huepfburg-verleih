@@ -53,8 +53,14 @@ with sync_playwright() as runtime:
         summary.press("Enter")
         expect(details.locator("p").first).to_be_visible()
         for term in ("noch nicht verfügbar", "0 €", "Ihre Buchung bleibt bestehen",
-                     "bar gegen Quittung", "beenden wir das Mandat", "Rechnung", "Differenz"):
+                     "Barzahlung gegen Quittung", "beenden wir das Mandat", "Differenz"):
             expect(section).to_contain_text(term)
+        for term in ("ausschließlich für die vereinbarte Miete", "Kaution bei der Übergabe",
+                     "Stornierung oder Nichtabholung", "Rechnung mit einem neuen Zahlungslink von Mollie",
+                     "Widerruf oder bei ungültigem Mandat", "Schäden oder zusätzliche Reinigung",
+                     "Sie bestätigen die Zahlung selbst", "nutzen wir das Mandat nicht"):
+            expect(details).to_contain_text(term)
+        expect(details.locator("form, button, input, a")).to_have_count(0)
         assert section.evaluate("el => el.scrollWidth <= el.clientWidth")
         page.locator('a[href="#zahlungsbedingungen"]').click()
         expect(section).to_be_in_viewport()

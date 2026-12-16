@@ -10,7 +10,7 @@
 
 **Stille Prüfung** · Verleih prüft vor Termin. Berechtigung still abfragen, Fehler intern verfolgen.
 
-**Softwarestand** · Geplant. T−30 ist ein Vorschlag. Bei erkanntem unerwartetem Widerruf den Vermieter benachrichtigen. Bei später Erkennung nur den endgültig offenen fälligen Rest in Rechnung stellen (M03/M20).
+**Softwarestand** · Geplant. T−30 ist ein Vorschlag. Bei erkanntem unerwartetem Widerruf den Vermieter benachrichtigen. Bei später Erkennung nur den endgültig offenen fälligen Rest per Rechnung mit neuem Mollie-Zahlungslink abrechnen (M03/M20).
 
 - **PK-15-P** · Bestätigte Buchung und Mandat gültig → Weder Abbuchung noch separate Mail.
 - **PK-15-N** · Mandat ungültig oder Statusabfrage fehlerhaft → Interner Hinweis, technische Fehler erneut prüfen, Buchung erhalten.
