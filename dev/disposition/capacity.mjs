@@ -1,0 +1,119 @@
+import {local,midnight} from '../lager/berlin.mjs'
+import {pack} from '../lager/catalog.mjs'
+import {withCurrentBom,currentBomVersion} from '../lager/current-bom.mjs'
+import {checkWeekend} from './time.mjs'
+
+export function requireThat(ok,message,code='INVALID') {
+  if (!ok) throw Object.assign(Error(message),{code})
+}
+export const text=v=>typeof v==='string' && v.trim()===v && v.length>0
+export const day=t=>local(t).slice(0,10)
+export const positive=n=>Number.isSafeInteger(n) && n>0
+export const active=o=>o.status!=='cancelled'
+export const overlap=(a,b,c,d)=>a<d && c<b
+
+// Frozen assignments are per journal position. Evaluate all boundaries, never
+// sum non-overlapping reservations or swap individuals halfway through a hire.
+export function capacity(journal,orders,order,now) {
+  const {pack:from,ready:to}=order.slot
+  const others=orders.filter(o=>o.ref!==order.ref && active(o))
+  const outstanding=new Map()
+  for (const o of others) for (const l of o.lines)
+    outstanding.set(l.part,(outstanding.get(l.part)??0)+l.issued-l.cleared)
+  const cuts=new Set([from])
+  const first=journal.snapshot(day(from))
+  const current=journal.snapshot(day(now))
+  const dated=[first,...journal.changeDates(day(from),day(to-1)).map(d=>journal.snapshot(d))]
+  for (const snapshot of dated) {
+    cuts.add(Math.max(from,midnight(snapshot.scenario.asOf)))
+    for (const parts of Object.values(snapshot.scenario.stock))
+      for (const p of parts) if (p.due) cuts.add(midnight(p.due))
+  }
+  for (const o of others) {
+    cuts.add(o.slot.pack)
+    cuts.add(o.slot.ready)
+  }
+  const slices=[...cuts].filter(t=>t>=from && t<to).sort((a,b)=>a-b)
+    .map(t=>({t,stock:journal.snapshot(day(t)).scenario.stock}))
+  function free(id,part) {
+    // No anticipated purchase or unresolved defect may cover a reservation.
+    function qty(stock) {
+      const p=stock[id]?.find(p=>p.id===part)
+      return p?.state==='ready' && ['Geprüft','Prüffrei'].includes(p.checkStatus)?p.qty:0
+    }
+    let minimum=qty(current.scenario.stock)
+    for (const {t,stock} of slices) {
+      let remaining=qty(stock)
+      // A split may affect several outstanding hires of the same lot.
+      // Keep descendants unavailable while their parent cannot cover them.
+      let origin=stock[id]?.find(p=>p.id===part)?.origin
+      while (origin) {
+        const parent=stock[id]?.find(p=>p.id===origin)
+        if ((outstanding.get(origin)??0)>(parent?.qty??0)) return 0
+        origin=parent?.origin
+      }
+      for (const o of others) {
+        const line=o.lines.find(l=>l.part===part)
+        if (!line) continue
+        if (o.slot.pack<=t && t<o.slot.ready) remaining-=line.held
+        else if (t>=o.slot.ready && now>=o.slot.ready) remaining-=line.issued-line.cleared
+      }
+      minimum=Math.min(minimum,remaining)
+    }
+    return Math.max(0,minimum)
+  }
+  function options(id) {
+    return (first.scenario.stock[id]??[]).map(p=>({part:p.id,free:free(id,p.id)}))
+  }
+  function checkTime(proof) {
+    for (const other of others) {
+      if (other.model===order.model) {
+        const pair=[order,other].sort((a,b)=>a.ref.localeCompare(b.ref))
+        const key=JSON.stringify(pair.map(o=>[o.ref,o.slot.pack,o.slot.start,o.slot.party,o.slot.end,o.slot.ready,o.slot.delivery,o.slot.collection??false]))
+        const evidence=order.weekends[key]??other.weekends[key]??proof
+        checkWeekend(order.slot,other.slot,evidence)
+        if(evidence) order.weekends[key]=evidence
+      }
+    }
+  }
+  return {free,options,checkTime,catalog:withCurrentBom(first.catalog),expected:current.scenario.expected}
+}
+
+export function assign(o,cap,config,planFan) {
+  const lines=[]
+  function allocate(id,qty,requiredPart) {
+    let left=qty
+    const prior=new Set(o.lines.map(l=>l.part))
+    const preferred=cap.options(id).sort((a,b)=>Number(prior.has(b.part))-Number(prior.has(a.part)))
+    for (const {part,free} of preferred) {
+      if (!free || (requiredPart && part!==requiredPart)) continue
+      const held=Math.min(free,left)
+      if (held) lines.push({id,part,held,unit:'Stück',issued:0,returned:0,checked:0,cleared:0})
+      left-=held
+      if (!left) break
+    }
+    requireThat(!left,'Nicht genügend freigegebener Bestand für '+id+'.','CONFLICT')
+  }
+  const selection={model:o.model,version:currentBomVersion,offers:o.mats==null?[]:['S1']}
+  const bill=pack(cap.catalog,selection)
+  requireThat(!bill.issues.length,bill.issues.join(' '))
+  o.bom=selection
+  for (const {id,qty} of bill.lines) {
+    if (id==='mat') {
+      requireThat(Number.isSafeInteger(o.mats) && o.mats>=0 && o.mats<=qty,'Mietmenge für Matten prüfen.')
+      o.need=qty
+      allocate(id,o.mats)
+    } else allocate(id,qty)
+  }
+  if (o.kit) {
+    allocate('bag',1,config.bag)
+    if (planFan && !o.fan && cap.free('fan',config.fan)) o.fan=config.fan
+    if (o.fan) allocate('fan',1,o.fan)
+    else requireThat(o.allowMissingFan,'Ein Gebläse fehlt. Teilvormerkung ausdrücklich bestätigen.','CONFLICT')
+  }
+  o.lines=lines
+}
+
+export function shortage(o) {
+  return (o.need??0)-(o.mats??0)-(o.own?.verified?o.own.qty:0)
+}
