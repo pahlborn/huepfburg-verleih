@@ -137,3 +137,37 @@ test('GA-04 · Sollbestand erzeugt weder Schwelle noch Zugang',t=>{
   write(event('mat','zero'))
   assert.equal(read().summary.mat.total,0)
 })
+
+test('R1a · Prüfwechsel zur Berliner Mitternacht unabhängig vom gewählten Stichtag',t=>{
+  const split=Date.parse('2027-06-11T00:00:00+02:00')
+  const {event,write,read}=setup(t,{from:split-4*3600000,to:split+8*3600000})
+  write(event('mat','article',{fields:{...fields('Matte'),inspection:{months:12}}}),
+    event('mat','in',{part:'A',qty:11,reason}),
+    event('mat','inspect',{part:null,result:'pass'}))
+  write(event('mat','inspect',{part:null,date:'2027-06-11',result:'fail'}))
+  for (const asOf of ['2027-06-10','2027-06-11']) {
+    const {summary,preview}=read('',{asOf})
+    assert.deepEqual(preview.rows[0].segments.map(s=>s.free),[11,0])
+    assert.equal(preview.rows[0].segments[1].from,split)
+    assert.equal(summary.mat.free,0)
+    assert.equal(summary.mat.ready,asOf==='2027-06-10'?11:0)
+  }
+  assert.equal(read('',{to:split}).summary.mat.free,11)
+  assert.equal(read('',{from:split}).summary.mat.free,0)
+  write(event('mat','inspect',{part:null,date:'2027-06-11',result:'pass'}))
+  assert.equal(read().summary.mat.free,11)
+})
+
+test('R1a · kein durchgängiges Einzelstück trotz je eines verfügbaren Exemplars',t=>{
+  const split=Date.parse('2027-06-11T00:00:00+02:00')
+  const {event,write,read}=setup(t,{from:split-1,to:split+1,leadHours:1,checkHours:0,
+    request:{ref:'Q',selection:{extra:[{id:'wind',qty:1}]}}})
+  write(event('wind','article',{fields:{...fields('Wind','single'),inspection:null}}),
+    event('wind','in',{part:'A',inventory:'A',qty:1,reason}),
+    event('wind','out',{part:'A',date:'2027-06-11',qty:-1,reason}),
+    event('wind','in',{part:'B',inventory:'B',qty:1,reason,date:'2027-06-11'}))
+  const {summary,preview}=read()
+  assert.equal(summary.wind.free,0)
+  assert.deepEqual(preview.rows[0].segments.map(s=>[s.free,s.missing]),[[1,1],[1,1]])
+  assert.equal(preview.rows[0].orderBy,split-1-3600000)
+})

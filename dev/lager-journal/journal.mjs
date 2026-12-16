@@ -233,6 +233,10 @@ export function openJournal(path,rights={}) {
         throw error
       }
     },
+    changeDates(start,end) {
+      return db.prepare('SELECT DISTINCT effective FROM events WHERE effective>? AND effective<=? ORDER BY effective')
+        .all(date(start),date(end)).map(row=>row.effective)
+    },
     snapshot(asOf) {
       const s=replay(all.all(date(asOf)))
       const stock=Object.fromEntries([...s.known].map(id=>[id,[]]))

@@ -90,7 +90,7 @@ function slice(row, from, to) {
 
 // Only the same identity can cover the entire rental. Preserve the local free
 // count for diagnosis, but never offer separate half-day units as one unit.
-function continuousAvailability(segments, need) {
+export function continuousAvailability(segments, need) {
   const refs = unique(segments.flatMap(s => s.refs))
   const known = segments.every(s => s.eligible !== null)
   const ids = known ? segments[0].eligible.filter(id => segments.every(s => s.eligible.includes(id))) : null
