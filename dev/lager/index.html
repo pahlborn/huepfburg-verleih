@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Materialbedarf · Hüpfburg-Verleih Ahlborn</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="view.mjs"></script>
+<header><div class="wrap"><strong>Hüpfburg-Verleih Ahlborn</strong><span>Intern · DEV</span></div></header>
+<main class="wrap">
+<p class="eyebrow">Disposition / Lagervorschau</p>
+<h1>Materialbedarf</h1>
+<p>Fiktive Daten · Nur zur Prüfung. Es wird nichts reserviert oder verändert.</p>
+<form>
+<label>Beispielvorgang<select id="case"></select></label>
+<label>Packbeginn<input required type="datetime-local" id="start"></label>
+<label>Wieder verfügbar<input required type="datetime-local" id="end"></label>
+<label>Prüfstichtag<input required type="date" id="day"></label>
+<button type="reset">Zurücksetzen</button>
+</form>
+<p class="hint">Europe/Berlin · Der Zeitraum beginnt beim Packen und endet nach Rücknahme, Reinigung, Trocknung und Kontrolle. Der Endzeitpunkt zählt nicht mit.</p>
+<div id="result" aria-live="polite"></div>
+<footer>Die Vorschau entscheidet weder über die Eignung noch über die Vergabe. Beschaffungszeiten gelten nur für das gewählte Beispiel.</footer>
+</main>
+</html>
