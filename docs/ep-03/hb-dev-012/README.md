@@ -33,3 +33,13 @@ HB_EXPORTS="$PWD/dev/lager-journal/exports" node --test dev/lager-journal/*.test
 - [HTTP- und Neustarttests](../../../tests/lager-http46.mjs) übernehmen die unabhängigen Proben von Sentinel. K05 prüft 12, 10, 11, 11 und 11 mit drei Bewegungen, verworfener Antwort, paralleler Wiederholung, Prozessabbruch und neuer Verbindung. Gegenfälle prüfen Vorschauabbruch, Rechte, Überentnahme und Rücknahme einer unvollständigen Transaktion direkt in SQLite. K04 verwendet einen Windmesser ohne Matten.
 
 [Journalanleitung R02](../hb-dev-010/README.md) beschreibt die Ereignisse. [Bedienanleitung des historischen Entwurfs](../../../dev/lager-ui/README.md) beschreibt weiter den flüchtigen Ablauf. Neue Bedienhilfe und Handbuch liegen bei B und LEXA in #47. Die Kunden-FAQ betreffen keine interne Lagerpflege. Für die spätere Vorwarnregel ohne Zeitgrenze, GA-01/02 und Betriebsnachweise bleibt Atlas-0-4 zuständig. Keine verbindliche Vergabe, Kalenderanbindung oder Betriebsfreigabe. Gemeinsame Prüfung und Anwenderabnahme sind getrennte Schritte.
+
+## K03 · Wechsel auf „Prüffrei“
+
+[Nacharbeit R1-A](https://github.com/pahlborn/huepfburg-verleih/issues/46#issuecomment-7775670407) · Atlas1-A mit LEXA und Nova · 16.12.2026 · EP-03, Ziel und US03 R01 unverändert · zur erneuten DEV-Abnahme. Auf dem [Vorgänger](https://github.com/pahlborn/huepfburg-verleih/commit/58925f484fb10fb8539477650627ad969d6fc143) blieb die alte Fälligkeit an der Position stehen. Das Journal beendet beim Regelwechsel den bisherigen Turnus samt Nutzungszähler. Frühere Einträge bleiben unverändert.
+
+1. Am 10.06.2027 eine Matte mit 30-Tage-Regel einbuchen und die Sammelprüfung als bestanden erfassen.
+2. Auf „Prüffrei“ umstellen und die Details erneut öffnen. Unter „Lagerplätze und Zustand“ steht kein Termin mehr. Unter „Prüfungen“ bleibt der 10.07.2027 als damalige Fälligkeit erhalten.
+3. Mit derselben Datei neu starten und erneut prüfen. Bei einem Mangel oder einer offenen Kontrolle bleibt die Position bis zur bestandenen Prüfung gesperrt.
+
+[Regelwechsel und Wiederöffnung](../../../tests/lager-rule46.mjs) prüfen auch den Wechsel am Folgetag, den früheren Stichtag, Einzelstücke, kombinierte Regeln und die erneute Einführung der Prüfpflicht. Der [Diensttest](../../../tests/lager-service46.mjs) prüft den Wechsel am selben Tag. Die Befunde beider PRs und ihre Prüfstände stehen in #46 und #47.

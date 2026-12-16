@@ -43,8 +43,9 @@ function master({articles,bulkDue},a,e,parts) {
   const policy=({reminders,...rest}={})=>rest
   if (!isDeepStrictEqual(policy(a.inspection ?? {}),policy(next.inspection ?? {}))) {
     bulkDue.delete(a.id)
-    if (next.inspection) for (const p of parts) {
-      p.needsCheck=true
+    // Retire the old schedule without lifting a pending release check.
+    for (const p of parts) {
+      if (next.inspection) p.needsCheck=true
       p.due=null
       delete p.uses
     }

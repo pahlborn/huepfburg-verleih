@@ -187,3 +187,15 @@ test('R1a · Zeitraum mit Bindung vor der Artikelanlage, unabhängig vom Stichta
     assert.deepEqual(preview.rows.find(r=>r.id==='wind').segments.map(s=>s.missing),[1,1])
   }
 })
+
+test('K03 R1-A · Sammelprüfung und Wechsel am selben Tag',t=>{
+  const {event,write,read}=setup(t)
+  write(event('mat','article',{fields:{...fields('Matte'),inspection:{days:30}}}),
+    event('mat','in',{part:'A',qty:1,reason}),
+    event('mat','inspect',{part:null,result:'pass'}))
+  assert.equal(read().scenario.stock.mat[0].due,'2027-07-10')
+  write(event('mat','edit',{fields:{inspection:null}}))
+  const current=read()
+  assert.equal(current.scenario.stock.mat[0].due,null)
+  assert.equal(current.inspections[0].due,'2027-07-10')
+})
