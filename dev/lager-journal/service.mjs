@@ -15,7 +15,17 @@ function periodPreview(journal,view,report,day) {
   const start=local(from).slice(0,10)
   const cuts=journal.changeDates(start,local(to-1).slice(0,10)).map(midnight)
   if (start===asOf && !cuts.length) return previewAt(report,view)
-  const display=previewAt(report,{...view,from:day,to:day+1})
+  // Every interval must include the same requested and bound article IDs,
+  // even when an article has not yet been registered on the report day.
+  const bindings=(view.bindings ?? []).filter(b=>b.ref!==view.request.ref &&
+    b.from<to && (b.to==null || b.to>from))
+  const selection=view.request.selection
+  const ids=new Set(pack(report.snapshot().catalog,selection).lines.map(line=>line.id))
+  for (const binding of bindings) for (const {id} of binding.items) {
+    if (!ids.has(id)) selection.extra.push({id,qty:0})
+    ids.add(id)
+  }
+  const display=previewAt(report,{...view,bindings:[],from:day,to:day+1})
   const intervals=[from,...cuts].map((time,index)=>{
     const date=local(time).slice(0,10)
     const snapshot=()=>{
@@ -28,12 +38,11 @@ function periodPreview(journal,view,report,day) {
   for (const row of display.rows) {
     const slices=intervals.map(interval=>interval.rows.find(r=>r.id===row.id))
     row.segments=slices.flatMap(r=>r.segments)
-    row.bindings=(view.bindings ?? []).filter(b=>b.ref!==view.request.ref &&
-      b.from<to && (b.to==null || b.to>from)).flatMap(({ref,from,to,items})=>
+    row.bindings=bindings.flatMap(({ref,from,to,items})=>
         items.filter(item=>item.id===row.id).map(item=>({...item,ref,from,to})))
     const supplied=(view.losses ?? []).filter(l=>l.id===row.id)
     row.losses=[...supplied,...slices.flatMap(r=>r.losses.slice(supplied.length))]
-    if (row.continuity) {
+    if (row.continuity || slices.some(r=>r.continuity)) {
       // Continuous assignment is a property of the whole rental.
       for (const segment of row.segments) {
         segment.eligible ??= null

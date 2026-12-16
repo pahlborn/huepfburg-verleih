@@ -171,3 +171,19 @@ test('R1a · kein durchgängiges Einzelstück trotz je eines verfügbaren Exempl
   assert.deepEqual(preview.rows[0].segments.map(s=>[s.free,s.missing]),[[1,1],[1,1]])
   assert.equal(preview.rows[0].orderBy,split-1-3600000)
 })
+
+test('R1a · Zeitraum mit Bindung vor der Artikelanlage, unabhängig vom Stichtag',t=>{
+  const split=Date.parse('2027-06-11T00:00:00+02:00')
+  const {event,write,read}=setup(t,{from:split-1,to:split+1,
+    request:{ref:'Q',selection:{extra:[{id:'wind',qty:1}]}}})
+  write(event('wind','article',{fields:{...fields('Wind','single'),inspection:null}}),
+    event('wind','in',{part:'A',inventory:'A',qty:1,reason}),
+    event('wind','out',{part:'A',date:'2027-06-11',qty:-1,reason}),
+    event('wind','in',{part:'B',inventory:'B',qty:1,reason,date:'2027-06-11'}))
+  for (const from of [split-1,split]) {
+    const bindings=[{ref:'Alt',from,to:from+1,items:[{id:'other',qty:1}]}]
+    const {preview}=read('',{asOf:'2027-06-09',bindings})
+    assert.equal(preview.rows.find(r=>r.id==='other').known,false)
+    assert.deepEqual(preview.rows.find(r=>r.id==='wind').segments.map(s=>s.missing),[1,1])
+  }
+})
