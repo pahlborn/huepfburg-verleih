@@ -35,6 +35,20 @@ function period({from,to,asOf}){
   </details>`
 }
 
+// The preview already separates articles and creates segments at every boundary.
+// Group its active lots for display only. Keep the service's free/shortage values.
+function involvement(row,segment,articles){
+  const amounts=new Map()
+  for(const {ref,from,to,qty} of row.bindings){
+    if(from<=segment.from && (to==null || segment.from<to))
+      amounts.set(ref,(amounts.get(ref)??0)+qty)
+  }
+  return segment.refs.map(ref=>{
+    const name=articles.find(a=>a.id===ref)?.name??ref
+    return esc(name)+(amounts.has(ref)?' ('+amounts.get(ref)+')':'')
+  })
+}
+
 function focusCard(mat,scenario,articles){
   const {segments,article} = mat
   const peak=segments.find(s=>s.missing>0) || segments.find(s=>s.free===0) || segments[0]
@@ -42,11 +56,7 @@ function focusCard(mat,scenario,articles){
   const sameDay=day(local(from))===day(local(to))
   const stamp=ms=>(sameDay?'':day(local(ms))+' ')+time(ms)
   const when=stamp(peak.from)+'–'+stamp(peak.to)+' Uhr'
-  const involved=peak.refs.map(ref=>{
-    const model=articles.find(a=>a.id===ref)
-    const quantity=(scenario.bindings??[]).find(b=>b.ref===ref)?.items.find(i=>i.id===article.id)?.qty
-    return esc(model?.name || ref)+(quantity==null?'':' ('+quantity+')')
-  }).join(' und ')
+  const involved=involvement(mat,peak,articles).join(' und ')
   const heading=peak.missing==null?'Bestand unbekannt':peak.missing>0?
     `${peak.missing} ${peak.missing===1?'Stück fehlt':'Stück fehlen'}`:peak.free===0?'0 frei · keine Fehlmenge':'Kein Engpass'
   const pieces=segments.map(s=>`<span class="${tone(s)}" style="flex:${s.to-s.from}"></span>`).join('')
@@ -179,7 +189,7 @@ export function detail(data,row){
   const reason=summary.free===0?zeroReason(row):null
   const explanation=reason===t.noContinuity||reason===t.noStock?'<p>'+esc(reason)+'</p>':''
   const timed=explanation+list(segments,s=>{
-    const involved=s.refs.map(ref=>esc(nameOf(data,ref))+' ('+row.bindings.find(b=>b.ref===ref).qty+')')
+    const involved=involvement(row,s,data.catalog.articles)
     const issues=s.issues.map(issue=>{
       const part=parts.find(p=>issue.startsWith(p.id+' · '))
       return part?position(part.id)+' · '+esc(issue.slice(part.id.length+3).replace('Heute fällig','Am Einsatztag fällig')):esc(issue)
