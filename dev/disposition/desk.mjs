@@ -21,22 +21,32 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
   const dispatch=openDispatch(db,{actor,rights,now:()=>at})
   const project=ledger(db)
   db.exec('PRAGMA busy_timeout=0')
+  // A concurrent reader can hold a shared lock through COMMIT. Retry the
+  // boundary only, never re-run the Worker or the inventory operation.
+  async function boundary(sql) {
+    for(let i=0;;i++) {
+      try {db.exec(sql);return}
+      catch(e) {
+        if((e.errcode&255)!==5) throw e
+        check(i<500,'Speicher belegt. Bitte denselben Vorgang erneut versuchen.','BUSY')
+        await wait(10)
+      }
+    }
+  }
   let pending=Promise.resolve()
   function transaction(fn,preview=false) {
     const next=pending.then(async()=>{
-      for(let i=0;;i++) {
-        try {db.exec('BEGIN IMMEDIATE');break}
-        catch(e) {
-          if(e.errcode!==5 || i>=500) throw e
-          await wait(10)
-        }
-      }
+      await boundary('BEGIN IMMEDIATE')
       try {
         at=now()
         const result=await fn()
-        db.exec(preview?'ROLLBACK':'COMMIT')
+        if(preview) db.exec('ROLLBACK')
+        else await boundary('COMMIT')
         return result
-      } catch(e) {db.exec('ROLLBACK');throw e}
+      } catch(e) {
+        if(db.isTransaction) db.exec('ROLLBACK')
+        throw e
+      }
     })
     pending=next.catch(()=>{})
     return next

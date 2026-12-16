@@ -265,3 +265,16 @@ test('GA-01/02 · Online, Vermieter und Telefon konkurrieren auch nach Ersatzvor
   assert.equal(read.summary.fan.free,1)
   assert.equal(read.summary.C.free,0)
 })
+
+test('Offene Lesetransaktion beim Commit · nur der Abschluss wartet, eine Bindung',async t=>{
+  const {run,db}=setup(t)
+  db.exec('BEGIN; SELECT * FROM dis_orders')
+  const unlock=setTimeout(()=>db.exec('COMMIT'),100)
+  try {
+    const {order}=await run({action:'reserve',ref:'P',key:'hold',model:'P',slot})
+    assert.equal(order.version,1)
+    assert.equal(db.isTransaction,false)
+    for(const table of ['dis_orders','business','local_calendar','local_mail','dis_log'])
+      assert.equal(db.prepare('SELECT count(*) n FROM '+table).get().n,1)
+  } finally {clearTimeout(unlock)}
+})
