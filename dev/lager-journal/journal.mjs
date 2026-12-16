@@ -7,7 +7,7 @@ import {check,date,validateRule,inspect,usage,status,reminders} from './inspecti
 const grants=new Map(Object.entries({
   article:'catalog',edit:'catalog',inventory:'catalog',place:'stock',split:'stock',
   expected:'stock',zero:'stock',in:'stock',out:'stock',correction:'stock',state:'stock',
-  use:'stock',inspect:'inspection'
+  use:'stock',hireUse:'dispatch',inspect:'inspection'
 }))
 const text=x=>typeof x==='string' && x.length && x.trim()===x
 const units=x=>Number.isSafeInteger(x) && x>0
@@ -134,6 +134,12 @@ function apply(s,e) {
       p.plannedEnd=e.plannedEnd ?? null
       return
     }
+    // A fault after handover cannot undo the documented issue. Only the
+    // dispatch transaction may record this usage during a damaged return.
+    if (kind==='hireUse') {
+      check(single && e.issued===true && e.start>=p.bought,'Ausgabebeleg prüfen.')
+      return usage(p,a.inspection,e)
+    }
     if (kind==='use') {
       check(!e.issued || (p.state==='ready' && e.start>=p.bought),'Ausgabe und Positionszustand prüfen.')
       return usage(p,a.inspection,e)
@@ -162,7 +168,7 @@ function replay(events) {
 
 export function openJournal(path,rights={}) {
   const acl=new Map(Object.entries(rights).map(([actor,areas])=>[actor,new Set(areas)]))
-  const db=new DatabaseSync(path)
+  const db=path instanceof DatabaseSync ? path : new DatabaseSync(path)
   db.exec(`PRAGMA busy_timeout=5000;
     CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL,
       effective TEXT NOT NULL, actor TEXT NOT NULL, recorded TEXT NOT NULL, body TEXT NOT NULL);`)
@@ -177,7 +183,9 @@ export function openJournal(path,rights={}) {
     batch(actor,inputs,simulate,render) {
       check(Array.isArray(inputs) && inputs.length>0 && inputs.length<=100,'Bitte Änderungen angeben.')
       const ids=new Set()
-      db.exec('BEGIN IMMEDIATE')
+      // A dispatch return and the corresponding usage belong to one transaction.
+      const nested=db.isTransaction
+      db.exec(nested?'SAVEPOINT journal_batch':'BEGIN IMMEDIATE')
       try {
         let added=0
         for (const input of inputs) {
@@ -227,10 +235,13 @@ export function openJournal(path,rights={}) {
           }
         }
         const result=render(added>0)
-        db.exec(simulate?'ROLLBACK':'COMMIT')
+        if (nested) {
+          if (simulate) db.exec('ROLLBACK TO journal_batch')
+          db.exec('RELEASE journal_batch')
+        } else db.exec(simulate?'ROLLBACK':'COMMIT')
         return result
       } catch (error) {
-        db.exec('ROLLBACK')
+        db.exec(nested?'ROLLBACK TO journal_batch; RELEASE journal_batch':'ROLLBACK')
         throw error
       }
     },

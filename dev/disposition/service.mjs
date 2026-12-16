@@ -1,0 +1,194 @@
+import {DatabaseSync} from 'node:sqlite'
+import {isDeepStrictEqual} from 'node:util'
+import {openJournal} from '../lager-journal/journal.mjs'
+import {capacity,assign,shortage,active,positive,text,requireThat as check,day,overlap} from './capacity.mjs'
+import {newClock,tick,checkMove,validateSlot} from './time.mjs'
+import {handover,presentLine} from './handover.mjs'
+
+const grants=new Map(Object.entries({
+  reserve:'plan',edit:'plan',confirm:'plan',move:'plan',delay:'plan',cancel:'plan',tick:'plan',
+  propose:'plan',replace:'plan',own:'plan',verify:'inspect',issue:'handover',return:'handover',
+  check:'inspect',release:'inspect',block:'plan',unblock:'plan'
+}))
+const standard={
+  P:{bag:'bag-P',fan:'fan-1',alternatives:['fan-2']},
+  C:{bag:'bag-C',fan:'fan-1',alternatives:['fan-2']},
+  M:{bag:'bag-M',fan:'fan-2',alternatives:[]}
+}
+const encode=JSON.stringify
+function blocked(slot,blocks) {
+  const {start,end,delivery,collection}=slot
+  return blocks.some(b=>b.type==='full'?overlap(start,end+(collection?7200000:1),b.from,b.to):
+    overlap(start,start+(delivery?7200000:1),b.from,b.to) || overlap(end,end+(collection?7200000:1),b.from,b.to))
+}
+
+export function openDispatch(path,{actor='dev',rights=['read','plan','handover','inspect','stock'],
+  now=Date.now,equipment=standard}={}) {
+  check(text(actor) && Array.isArray(rights),'Rolle prüfen.')
+  const permissions=new Set(rights)
+  const db=new DatabaseSync(path)
+  const journal=openJournal(db,{[actor]:['dispatch']})
+  db.exec(`CREATE TABLE IF NOT EXISTS dis_orders(ref TEXT PRIMARY KEY,body TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS dis_keys(id TEXT PRIMARY KEY,actor TEXT,request TEXT,response TEXT);
+    CREATE TABLE IF NOT EXISTS dis_log(seq INTEGER PRIMARY KEY,ref TEXT,at INTEGER,actor TEXT,request TEXT,before TEXT,after TEXT);
+    CREATE TABLE IF NOT EXISTS dis_blocks(ref TEXT PRIMARY KEY,body TEXT NOT NULL);
+    CREATE TRIGGER IF NOT EXISTS dis_protect_issued BEFORE INSERT ON events
+      WHEN json_extract(NEW.body,'$.kind') IN ('out','correction') AND json_extract(NEW.body,'$.qty')<0
+      AND EXISTS (SELECT 1 FROM dis_orders o,json_each(o.body,'$.lines') l
+        WHERE json_extract(l.value,'$.part')=json_extract(NEW.body,'$.part')
+          AND json_extract(l.value,'$.issued')>json_extract(l.value,'$.cleared'))
+      BEGIN SELECT RAISE(ABORT,'Offene Ausgabe zuerst zurücknehmen und kontrollieren.'); END;`)
+  function process(c,at) {
+    const {action,ref,key}=c
+    const grant=grants.get(action)
+    check(permissions.has('read') && (!grant || permissions.has(grant)),'Keine Berechtigung.','DENIED')
+    check(action==='list' || text(ref),'Referenz fehlt.')
+    if (grant) {
+      check(text(key),'Vorgangsschlüssel fehlt.')
+      const past=db.prepare('SELECT * FROM dis_keys WHERE id=?').get(key)
+      if (past) {
+        check(past.actor===actor && isDeepStrictEqual(JSON.parse(past.request),c),
+          'Schlüssel bereits mit anderen Angaben verwendet.','KEY')
+        return JSON.parse(past.response)
+      }
+    }
+    const rows=table=>db.prepare('SELECT body FROM '+table+' ORDER BY ref').all().map(row=>JSON.parse(row.body))
+    const orders=rows('dis_orders'),blocks=rows('dis_blocks')
+    const getCap=o=>capacity(journal,orders,o,at)
+    function view(o) {
+      const cap=getCap(o)
+      const relevant=active(o) && (at<o.slot.ready || o.lines.some(l=>l.issued>l.cleared))
+      const conflict=relevant && (blocked(o.slot,blocks) || o.lines.some(l=>cap.free(l.id,l.part)<l.held))
+      const canIssue=permissions.has('handover') && o.status==='booked' && !conflict &&
+        at>=o.slot.start && at<o.slot.end && !blocks.some(b=>b.from<=at && at<b.to)
+      const mat=o.mats==null?null:{
+        need:o.need,held:o.mats,missing:shortage(o),
+        free:Math.max(0,cap.options('mat').reduce((sum,p)=>sum+p.free,0)-(active(o)?o.mats:0)),
+        expected:cap.expected.filter(e=>e.articleId==='mat' && e.qty>0)
+          .map(e=>({...e,late:e.expectedAt<day(at)}))}
+      return {...o,conflict,mat,dueAt:o.status==='held'?o.clock.dueAt:null,
+        missingFan:o.kit && !o.fan?1:0,lines:o.lines.map(l=>presentLine(l,canIssue))}
+    }
+    if (action==='list') return orders.map(view)
+    if (action==='history') return db.prepare('SELECT * FROM dis_log WHERE ref=? ORDER BY seq').all(ref)
+      .map(r=>({...r,request:JSON.parse(r.request),before:JSON.parse(r.before),after:JSON.parse(r.after)}))
+    const previous=orders.find(o=>o.ref===ref)
+    if (action==='read') {
+      check(previous,'Vorgang nicht gefunden.','NOT_FOUND')
+      return view(previous)
+    }
+    check(grant,'Aktion unbekannt.')
+    function record(before,after,result) {
+      db.prepare('INSERT INTO dis_log(ref,at,actor,request,before,after) VALUES (?,?,?,?,?,?)')
+        .run(ref,at,actor,encode(c),encode(before??null),encode(after))
+      db.prepare('INSERT INTO dis_keys VALUES (?,?,?,?)').run(key,actor,encode(c),encode(result))
+      return result
+    }
+    const block=blocks.find(b=>b.ref===ref)
+    if (action==='block' || action==='unblock') {
+      check(!previous && text(c.reason),'Eindeutige Sperrenkennung und Grund erforderlich.')
+      if (action==='unblock') {
+        check(block && block.key===c.blockKey,'Sperre erneut prüfen.')
+        db.prepare('DELETE FROM dis_blocks WHERE ref=?').run(ref)
+        return record(block,null,{ref,removed:true})
+      }
+      check(!block && ['full','handover'].includes(c.type) && Number.isSafeInteger(c.from) &&
+        Number.isSafeInteger(c.to) && c.from<c.to,'Sperrzeit prüfen.')
+      db.prepare('INSERT INTO dis_blocks VALUES (?,?)').run(ref,encode(c))
+      return record(null,c,{...c,conflicts:orders.filter(o=>active(o)&&blocked(o.slot,[c])).map(o=>o.ref)})
+    }
+    const create=action==='reserve'
+    check(create?!previous && !block && c.version===undefined:previous && previous.version===c.version,
+      'Stand geändert. Bitte neu lesen und Auswahl prüfen.','VERSION')
+    const o=create?{ref,version:0,status:'held',model:c.model,slot:c.slot,original:c.slot,
+      clock:newClock(c.slot,at),weekends:{},accessories:'open',kit:false,lines:[],notices:[]}:structuredClone(previous)
+    check(Object.hasOwn(equipment,o.model) && active(o),'Modell oder Status prüfen.')
+    check(at>=(o.updatedAt??at),'Zeit liegt vor der letzten Änderung.')
+    const config=equipment[o.model]
+    if (o.status==='held' && !['cancel','confirm'].includes(action)) o.notices.push(...tick(o.clock,at))
+    if (['edit','confirm','own','verify','propose','replace','tick'].includes(action))
+      check(o.status==='held','Nur für eine offene Vormerkung möglich.')
+    if (create || action==='edit') {
+      check(at<o.slot.end,'Mietzeit bereits abgelaufen.')
+      check(create || c.slot===undefined && c.model===undefined,'Zum Terminwechsel bitte die Umbuchung verwenden.')
+      if (!create || c.mats!=null) check(text(c.reason),'Bitte einen Grund angeben.')
+      if (c.mats!==undefined) {
+        check(Number.isSafeInteger(c.mats),'Mietmenge prüfen.')
+        if (c.mats!==o.mats) delete o.own
+        o.mats=c.mats
+        o.accessories='S1'
+      }
+      if (c.kit===true) {
+        o.kit=true
+        o.allowMissingFan=c.allowMissingFan===true
+        if(o.mats==null) o.accessories='kit'
+      }
+      assign(o,getCap(o),config,c.kit===true)
+      if (o.fan) delete o.proposal
+    } else if (action==='own') {
+      check(positive(c.qty) && c.qty+o.mats<=o.need && text(c.site),'Eigenanteil und Standort prüfen.')
+      o.own={qty:c.qty,site:c.site,model:o.model,verified:false}
+    } else if (action==='verify') {
+      check(o.own && c.site===o.own.site && c.model===o.model && text(c.reason),'Eignung für Burg und Standort nachweisen.')
+      Object.assign(o.own,{verified:true,by:actor,reason:c.reason})
+    } else if (action==='propose' || action==='replace') {
+      check(o.kit && !o.fan && text(c.part) && config.alternatives.includes(c.part),'Kein passender Ersatz.')
+      if(action==='propose') {
+        check(getCap(o).free('fan',c.part)>0,'Ersatz ist nicht verfügbar.','CONFLICT')
+        o.proposal=c.part
+      }
+      else {
+        check(o.proposal===c.part,'Bitte den vorgeschlagenen Ersatz bestätigen.')
+        o.fan=c.part
+        delete o.proposal
+        o.lines.push({id:'fan',part:c.part,unit:'Stück',held:1,issued:0,returned:0,checked:0,cleared:0})
+      }
+    } else if (action==='confirm') {
+      check(o.accessories!=='open' && !shortage(o) && (!o.kit || o.fan) && at<o.slot.end,
+        'Zubehör, Fehlmenge oder Eignung noch offen.','CONFLICT')
+      o.status='booked'
+    } else if (action==='move') {
+      check(o.status==='booked' && !o.moved && !o.lines.some(l=>l.issued),'Reguläre Umbuchung nicht möglich.')
+      checkMove(o.original,c.slot,at)
+      check(c.logisticsChecked===true,'Personal und Transport am Ersatztermin prüfen.')
+      o.slot=c.slot
+      o.moved=true
+      o.clock.prepareAt=c.slot.pack
+    } else if (action==='delay') {
+      check(o.status==='booked' && text(c.reason) && Number.isSafeInteger(c.ready) &&
+        c.ready>o.slot.ready && c.ready>at,'Neue Wiederverwendbarkeit und Grund prüfen.')
+      // Record disruption even when the new end conflicts with a later hire.
+      o.slot.ready=c.ready
+      validateSlot(o.slot)
+    } else if (action==='cancel') {
+      check(text(c.reason) && !o.lines.some(l=>l.issued),'Storno erfordert Grund und einen Vorgang ohne Ausgabe.')
+      o.status='cancelled'
+    } else if (action!=='tick') handover(o,c,at,journal,actor,view(o).lines.some(l=>l.canIssue))
+    if (['reserve','edit','confirm','move','replace'].includes(action)) {
+      validateSlot(o.slot)
+      getCap(o).checkTime(c.weekend)
+      check(!view(o).conflict,'Termin oder Position inzwischen gesperrt oder belegt.','CONFLICT')
+    }
+    o.version++
+    o.updatedAt=at
+    db.prepare('INSERT OR REPLACE INTO dis_orders VALUES (?,?)').run(ref,encode(o))
+    return record(previous,o,view(o))
+  }
+  function execute(input,simulate) {
+    const c=JSON.parse(encode(input))
+    check(c && typeof c==='object' && !Array.isArray(c),'Vorgang prüfen.')
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      const at=now()
+      check(Number.isSafeInteger(at) && Number.isFinite(new Date(at).valueOf()),'Uhrzeit prüfen.')
+      const result=process(c,at)
+      db.exec(simulate?'ROLLBACK':'COMMIT')
+      return JSON.parse(encode(result))
+    } catch (error) {
+      db.exec('ROLLBACK')
+      error.code??='INVALID'
+      throw error
+    }
+  }
+  return {run:c=>execute(c,false),preview:c=>execute(c,true),close:()=>db.close()}
+}

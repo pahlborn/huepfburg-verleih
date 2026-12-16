@@ -65,7 +65,8 @@ export function usage(p,rule,event) {
   check(date(start)<=date(end) && end===event.date && typeof issued==='boolean',
     'Bitte Ausgabe und abgeschlossenen Nutzungszeitraum prüfen.')
   if (!issued || !rule?.uses) return
-  check(!p.last || start>=p.last,'Nutzung und Prüfung zeitlich trennen.')
+  if (event.kind==='hireUse' && start<p.last) p.needsCheck=true
+  else check(!p.last || start>=p.last,'Nutzung und Prüfung zeitlich trennen.')
   p.uses=(p.uses ?? 0)+(rule.count==='day' ? 1+(Date.parse(end)-Date.parse(start))/86400000 : 1)
 }
 
