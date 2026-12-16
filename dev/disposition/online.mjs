@@ -3,6 +3,7 @@ import {createHash,generateKeyPairSync,randomUUID} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 import {Script} from 'node:vm'
 import {bookingStore} from '../../deploy/netcup/storage.cjs'
+import {requireThat as check} from './capacity.mjs'
 import {local} from '../lager/berlin.mjs'
 
 const origin='https://dev.invalid'
@@ -131,7 +132,7 @@ export async function submit(db,payload,accept,now) {
   return {receipt,reference,orderKey}
 }
 
-// Keep s, v, digest, price and the original review clock intact. The dated
+// Keep s, v, digest, price and the original selection intact. The dated
 // claim and local calendar mirror the current disposition, including moves.
 export function syncOrder(db,ref,projection) {
   if(!db.isTransaction) throw Error('Gemeinsame Transaktion erforderlich.')
@@ -142,6 +143,25 @@ export function syncOrder(db,ref,projection) {
   const released=['cancelled','rejected','closed'].includes(status)
   if(!released && !['held','booked'].includes(status)) throw Error('Unbekannter Dispositionsstatus.')
   const date=day(slot.party), endDate=day(slot.end)
+  if(projection.version>1 && order.paymentMethod==='direct')
+    check(order.paymentDone===true,'Zahlung noch offen. Vor einer Änderung Zahlung klären.','CONFLICT')
+  const duration=(start,end)=>Date.parse(end)-Date.parse(start)
+  check(slot.delivery===(order.s.fulfilment==='delivery') && !!slot.collection===slot.delivery &&
+    duration(date,endDate)===duration(order.s.date,order.s.endDate),
+    'Leistungsänderung erfordert eine neue Preisprüfung.','CONFLICT')
+  if(projection.bom) {
+    const offers=projection.bom.offers
+    check(offers.includes('S1')===order.s.extras.includes('safety-set-1') &&
+      offers.includes('noise')===order.s.extras.includes('schallschutz'),
+      'Geändertes Zubehör erfordert eine neue Preisprüfung.','CONFLICT')
+  }
+  if(order.review) {
+    if(status==='held' && projection.clock) order.review.clock=projection.clock
+    if(released || status==='booked') {
+      order.review.phase=released?'rejected':'booked'
+      order.review.outbox=[]
+    }
+  }
   const claim='test/holds/'+order.s.slug
   const holds=read(db,claim)
   const calendarKey='dev/calendar/'+ref

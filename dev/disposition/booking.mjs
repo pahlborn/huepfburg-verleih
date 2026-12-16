@@ -1,5 +1,6 @@
 // Only called for the worker's validated, server-side DEV order. No customer
 // form fields except catalogue selectors cross into dispatch.
+import {instant} from '../lager/berlin.mjs'
 import {catalog,pack} from '../lager/catalog.mjs'
 import {withCurrentBom,currentBomVersion} from '../lager/current-bom.mjs'
 import {day,requireThat as check} from './capacity.mjs'
@@ -29,6 +30,12 @@ export function onlineCommand(order,plan) {
   check(delivery===(s.fulfilment==='delivery') && collection===delivery &&
     day(start)===expected && day(party)===s.date && day(end)===s.endDate,
     'Übergabezeiten passen nicht zur Buchung.')
+  const window=new Map([['vormittag',['08','12']],['mittag',['12','15']],['nachmittag',['15','18']]]).get(timeSlot)
+  if(window) {
+    const [from,to]=window.map(h=>instant(s.date+'T'+h+':00'))
+    check(start>=from && start+(delivery?7200000:1)<=to,
+      'Übergabe liegt außerhalb der gewünschten Zeit. Bitte Termin abstimmen.','CONFLICT')
+  }
   const bill=pack(withCurrentBom(catalog),{model,version:currentBomVersion,offers,surface})
   check(!bill.issues.length,bill.issues.join(' '),'BOM')
   const mats=bill.lines.find(l=>l.id==='mat')?.qty
