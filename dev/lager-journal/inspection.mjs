@@ -37,13 +37,12 @@ export function validateRule(rule,mode) {
     'Erinnerungsabstände müssen positive ganze Kalendertage sein.')
 }
 
-export function inspect(article,parts,event) {
+export function inspect(article,parts,event,previous) {
   const rule=article.inspection
   const {date:when,result,part}=event
   check(parts.length && ['pass','fail'].includes(result),'Prüfbestand oder Prüfergebnis fehlt.')
   let due=null
   if (rule?.months || rule?.days) {
-    const previous=parts.find(p=>p.due)?.due
     const regular=advance(when,rule)
     // Keep an already advanced cycle on a repeat inspection. A failed
     // inspection never advances a deadline or resets the usage counter.
@@ -51,7 +50,6 @@ export function inspect(article,parts,event) {
     if (result==='pass' && rule.fixed && previous && when<previous)
       due=previous>=regular ? previous : advance(previous,rule)
   }
-  check(event.due===undefined || event.due===due,'Fälligkeit passt nicht zum Prüfverfahren.')
   for (const p of parts) {
     Object.assign(p,{last:when,result,due})
     if (result==='pass') {

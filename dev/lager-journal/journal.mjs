@@ -22,7 +22,7 @@ function place(p,locations) {
     sum(locations)<=p.qty,'Die Lagerplatzmengen müssen in den vorhandenen Bestand passen.')
   p.locations=locations.map(({site,place,qty})=>({site,place,qty}))
 }
-function master(articles,a,e,parts) {
+function master({articles,bulkDue},a,e,parts) {
   const f=e.fields
   check(f && typeof f==='object' && Object.keys(f).every(k=>
     ['number','name','mode','unit','kind','inspection','rentCents','depositCents','exchangeGroup'].includes(k)),
@@ -38,8 +38,9 @@ function master(articles,a,e,parts) {
   check(!parts.length || (a.mode===next.mode && a.unit===next.unit),
     'Bestandsführung und Einheit vorhandener Positionen dürfen sich nicht ändern.')
   const policy=({reminders,...rest}={})=>rest
-  if (next.inspection && !isDeepStrictEqual(policy(a.inspection ?? {}),policy(next.inspection))) {
-    for (const p of parts) {
+  if (!isDeepStrictEqual(policy(a.inspection ?? {}),policy(next.inspection ?? {}))) {
+    bulkDue.delete(a.id)
+    if (next.inspection) for (const p of parts) {
       p.needsCheck=true
       p.due=null
       delete p.uses
@@ -53,7 +54,7 @@ function apply(s,e) {
   const a=s.articles.find(x=>x.id===id)
   const parts=s.parts.filter(p=>p.articleId===id)
   check(kind==='article' ? !a : a,'Artikel-ID fehlt oder ist schon vergeben.')
-  if (kind==='article' || kind==='edit') return master(s.articles,a,e,parts)
+  if (kind==='article' || kind==='edit') return master(s,a,e,parts)
   const single=a.mode==='single'
   const p=parts.find(x=>x.id===part)
   if (kind==='zero') {
@@ -68,8 +69,22 @@ function apply(s,e) {
   }
   if (kind==='inspect') {
     check(single ? p?.qty===1 : part===null,'Prüfung je Exemplar oder für den gesamten Mengenbestand erfassen.')
-    const present=(single?[p]:parts).filter(x=>x.qty>0 && !['lost','retired'].includes(x.state))
-    s.inspections.push(inspect(a,present,e))
+    // Returning to ready never substitutes for the subsequent control.
+    const eligible=(single?[p]:parts).filter(x=>x.qty>0 && x.state==='ready')
+    // Older journals could record a check while every target was under
+    // repair or defective. Keep the event on disk, never use it as proof.
+    if (!eligible.length && (single?[p]:parts).some(x=>x.qty>0 && ['repair','defect'].includes(x.state))) {
+      s.exceptions.set(e.id,'Prüfung erst nach Ende der Reparatur oder Behebung des Defekts möglich.')
+      return
+    }
+    // A returning lot can carry an obsolete date, even if it is the only one left.
+    const result=inspect(a,eligible,e,single?p.due:s.bulkDue.get(id))
+    // A due date submitted with a check is an assertion, never the source
+    // of the next cycle. Old journals may contain the order-dependent date.
+    if (e.due!==undefined && e.due!==result.due)
+      s.exceptions.set(e.id,'Fälligkeit passt nicht zum Prüfverfahren.')
+    if (!single && result.result==='pass') s.bulkDue.set(id,result.due)
+    s.inspections.push(result)
     return
   }
   check(text(part),'Positions-ID fehlt.')
@@ -136,7 +151,7 @@ function apply(s,e) {
 }
 
 function replay(events) {
-  const s={articles:[],parts:[],known:new Set(),expected:[],movements:[],inspections:[]}
+  const s={articles:[],parts:[],known:new Set(),exceptions:new Map(),bulkDue:new Map(),expected:[],movements:[],inspections:[]}
   for (const {body} of events) apply(s,JSON.parse(body))
   return s
 }
@@ -147,7 +162,7 @@ export function openJournal(path,rights={}) {
   db.exec(`PRAGMA busy_timeout=5000;
     CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL,
       effective TEXT NOT NULL, actor TEXT NOT NULL, recorded TEXT NOT NULL, body TEXT NOT NULL);`)
-  const all=db.prepare('SELECT body FROM events WHERE effective<=? ORDER BY effective,seq')
+  const all=db.prepare('SELECT id,body FROM events WHERE effective<=? ORDER BY effective,seq')
   const insert=db.prepare('INSERT INTO events(id,effective,actor,recorded,body) VALUES(?,?,?,?,?)')
   const prior=db.prepare('SELECT body FROM events WHERE id=?')
   return {
@@ -164,7 +179,15 @@ export function openJournal(path,rights={}) {
         else {
           insert.run(e.id,e.date,actor,new Date().toISOString(),body)
           // Validate the entire timeline, including later withdrawals after a backdated entry.
-          replay(all.all('9999-12-31'))
+          const events=all.all('9999-12-31')
+          const {exceptions}=replay(events)
+          if (exceptions.size) {
+            // Neither a new inspection nor a backdated state change may
+            // introduce another invalid proof into the recorded history.
+            const before=replay(events.filter(row=>row.id!==e.id))
+            for (const [id,message] of exceptions)
+              check(before.exceptions.get(id)===message,message)
+          }
         }
         db.exec('COMMIT')
         return !previous

@@ -1,3 +1,4 @@
+import {DatabaseSync} from 'node:sqlite'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync} from 'node:fs'
@@ -35,7 +36,7 @@ function setup(t,mode='bulk',inspection={months:12}) {
   const segment=d=>previewAt(db,windowAt(d)).rows[0].segments[0]
   const add=(qty=1,extra={},date=first)=>send('in',{part,qty,reason,
     ...(mode==='single'?{inventory:'persönliche Nr. 1'}:{}),...extra},date)
-  return {send,read,parts,inspect,segment,add,get db(){return db},
+  return {send,read,parts,inspect,segment,add,path,get db(){return db},
     restart(){db.close();db=openJournal(path,rights)}}
 }
 
@@ -221,4 +222,141 @@ test('J04 · Jahresprüfung am 1. April statt am 1. Juni',t=>{
     f.inspect('2028-04-01')
     assert.equal(f.parts()[0].due,fixed?'2029-06-01':'2029-04-01')
   }
+})
+
+for (const state of ['repair','defect']) {
+  test('J02-R1 · Sammelprüfung ohne Teilmenge in '+state,t=>{
+    const f=setup(t)
+    f.add(4)
+    f.inspect()
+    f.send('split',{part,qty:1,newPart:'S'})
+    f.send('state',{part:'S',reason,state})
+    f.inspect()
+    const day='2027-01-02'
+    f.send('state',{part:'S',reason,state:'ready'},day)
+    f.restart()
+    assert.equal(f.segment(day).free,3)
+    f.inspect(day,'fail')
+    assert.equal(f.segment(day).free,0)
+    f.inspect(day)
+    assert.equal(f.segment(day).free,4)
+  })
+
+  test('J02-R1 · Einzelstück in '+state+' und erfolglose Nachprüfung',t=>{
+    const f=setup(t,'single')
+    f.add()
+    f.inspect()
+    f.send('state',{part,reason,state})
+    assert.throws(()=>f.inspect())
+    f.send('state',{part,reason,state:'ready'})
+    assert.equal(f.segment(first).free,0)
+    f.inspect(first,'fail')
+    assert.equal(f.segment(first).free,0)
+    f.inspect()
+    assert.equal(f.segment(first).free,1)
+  })
+}
+
+const annual={months:12,fixed:true,fixedAllowed:true}
+for (const order of ['xy','yx','split']) test('J04-R1 · Sammelturnus '+order,t=>{
+  const f=setup(t,'bulk',annual)
+  if (order==='split') {
+    f.add(2,{part:'x'})
+    f.send('split',{part:'x',qty:1,newPart:'y'})
+  } else for (const id of order) f.add(1,{part:id})
+  f.inspect()
+  f.send('state',{part:'x',state:'lost',reason},'2027-02-01')
+  f.inspect('2027-11-01')
+  assert.equal(f.read().inspections.at(-1).due,'2029-01-01')
+  f.send('state',{part:'x',state:'ready',reason},'2028-01-02')
+  f.restart()
+  f.inspect('2028-02-01')
+  f.restart()
+  assert.deepEqual(f.parts().map(p=>p.due),['2030-01-01','2030-01-01'])
+  assert.equal(f.read('2028-01-02').scenario.stock.mat.find(p=>p.id==='x').checkStatus,'Kontrolle offen')
+})
+
+test('J04-R1 · nur altes Los zurück, anschließend Regelwechsel',t=>{
+  const f=setup(t,'bulk',annual)
+  for (const id of ['x','y']) f.add(1,{part:id})
+  f.inspect()
+  f.send('state',{part:'x',state:'lost',reason},'2027-02-01')
+  f.inspect('2027-11-01')
+  f.send('state',{part:'y',state:'lost',reason},'2028-01-01')
+  f.send('state',{part:'x',state:'ready',reason},'2028-01-02')
+  f.inspect('2028-02-01')
+  assert.equal(f.read().inspections.at(-1).due,'2030-01-01')
+  f.send('edit',{fields:{inspection:{...annual,months:6}}},'2028-03-01')
+  f.inspect('2028-03-01')
+  assert.equal(f.read().inspections.at(-1).due,'2028-09-01')
+})
+
+test('D01-R1 · reine Nutzung mit zwei Vermietungen über previewAt',t=>{
+  const f=setup(t,'single',{uses:2,count:'rental'})
+  f.add()
+  f.inspect()
+  for (const [i,day] of [first,'2027-01-02','2027-01-03'].entries()) {
+    if (i) f.send('use',{part,start:day,end:day,issued:true},day)
+    const {catalog,scenario}=exportAt(f.db,windowAt(day))
+    const direct=preview(scenario,catalog).rows[0].segments[0]
+    const via=f.segment(day)
+    assert.deepEqual([direct.free,direct.missing],[0,1])
+    assert.deepEqual([via.free,via.missing],i<2?[1,0]:[0,1])
+  }
+})
+
+test('J02-R1 · altes Prüfereignis während Reparatur bleibt lesbar, ohne Freigabe',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'hb-legacy-'))
+  const path=join(dir,'dev.sqlite')
+  t.after(()=>rmSync(dir,{recursive:true}))
+  const initial=openJournal(path,rights)
+  const base={articleId:'mat',date:first}
+  const put=(db,event)=>db.write('owner',{...base,...event})
+  put(initial,{kind:'article',id:'1',fields:{...fields,mode:'single',inspection:{months:12}}})
+  put(initial,{kind:'in',id:'2',part,inventory:'A',qty:1,reason})
+  put(initial,{kind:'state',id:'3',part,state:'repair',reason})
+  initial.close()
+  // Simulate the event accepted by 4c16eea. Never modify a real journal.
+  const legacy=new DatabaseSync(path)
+  const body=JSON.stringify({...base,kind:'inspect',id:'4',part,result:'pass'})
+  legacy.prepare('INSERT INTO events(id,effective,actor,recorded,body) VALUES(?,?,?,?,?)')
+    .run('4',first,'owner',new Date().toISOString(),body)
+  legacy.close()
+  const current=openJournal(path,rights)
+  t.after(()=>current.close())
+  assert.equal(current.snapshot(first).inspections.length,0)
+  assert.equal(current.write('owner',JSON.parse(body)),false)
+  put(current,{kind:'state',id:'5',part,state:'ready',reason})
+  assert.equal(previewAt(current,windowAt(first)).rows[0].segments[0].free,0)
+  put(current,{kind:'inspect',id:'6',part,result:'pass'})
+  assert.equal(previewAt(current,windowAt(first)).rows[0].segments[0].free,1)
+})
+
+test('J02-R1 · Rückdatierung darf keine bisher gültige Einzelprüfung entwerten',t=>{
+  const f=setup(t,'single')
+  f.add()
+  f.inspect('2027-01-03')
+  assert.throws(()=>f.send('state',{part,reason,state:'repair'},'2027-01-02'),/Prüfung/)
+  assert.equal(f.segment('2027-01-03').free,1)
+})
+
+test('J04-R1 · übermittelte Altfälligkeit ist kein Anker für den Sammelturnus',t=>{
+  const f=setup(t,'bulk',annual)
+  for (const id of ['x','y']) f.add(1,{part:id})
+  f.inspect()
+  f.send('state',{part:'x',state:'lost',reason},'2027-02-01')
+  f.inspect('2027-11-01')
+  f.send('state',{part:'x',state:'ready',reason},'2028-01-02')
+  const old={kind:'inspect',articleId:'mat',id:'legacy',date:'2028-02-01',
+    part:null,result:'pass',due:'2029-02-01'}
+  assert.throws(()=>f.db.write('owner',old),/Fälligkeit/)
+  const legacy=new DatabaseSync(f.path)
+  legacy.prepare('INSERT INTO events(id,effective,actor,recorded,body) VALUES(?,?,?,?,?)')
+    .run(old.id,old.date,'owner',new Date().toISOString(),JSON.stringify(old))
+  legacy.close()
+  f.restart()
+  assert.equal(f.read().inspections.at(-1).due,'2030-01-01')
+  assert.throws(()=>f.db.write('owner',{...old,id:'another'}),/Fälligkeit/)
+  f.inspect('2028-03-01')
+  assert.equal(f.read().inspections.at(-1).due,'2030-01-01')
 })

@@ -1,6 +1,6 @@
 # Lagerjournal für synthetische Daten
 
-HB-DEV-010 · R01 · 16.12.2026 · Atlas1-A · EP-03.01b · Zielversion V1.0.0 · zur Prüfung
+HB-DEV-010 · Nacharbeit R1 · Anleitung R02 · 16.12.2026 · Atlas1-A · EP-03.01b · Zielversion V1.0.0 · zur Prüfung
 
 [Auftrag #42](https://github.com/pahlborn/huepfburg-verleih/issues/42) · [HB-LAG-Z01, US01 und D01 jeweils R01](https://github.com/pahlborn/huepfburg-verleih/blob/d5feb2f41c19c9445c4567b79ecba3721051aa4c/docs/ep-03/lagerpflege-r01.md) · [Vorgänger der Vorschau](https://github.com/pahlborn/huepfburg-verleih/commit/4d763199767633d3a0e633d1472caa064b707519)
 
@@ -44,11 +44,15 @@ Jede Meldung braucht die Felder id, articleId, kind und date. Für date gilt YYY
 | stock | use | part, start und end einschließlich des letzten Miettags, date gleich end, issued als Wahrheitswert. Manuelle Meldung abgeschlossener Nutzung. |
 | inspection | inspect | part bei Einzelstücken, null für den vorhandenen Mengenbestand. result ist pass oder fail. Eine angegebene due muss der Berechnung entsprechen. |
 
-Die Positions-ID bleibt beim Umnummerieren stabil. Das Aufteilen übernimmt den bisherigen Nachweis und verweist mit origin auf das Ursprungslos. Ortswechsel ändern die Menge nicht. Zustand und Prüfung bleiben getrennt. Verlorene und ausgemusterte Positionen nehmen an keiner Prüfung teil. Es gibt keine automatische Bestandsbuchung aus einer Zustandsänderung.
+Die Positions-ID bleibt beim Umnummerieren stabil. Das Aufteilen übernimmt den bisherigen Nachweis und verweist mit origin auf das Ursprungslos. Ortswechsel ändern die Menge nicht. Zustand und Prüfung bleiben getrennt. Eine Prüfung erfasst ausschließlich Positionen im Zustand ready. Defekte, in Reparatur befindliche, verlorene und ausgemusterte Stücke bleiben außen vor. Erst nach der Rückkehr zu ready und bestandener Kontrolle sind sie wieder verfügbar. Eine erfolglose Sammelprüfung sperrt alle einbezogenen Teilmengen.
+
+[Die erste Fassung](https://github.com/pahlborn/huepfburg-verleih/blob/4c16eeaad7464bb0fb687818f4eb8acc3100c408/docs/ep-03/hb-dev-010/README.md) konnte Prüfungen während einer Reparatur oder eines Defekts speichern. Solche Einträge bleiben im Ereignisspeicher. Wenn kein Stück prüfbar war, erscheinen sie beim Einlesen nicht als Prüfnachweis. Neue Prüfungen ohne prüfbare Stücke werden abgewiesen. Es gibt keine automatische Bestandsbuchung aus einer Zustandsänderung.
 
 ## Prüfregeln und Vorschau
 
 Das Feld inspection kann fehlen (ungeklärt), null sein (prüffrei) oder ein Intervall enthalten. days oder months bestimmen die Zeitgrenze. Bei Einzelstücken kann uses mit count gleich rental oder day die Zeitgrenze ersetzen oder ergänzen. Die zuerst erreichte Grenze sperrt. Ohne Ausgabe zählt die Nutzung null. Eine bestandene Prüfung setzt den Nutzungszähler zurück. Für Mengenartikel gilt ein gemeinsamer Zeitnachweis ohne Nutzungszähler.
+
+Der feste Sammelturnus folgt dem letzten gültigen Termin des Artikels. Bei einem abweichenden, früher mitgespeicherten Termin gilt beim Einlesen der neu berechnete Artikeltermin. Neue Meldungen mit abweichender Fälligkeit werden abgewiesen. Die Reihenfolge der Zugänge, eine Teilung oder der alte Termin eines wiedergefundenen Loses haben darauf keinen Einfluss. Eine Änderung des Prüfverfahrens startet den Turnus neu. Eine reine Änderung der Erinnerungen lässt ihn bestehen.
 
 Der nächste Termin richtet sich normalerweise nach dem tatsächlichen Prüftag. Nur mit fixedAllowed und fixed bleibt bei vorgezogener Prüfung der bisherige Turnus erhalten. Erinnerungen sind lokale Terminvorschläge 30, 7 und 1 Kalendertag vorher. reminders ersetzt diese Liste. Für reine Nutzungsgrenzen wird kein Datum geschätzt. Entscheidung 10 bleibt offen.
 
