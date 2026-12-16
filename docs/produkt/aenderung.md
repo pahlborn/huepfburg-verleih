@@ -1,6 +1,6 @@
 # Umbuchung, Absage und Nichtabholung
 
-[Kundenwege](README.md) · [Disposition](disposition.md) · [Prüfindex](pruefindex.md)
+[Kundenwege](README.md) · [Mandate und Rechnungen](mandate.md) · [Disposition](disposition.md) · [Prüfindex](pruefindex.md)
 
 **Ablauf im Zielbild** · [PK-18](#pk-18) Umbuchung erhält die Buchung. Bei Absage [PK-19](#pk-19) Staffel → [PK-20](#pk-20) Aufwand → [PK-21](#pk-21) Abrechnung. Bei Nichtabholung zuerst [PK-22](#pk-22) Ursache klären, dann [PK-21](#pk-21) abrechnen.
 

@@ -1,0 +1,77 @@
+# EP-02 · Mandatsprüfung R01
+
+[Gesamtkonzept](../produkt/README.md) · [Fachkonzept](../produkt/mandate.md) · [Backlog #57](https://github.com/pahlborn/huepfburg-verleih/issues/57) · [Prüfindex](../produkt/pruefindex.md)
+
+## Umfang und Beleggrenzen
+
+Der Katalog ergänzt den [Entwurf #28](https://github.com/pahlborn/huepfburg-verleih/blob/2190cb19b2eeef21e4ac89b8380c693e667fa7db/docs/ep-02/testkatalog.md). Die TC- und A-Nummern bleiben erhalten. M bezeichnet einen offenen Abnahmefall des Zielverfahrens. Die Kurzläufe SM-M prüfen ausgewählte Risiken. Eine erfolgreiche Vorauszahlung ist kein Nachweis einer Mandatseinrichtung.
+
+[Externer Testnachweis vom 16.12.2026](https://github.com/pahlborn/huepfburg-verleih/issues/24#issuecomment-7778655192) mit synthetischen Daten im Mollie-Testmodus. Die Rücknavigation im Browser war eingeschränkt. Die API lieferte folgende Ergebnisse.
+
+| Prozess | Versuch | Ergebnis und Grenze |
+|---|---|---|
+| PK-11-N | Einrichtung abbrechen | canceled, kein Mandat. Abgelehnte Authentifizierung separat offen. |
+| PK-11-P/14-P | Gleicher Kunde und gleiche Karte, zwei Einrichtungen zu 0 € | Je ein gültiges, separat zugeordnetes Mandat. Zuordnung im Buchungssystem offen. |
+| PK-15-P | Beide Mandate einzeln lesen | Beide gültig. Terminsteuerung und Fehlerweg offen. |
+| PK-14/23 | A beenden und Einzug über A versuchen | Widerruf 204, Einzug 422, B blieb gültig. Barvermerk und Quittung offen. |
+| PK-24 | Über B später einziehen, anschließend B beenden | Testzahlung bezahlt, Zuordnung bestätigt, danach keine Mandate gelistet. Integrierte Übergabe offen. |
+
+## Abnahmekatalog
+
+Priorisierungsvorschlag für [#57](https://github.com/pahlborn/huepfburg-verleih/issues/57) – M11 und M16 mittel, übrige Fälle hoch. Die drei Entscheidungen zu Barzahlung, Widerruf und Schaden sind in M03, M18, M19 und M20 enthalten.
+
+**Vorbereitung** – Isolierte Testdaten je Variante, zwei Buchungen A und B desselben Testkunden und eine fremde Buchung C. Bekannte Preisversion, eigener Kalenderbezug, Rollen mit und ohne Kassenrecht, kontrollierte Uhr in Europe/Berlin. Anbieter-, Kalender- und Mailfehler lokal simulieren. Externe Fälle nur in freigegebenem Testmodus mit synthetischen Daten. Keine erneute Anbieterprüfung ohne konkreten Anlass.
+
+Für jede Zeile alle genannten Varianten einzeln protokollieren. Vorher und nachher Salden, Zuordnungen, Warnungen, Belege und Anzahl der Anbieteraufrufe vergleichen. B und C müssen bei Aktionen an A unverändert bleiben. Schreibaktionen wiederholen und nach Neustart erneut abgleichen. Keine doppelte Wirkung. M01/M02 sind Entscheidungsvorschläge. Sämtliche integrierten Nachweise in dieser Tabelle sind offen.
+
+| Fall | PK | Anliegen | Ausgangslage und Handlung | Erwartetes Ergebnis |
+|---|---|---|---|---|
+| M01 | 11 | Kartenablauf bei Einrichtung | Karte läuft vor, am oder nach dem Einzugstag ab, Datum fehlt | Früheren Ablauf melden und Wechsel anbieten. Am Stichtag gültig bis Tagesende gemäß Anbieter prüfen. Fehlender Wert bleibt ungeklärt. |
+| M02 | 15 | Stille Prüfung 30 Tage vorher | Langfristige Buchung, Uhr vor und auf T−30, Neustart, kurzfristige Buchung | Einmal je Termin ohne Belastung oder Kundenmail prüfen. Bei kürzerem Vorlauf keinen nachträglichen T−30-Lauf erzeugen. |
+| M03 | 15/17 | Unerwarteten Widerruf melden | Gültig → widerrufen, zweimal abfragen, Vergleich mit planmäßig beendetem Mandat | Ein interner Hinweis an den Vermieter je unerwartetem Widerruf, keine automatische Stornierung. Bei eigenem Abschluss keine Warnung. |
+| M04 | 11/14 | Karte wechseln | Neue Karte einrichten, einmal abbrechen, einmal bestätigen | Bei Abbruch bleibt die bisherige gültige Zuordnung. Nach Erfolg ist nur die neue Karte für diese Buchung nutzbar. |
+| M05 | 14 | Mandat erneuern | Ungültiges Mandat ersetzen, alte Rückmeldung und Widerrufsfehler simulieren | Erst nach Prüfung umschalten. Altmandat lokal gesperrt halten, Fehler melden, fremde Buchung unverändert lassen. |
+| M06 | 24 | Einzug trotz gültigem Mandat abgelehnt | Endgültige Ablehnung und offene Autorisierung vergleichen | Keine Quittung. Nur nach sicherem Fehlschlag Alternative zulassen. Fehlende Deckung nicht aus einem technischen Fehler ableiten. |
+| M07 | 24 | Zusätzliche Authentifizierung | Anbieter verlangt Mitwirkung, Kunde bestätigt oder bricht ab | Kein neuer paralleler Einzug. Unterstützten Bestätigungsweg prüfen, andernfalls persönlich klären. Nur verifizierter Erfolg zählt. |
+| M08 | 23/24 | Nach Fehlschlag bar kassieren | Endgültig fehlgeschlagener Einzug, Bargeld erhalten, zweimal bestätigen | Genau ein Barvermerk und eine Quittung. Digitalweg gesperrt, zugeordnetes Mandat beenden. |
+| M09 | 23/25 | Barzahlung und Einzug konkurrieren | Zwei Bediener starten gleichzeitig, zusätzlich späten Erfolg nach gemeldetem Bargeld simulieren | Nur ein Zahlungsweg startet. Tatsächliche Doppelzahlung als Konflikt erfassen und Erstattung klären. Keine weitere Forderung. |
+| M10 | 21 | Storno mit ungültigem Mandat | Freigegebene Stornoforderung mit und ohne Rest, Einzug zusätzlich ungeklärt | Nur endgültig offenen fälligen Rest einmal zur Rechnung vorlegen. Bei null oder ungeklärtem Einzug keine Rechnung. |
+| M11 | 18 | Umbuchung über Kartenablauf hinaus | Termin verschieben, Tausch einmal scheitern lassen | Neues Datum gegen Karte prüfen, nach Tausch alten Prüfplan verwerfen. Bei Fehler Original samt Zuordnung behalten. |
+| M12 | 05/24 | Preis oder Zubehör ändern | Preis erhöhen, reduzieren und Änderung ablehnen | Aufstellung und Zustimmung prüfen. Keine ungedeckte Mehrbelastung. Nur bestätigte Version abzüglich Zahlungen abrechnen. |
+| M13 | 25/30 | Rückbelastung bearbeiten | Nach Zahlung Chargeback doppelt melden, Erstattung parallel prüfen | Ein Klärfall mit Zahlung und Gegenbuchung. Kein automatischer Neueinzug und keine doppelte Erstattung. |
+| M14 | 23/24 | Widerruf nach Zahlung scheitert | Zeitüberschreitung beim Beenden, Neustart und späterer Abgleich | Zahlung und Sperre bleiben, Vermieter informieren. Nur Widerruf nach Statusprüfung nachholen, keine zweite Quittung. |
+| M15 | 28/30 | Kaution nach Widerruf erstatten | Exklusives Mandat beendet, Voll- und Teilerstattung mit doppelter Rückmeldung | Originalzahlung zuordnen, nur Guthaben erstatten, Endstatus prüfen. Kein neues Mandat. Anbieterfähigkeit separat nachweisen. |
+| M16 | 15/16 | Sechs bis zwölf Monate Vorlauf | Testuhr um 6 und 12 Monate vorziehen, Ablauf und Zeitumstellung einbeziehen | Termine nach Berliner Ortsdatum, Erinnerungen je Termin einmal. Ein Zeitmodell belegt keine reale Langzeitgültigkeit. |
+| M17 | 10/11/13 | Zustimmung nachweisen | Einwilligung fehlt, ist veraltet oder gehört zu einer anderen Buchung | Einzug und falsche Bestätigung verhindern. Bei Zustimmung Zeitpunkt, Fassung, Umfang und Zuordnung nachvollziehbar. |
+| M18 | 27/28/29 | Schaden und weitere Nachforderungen | 100 € Kaution, geprüfter Schaden 60/100/160 €, Rückgabe wiederholen | 40/0/0 € erstatten und nur im letzten Fall 60 € in Rechnung stellen. Kein Kartennachzug. Reinigung und Verspätung gesondert begründen. |
+| M19 | 23 | Barzahlung bei Übergabe erfassen | Berechtigte Person bestätigt erhaltenen Betrag bei Abholung oder Lieferung, zweite Person ohne Recht | Betrag, Zeitpunkt, Person und Quittung speichern. Einzug sofort sperren und ausschließlich eigenes Mandat beenden. Unberechtigter Versuch wirkungslos. |
+| M20 | 17/24/25 | Widerruf erst bei Fälligkeit bemerkt | Keine Vorwarnung, Mandat widerrufen, keine Barzahlung. Mit bereits bezahltem und unklarem Fall vergleichen | Vermieter benachrichtigen, nur bei sicher offenem Rest einmal Rechnung erstellen lassen. Späte Zahlung vor Versand erneut abgleichen. |
+
+## Smoke-Tests
+
+**Heute ausführbar.** Nach dem statischen Build mit Python, Playwright und Chromium im Repository ausführen. Sämtliche Browseranfragen werden lokal beantwortet oder blockiert.
+
+```bash
+SITES_STATIC_EXPORT=1 pnpm exec next build
+pnpm exec tsc --noEmit --incremental false
+python3 tests/mandate-smoke.py
+python3 tests/cart-ui.py
+python3 tests/payment-ui.py
+```
+
+**SM-M00** prüft das Linkziel im Buchungsformular, die aktuelle separate Kaution, den per Tastatur aufklappbaren Zukunftstext, Widerruf und Restrechnung bei 320, 390 und 1366 Pixeln. Kein Schreibaufruf. Der Warenkorb und die acht Statusansichten des bisherigen Zahlungswegs bleiben eigene Regressionstests. Den [Kurzlauf aus #36](https://github.com/pahlborn/huepfburg-verleih/issues/36#issuecomment-7777134866) mit TC-001/002/023/010/032 und isoliert TC-003/013/014 für die Checkout-Abnahme beibehalten.
+
+**Zielverfahren ab Implementierung.** Nach jeder Änderung an Mandaten, Kasse oder Abrechnung und vor Freigabe mit einem frischen Bestand laufen lassen. Die folgenden Tests sind spezifiziert und noch nicht integriert ausgeführt.
+
+| ID | Durchführung | Muss-Ergebnis |
+|---|---|---|
+| SM-M01 | Freigegebene Anfrage und Direktbuchung bis zur Einrichtung führen. Einmal abbrechen, einmal bestätigen, Rückkehr doppelt auslösen. | Ohne Mandat keine Bestätigung. Nach Zustimmung, gültiger Zuordnung und Annahme genau eine Buchung mit offenem Saldo. Keine Mietzahlung. |
+| SM-M02 | Zwei Buchungen, A bar erfassen und zweimal bestätigen. B anschließend digital kassieren. | A einmal bezahlt und quittiert, nur A widerrufen. Kein Einzug über A. B einmal inklusive Kaution bezahlt, anschließend B beenden. |
+| SM-M03 | Widerruf vor Termin zweimal abrufen. Technischen Abruffehler separat simulieren. | Ein Vermieterhinweis bei Widerruf, keine automatische Stornierung. Nur bei eindeutig ungültigem Mandat Hinweis in der regulären Erinnerung. Fehler intern nachprüfen. |
+| SM-M04 | Widerruf erst bei Übergabe bemerken. Rechnung bei offenem, bezahltem und ungeklärtem Saldo anstoßen. | Eine Rechnung nur für die sicher offene Forderung. Keine Doppelabrechnung. |
+| SM-M05 | Gleichzeitigen Barabschluss und digitalen Start auslösen. Beim Beenden des Mandats Antwort verlieren und neu starten. | Eine wirksame Zahlung. Sichtbare Klärung, Einzugssperre bleibt bestehen. Kein erneutes Kassieren. |
+| SM-M06 | Rückgabe mit 100 € verfügbarer Kaution und 160 € anerkanntem Schaden zweimal bestätigen. Gegenprobe mit 60 € Schaden. | Genau eine Rechnung über 60 € im ersten Fall, im zweiten 40 € Guthaben. Keine neue Kartenbelastung. |
+| SM-M07 | Uhr über T−5 und Übergabe bewegen, Meldungen doppelt zustellen. Nach Freigabe von M01/M02 auch Kartenablauf und T−30 einbeziehen. | Höchstens eine reguläre Erinnerung, keine stille Belastung. Keine alte Aufgabe nach Terminwechsel. |
+| SM-M08 | Angebot erhöhen, Zustimmung verweigern. Storno ohne gültiges Mandat sowie Rückerstattung nach Widerruf prüfen. | Kein ungedeckter Einzug. Fälligen Rest und Erstattung getrennt ausweisen. Keine Wiederbelebung des Mandats. |
+
+**Auswertung** – Je Variante Commit, Datum und Uhrzeit, Ebene (lokal, Anbieter oder integriert), Ausgangszustand, Handlung, Soll, Ist, Beleg und Urteil (bestanden, fehlgeschlagen, blockiert oder offen) festhalten. Bei fremdem Widerruf, Doppelbelastung, falscher Rechnung oder unklarem Zahlungsausgang betroffenen Ablauf stoppen und persönlich abgleichen. Daten und Protokolle nur anonymisiert weitergeben.

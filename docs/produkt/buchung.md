@@ -1,6 +1,6 @@
 # Direktbuchung und Mandat
 
-[Kundenwege](README.md) · [Disposition](disposition.md) · [Prüfindex](pruefindex.md)
+[Kundenwege](README.md) · [Mandate und Rechnungen](mandate.md) · [Disposition](disposition.md) · [Prüfindex](pruefindex.md)
 
 **Ablauf im Zielbild** · [PK-10](#pk-10) Direktweg oder Freigabe nach Anfrage → [PK-11](#pk-11) Karte oder [PK-12](#pk-12) PayPal → [PK-13](#pk-13) Bestätigung. Bei mehreren Aufträgen zusätzlich [PK-14](#pk-14) Zuordnung prüfen.
 
@@ -21,7 +21,7 @@
 
 **Karte einrichten** · Kunde wählt Karte. Zustimmung einholen, Einrichtung prüfen und der Buchung zuordnen.
 
-**Softwarestand** · Kartenzahlung betrifft heute den Mietbetrag. Nullbetrag und Mandat offen.
+**Softwarestand** · Kartenzahlung betrifft heute den Mietbetrag. Einrichtung über 0 € im Mollie-Kartentest belegt, Einbindung offen.
 
 - **PK-11-P** · Testkarte bestätigt 0 EUR → Gültige zugeordnete Berechtigung, Mietsaldo offen.
 - **PK-11-N** · Abbruch oder abgewiesene Authentifizierung → Keine verbindliche Zusage und keine Stornoforderung.
@@ -54,7 +54,7 @@
 
 **Zwei Mandate je Kunde** · Verleih schließt eine von zwei Buchungen ab. Exklusive Zuordnung prüfen, nur zugehörige Berechtigung beenden.
 
-**Softwarestand** · Isolierter Widerruf je Buchung beim Anbieter offen.
+**Softwarestand** · Einzelwiderruf im Mollie-Kartentest belegt. Eingriff bei unklarer Zuordnung bleibt gesperrt.
 
 - **PK-14-P** · Derselbe Kunde hat Buchungen A und B, A bar abschließen → B bleibt nach Widerruf von A nutzbar, A gesperrt.
 - **PK-14-N** · A und B liefern dieselbe Mandats-ID → Kein pauschaler Widerruf, Fall zur Klärung blockieren.

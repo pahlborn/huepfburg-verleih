@@ -2,7 +2,7 @@
 
 **Ziel V1.0.0 · Grundstand 14.12.2026 mit [HB-DEV-007](https://github.com/pahlborn/huepfburg-verleih/issues/34) · [HB-DOK-001](https://github.com/pahlborn/huepfburg-verleih/issues/29)**
 
-[Prozessgruppen](#sieben-wege-durch-die-prozesskarten) · [Disposition](disposition.md) · [Prüfindex](pruefindex.md)
+[Buchungs-Backlog](#buchungs-backlog-und-zahlungsbedingungen) · [Prozessgruppen](#sieben-wege-durch-die-prozesskarten) · [Disposition](disposition.md) · [Prüfindex](pruefindex.md)
 
 **Eine Anfrage bestätigt den Eingang.** Erst die Prüfung durch den Verleih entscheidet über das weitere Vorgehen. **Bei der Direktbuchung** prüft der Server die Zahlung. Die Rückkehr vom Zahlungsanbieter allein bestätigt keinen Termin.
 
@@ -52,6 +52,19 @@ flowchart TB
 
 [Umgebungsregister](https://github.com/pahlborn/huepfburg-verleih/issues/2#issuecomment-7667912408) · Kein Zugriff auf den Betrieb für diesen Abgleich. V1.0.0 bezeichnet das Ziel, keine ausgelieferte Version.
 
+## Buchungs-Backlog und Zahlungsbedingungen
+
+[Gesamtkonzept für Kartenmandate](mandate.md) · [Arbeitsliste auf GitHub #57](https://github.com/pahlborn/huepfburg-verleih/issues/57) · [Testfälle und Smoke-Tests](../ep-02/mandatstests.md) · [Kundenfassung](../../app/mietbedingungen/page.tsx#L85)
+
+| Offene Umsetzung und Prüfung | Fälle |
+|---|---|
+| Gültigkeit, Vorlauf, Terminwechsel und Langzeitbuchung | M01, M02, M11, M16 |
+| Benachrichtigung bei Widerruf, Kartenwechsel und Erneuerung | M03–M05 |
+| Fehlgeschlagener Einzug, Authentifizierung, Barwechsel und Parallelzugriff | M06–M09 |
+| Storno, Preisänderung und Zustimmung | M10, M12, M17 |
+| Rückbelastung, Widerrufsfehler und Erstattung | M13–M15 |
+| Restrechnung für Schaden, Barvermerk und spät erkannter Widerruf | M18–M20 |
+
 ## Geplanter Ablauf
 
 ```mermaid
@@ -61,17 +74,22 @@ flowchart TB
   A[Freigabe] --> C[Mandat einrichten]
   B[Direktweg] --> C
   C -->|Ungeklärt| D[Offen halten]
-  C -->|Angenommen| E[Bestätigen]
+  C -->|Gültig und Buchung angenommen| E[Bestätigen]
   E --> F[Erinnern]
   F --> G{Übergabe}
   G -->|Bar| H[Quittieren]
   G -->|Digital| I[Einzug prüfen]
-  H --> J[Rückgabe und Prüfung]
-  I -->|Bezahlt| J
+  H --> W[Einzug sperren und eigenes Mandat beenden]
+  I -->|Bezahlt| W
+  I -->|Unklar| U[Persönlich abgleichen]
+  I -->|Widerruf erkannt| V[Vermieter informieren]
+  V -->|Fälliger Rest sicher offen| R[Rechnung erstellen]
+  W --> J[Rückgabe und Prüfung]
   J --> K[Kaution abrechnen]
+  K -->|Schaden über Kaution| S[Differenz in Rechnung stellen]
 ```
 
-**Fachvorgabe** ist ein gemeinsamer Zahlungsschritt mit getrennten Positionen für Miete und Kaution. Barzahlung bleibt möglich. **Geplant** ist eine Zahlungsberechtigung (Mandat) auch für spätere Barzahler. Nach Zustimmung, wirksamer Einrichtung und Annahme folgt die Bestätigung. Vor dem Termin erinnert der Verleih einmal. Bei Übergabe kassiert er bar oder digital, nach Rückgabe prüft er das Material und rechnet die Kaution ab. Die Einrichtung über 0 € bezahlt keine Miete. Ob Mollie die vorgesehenen Methoden und den getrennten Widerruf je Buchung unterstützt, ist offen. Die heutigen [Mietbedingungen](../../app/mietbedingungen/page.tsx) nennen für die Kaution bar oder Überweisung. Zahlungsweg und Wortlaut vor Umstellung gemeinsam klären.
+**Fachvorgabe** ist ein gemeinsamer Zahlungsschritt mit getrennten Positionen für Miete und Kaution. Barzahlung bleibt möglich. **Geplant** ist eine Zahlungsberechtigung (Mandat) auch für spätere Barzahler. Nach Zustimmung, wirksamer Einrichtung und Annahme folgt die Bestätigung. Vor dem Termin erinnert der Verleih einmal. Bei Übergabe kassiert er bar oder digital, nach Rückgabe prüft er das Material und rechnet die Kaution ab. Die Einrichtung über 0 € bezahlt keine Miete. Der [Kartentest](mandate.md) bestätigt den Einzelwiderruf beim Anbieter. Die Integration steht aus. Die heutigen [Mietbedingungen](../../app/mietbedingungen/page.tsx) nennen für die Kaution bar oder Überweisung. Zahlungsweg und Wortlaut vor Umstellung gemeinsam klären.
 
 ### Sieben Wege durch die Prozesskarten
 

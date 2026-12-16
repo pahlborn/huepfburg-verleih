@@ -76,6 +76,7 @@ export function BookingForm({ values, errors, update }: BookingFormProps) {
       </fieldset>
 
       <nav aria-label="Vertragsinformationen" className="flex flex-wrap gap-4 text-sm underline">
+        <Link target="_blank" href="/mietbedingungen#zahlungsbedingungen">Zahlungsbedingungen</Link>
         <Link target="_blank" href="/mietbedingungen#widerruf">Widerrufsrecht</Link>
         <Link target="_blank" href="/preise-und-liefergebiet">Liefergebiet</Link>
         <Link target="_blank" href="/impressum">Impressum</Link>

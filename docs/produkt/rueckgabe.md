@@ -1,6 +1,6 @@
 # Rückgabe und Kaution
 
-[Kundenwege](README.md) · [Disposition](disposition.md) · [Prüfindex](pruefindex.md)
+[Kundenwege](README.md) · [Mandate und Rechnungen](mandate.md) · [Disposition](disposition.md) · [Prüfindex](pruefindex.md)
 
 **Ablauf im Zielbild** · [PK-27](#pk-27) Rücknahme quittieren → Zustand innerhalb einer Woche prüfen → [PK-28](#pk-28) digitale oder [PK-29](#pk-29) vereinbarte Rückzahlung nach Barzahlung innerhalb dieser Woche veranlassen → [PK-30](#pk-30) Gutschrift abgleichen.
 
@@ -18,6 +18,8 @@
 [Disposition und Beschlüsse](disposition.md) · TC-Bezug kein eigener Fall · EP-03 A02, A05, A06, A07, A15, A32
 
 ## PK-28
+
+**Für beide Zahlungswege (M18)** · Übersteigt der zu ersetzende Schaden die verfügbare Kaution, nur die offene Differenz in Rechnung stellen. Keine neue Kartenbelastung.
 
 **Kaution digital** · Verleih prüft digital gezahlte Kaution. Abzüge belegen und höchstens den offenen Kautionsbetrag erstatten.
 

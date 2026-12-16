@@ -1,6 +1,6 @@
 # Vor dem Termin
 
-[Kundenwege](README.md) · [Disposition](disposition.md) · [Prüfindex](pruefindex.md)
+[Kundenwege](README.md) · [Mandate und Rechnungen](mandate.md) · [Disposition](disposition.md) · [Prüfindex](pruefindex.md)
 
 **Ablauf im Zielbild** · [PK-15](#pk-15) Still prüfen → [PK-16](#pk-16) einmal erinnern → [PK-17](#pk-17) Zahlungshinweis nur bei eindeutig ungültigem Mandat in dieselbe Nachricht aufnehmen.
 
@@ -10,7 +10,7 @@
 
 **Stille Prüfung** · Verleih prüft vor Termin. Berechtigung still abfragen, Fehler intern verfolgen.
 
-**Softwarestand** · Geplant. Früherer zusätzlicher Prüftermin offen.
+**Softwarestand** · Geplant. T−30 ist ein Vorschlag. Bei erkanntem unerwartetem Widerruf den Vermieter benachrichtigen. Bei später Erkennung nur den endgültig offenen fälligen Rest in Rechnung stellen (M03/M20).
 
 - **PK-15-P** · Bestätigte Buchung und Mandat gültig → Weder Abbuchung noch separate Mail.
 - **PK-15-N** · Mandat ungültig oder Statusabfrage fehlerhaft → Interner Hinweis, technische Fehler erneut prüfen, Buchung erhalten.

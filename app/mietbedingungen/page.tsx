@@ -9,7 +9,7 @@ import { siteConfig } from '@/lib/site-config'
 
 export const metadata: Metadata = {
   title: 'Mietbedingungen',
-  description: 'Mietbedingungen für Hüpfburgen: Aufsicht, Wetter, Aufstellort, Strom, Abholung, Zubehör, Rückgabe, Kaution, Stornierung und Haftung.',
+  description: 'Mietbedingungen für Hüpfburgen: Aufsicht, Wetter, Aufstellort, Strom, Abholung, Zubehör, Zahlungsbedingungen, Rückgabe, Kaution, Stornierung und Haftung.',
   alternates: { canonical: '/mietbedingungen' },
 }
 
@@ -17,6 +17,7 @@ const terms = siteConfig.rentalTerms
 
 const tableOfContents = [
   { id: 'geltung', title: 'Geltungsbereich und Vertrag' },
+  { id: 'zahlungsbedingungen', title: 'Zahlungsbedingungen' },
   { id: 'nutzung', title: 'Nutzung und Aufsicht' },
   { id: 'verhalten', title: 'Verhaltensregeln auf der Burg' },
   { id: 'wetter', title: 'Wetter' },
@@ -77,6 +78,41 @@ export default function RentalTermsPage() {
               <p>
                 Der Mietpreis, die Lieferpauschale und die Kaution werden getrennt ausgewiesen. Alle Preise sind
                 Endpreise. Gemäß § 19 Abs. 1 UStG wird keine Umsatzsteuer berechnet und ausgewiesen (Kleinunternehmerregelung).
+              </p>
+            </LegalSection>
+
+            <LegalSection id="zahlungsbedingungen" title="Zahlungsbedingungen">
+              <p>
+                <strong>So bezahlen Sie derzeit.</strong> Eine Anfrage ist kostenlos. Bei der Onlinebuchung zahlen Sie
+                den angezeigten Mietpreis einschließlich gewählter Extras und gegebenenfalls der Lieferung.
+                Die <a className="underline" href="#kaution">Kaution</a> zahlen Sie bei der Übergabe separat.
+              </p>
+              <details className="rounded-2xl bg-secondary/60 p-4">
+                <summary className="cursor-pointer font-semibold">
+                  Geplant für künftige Buchungen · Zahlung bei Übergabe
+                </summary>
+                <div className="mt-3 space-y-3">
+                  <p>
+                    Dieser Ablauf ist noch nicht verfügbar. Bei der Buchung erlauben Sie uns über Mollie, Ihre Karte
+                    für diese Buchung zu belasten (Mandat). Das gilt auch, wenn Sie später bar zahlen möchten.
+                    Die Einrichtung kostet 0 € und bezahlt noch keine Miete. Sie erhalten eine Buchungsbestätigung,
+                    sobald wir Ihre Buchung annehmen.
+                  </p>
+                  <p>
+                    Vor dem Termin prüfen wir die Erlaubnis ohne Abbuchung. Sie können sie widerrufen.
+                    Ihre Buchung bleibt bestehen. Bei Bedarf können Sie das Mandat erneuern oder bar zahlen.
+                  </p>
+                  <p>
+                    Bei Abholung oder Lieferung zahlen Sie Miete und Kaution zusammen. Wir weisen beide Beträge
+                    getrennt aus. Sie zahlen entweder bar gegen Quittung oder wir belasten Ihre Karte.
+                    Nach vollständiger Zahlung beenden wir das Mandat. Bleibt nach einem Widerruf ein fälliger
+                    Betrag offen, erhalten Sie dafür eine Rechnung.
+                  </p>
+                </div>
+              </details>
+              <p>
+                <strong>Nach der Rückgabe</strong> rechnen wir die Kaution ab. Übersteigt ein von Ihnen zu
+                ersetzender Schaden die Kaution, stellen wir Ihnen nur die Differenz in Rechnung.
               </p>
             </LegalSection>
 
