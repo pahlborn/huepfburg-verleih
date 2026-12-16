@@ -84,21 +84,21 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
       db.prepare('INSERT INTO dis_keys VALUES (?,?,?,?)').run(key,actor,encode(c),encode(result))
       return result
     }
-    const block=blocks.find(b=>b.ref===ref)
+    const restriction=blocks.find(b=>b.ref===ref)
     if (action==='block' || action==='unblock') {
       check(!previous && text(c.reason),'Eindeutige Sperrenkennung und Grund erforderlich.')
       if (action==='unblock') {
-        check(block && block.key===c.blockKey,'Sperre erneut prüfen.')
+        check(restriction && restriction.key===c.blockKey,'Sperre erneut prüfen.')
         db.prepare('DELETE FROM dis_blocks WHERE ref=?').run(ref)
-        return record(block,null,{ref,removed:true})
+        return record(restriction,null,{ref,removed:true})
       }
-      check(!block && ['full','handover'].includes(c.type) && Number.isSafeInteger(c.from) &&
+      check(!restriction && ['full','handover'].includes(c.type) && Number.isSafeInteger(c.from) &&
         Number.isSafeInteger(c.to) && c.from<c.to,'Sperrzeit prüfen.')
       db.prepare('INSERT INTO dis_blocks VALUES (?,?)').run(ref,encode(c))
       return record(null,c,{...c,conflicts:orders.filter(o=>active(o)&&blocked(o.slot,[c])).map(o=>o.ref)})
     }
     const create=action==='reserve'
-    check(create?!previous && !block && c.version===undefined:previous && previous.version===c.version,
+    check(create?!previous && !restriction && c.version===undefined:previous && previous.version===c.version,
       'Stand geändert. Bitte neu lesen und Auswahl prüfen.','VERSION')
     const o=create?{ref,version:0,status:'held',model:c.model,slot:c.slot,original:c.slot,
       clock:newClock(c.slot,at),weekends:{},accessories:'open',kit:false,lines:[],notices:[]}:structuredClone(previous)
