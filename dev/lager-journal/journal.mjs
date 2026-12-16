@@ -25,7 +25,7 @@ function place(p,locations) {
 function master({articles,bulkDue},a,e,parts) {
   const f=e.fields
   check(f && typeof f==='object' && Object.keys(f).every(k=>
-    ['number','name','mode','unit','kind','inspection','rentCents','depositCents','exchangeGroup'].includes(k)),
+    ['number','name','mode','unit','kind','inspection','rentCents','depositCents','exchangeGroup','target','minimum'].includes(k)),
     'Unbekanntes oder fehlendes Stammdatenfeld.')
   const next={...a,...f,id:e.articleId}
   check([next.number,next.name,next.unit,next.kind].every(text) && ['bulk','single'].includes(next.mode),
@@ -33,6 +33,8 @@ function master({articles,bulkDue},a,e,parts) {
   check(!articles.some(x=>x!==a && x.number===next.number),'Artikelnummer bereits vergeben.')
   check([next.rentCents,next.depositCents].every(v=>v==null || (Number.isSafeInteger(v) && v>=0)),
     'Mietpreis und Kaution bitte in ganzen Cent angeben.')
+  check([next.target,next.minimum].every(n=>n==null || (Number.isSafeInteger(n) && n>=0)),
+    'Soll- und Mindestbestand müssen ganze Mengen ab null sein.')
   validateRule(next.inspection,next.mode)
   if (!a) return articles.push(next)
   check(!parts.length || (a.mode===next.mode && a.unit===next.unit),
@@ -167,30 +169,43 @@ export function openJournal(path,rights={}) {
   const prior=db.prepare('SELECT body FROM events WHERE id=?')
   return {
     write(actor,input) {
-      const body=JSON.stringify(input)
-      const e=JSON.parse(body)
-      check(grants.has(e.kind) && acl.get(actor)?.has(grants.get(e.kind)),'Keine Schreibberechtigung für diesen Bereich.')
-      check(text(e.id) && text(e.articleId) && !Object.hasOwn(Object.prototype,e.articleId),'Ungültige Meldungs- oder Artikel-ID.')
-      date(e.date)
+      return this.batch(actor,[input],false,created=>created)
+    },
+    // Validate and render the complete result before committing any change.
+    batch(actor,inputs,simulate,render) {
+      check(Array.isArray(inputs) && inputs.length>0 && inputs.length<=100,'Bitte Änderungen angeben.')
+      const ids=new Set()
       db.exec('BEGIN IMMEDIATE')
       try {
-        const previous=prior.get(e.id)
-        if (previous) check(isDeepStrictEqual(JSON.parse(previous.body),e),'Meldungs-ID mit abweichenden Daten bereits vorhanden.')
-        else {
-          insert.run(e.id,e.date,actor,new Date().toISOString(),body)
-          // Validate the entire timeline, including later withdrawals after a backdated entry.
+        let added=0
+        for (const input of inputs) {
+          const body=JSON.stringify(input)
+          const e=JSON.parse(body)
+          check(grants.has(e.kind) && acl.get(actor)?.has(grants.get(e.kind)),'Keine Schreibberechtigung für diesen Bereich.')
+          check(text(e.id) && !ids.has(e.id) && text(e.articleId) && !Object.hasOwn(Object.prototype,e.articleId),
+            'Ungültige Meldungs- oder Artikel-ID.')
+          ids.add(e.id)
+          date(e.date)
+          const previous=prior.get(e.id)
+          if (previous) check(isDeepStrictEqual(JSON.parse(previous.body),e),'Meldungs-ID mit abweichenden Daten bereits vorhanden.')
+          else {
+            insert.run(e.id,e.date,actor,new Date().toISOString(),body)
+            added++
+          }
+        }
+        check(!added || added===inputs.length,'Meldungs-ID bereits in einer anderen Änderung verwendet.')
+        if (added) {
           const events=all.all('9999-12-31')
           const {exceptions}=replay(events)
           if (exceptions.size) {
-            // Neither a new inspection nor a backdated state change may
-            // introduce another invalid proof into the recorded history.
-            const before=replay(events.filter(row=>row.id!==e.id))
+            const before=replay(events.filter(row=>!ids.has(row.id)))
             for (const [id,message] of exceptions)
               check(before.exceptions.get(id)===message,message)
           }
         }
-        db.exec('COMMIT')
-        return !previous
+        const result=render(added>0)
+        db.exec(simulate?'ROLLBACK':'COMMIT')
+        return result
       } catch (error) {
         db.exec('ROLLBACK')
         throw error
