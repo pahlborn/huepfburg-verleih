@@ -1,0 +1,69 @@
+{
+  "D3": {
+    "ref": "D3",
+    "model": "P",
+    "slot": {
+      "pack": 1812607200000,
+      "start": 1812610800000,
+      "party": 1812614400000,
+      "end": 1812646800000,
+      "ready": 1812654000000,
+      "delivery": false
+    },
+    "status": "held",
+    "accessories": "open",
+    "dueAt": 1809417600000,
+    "stages": [
+      null,
+      {
+        "need": 6,
+        "held": 4,
+        "free": 0,
+        "missing": 2
+      },
+      {
+        "need": 6,
+        "held": 4,
+        "free": 0,
+        "missing": 2
+      },
+      {
+        "need": 6,
+        "held": 3,
+        "free": 1,
+        "missing": 3
+      },
+      {
+        "need": 6,
+        "held": 4,
+        "free": 0,
+        "missing": 2
+      }
+    ]
+  },
+  "GA": {
+    "fixed": {
+      "P": "bag-P",
+      "C": "bag-C"
+    },
+    "shared": "fan-1",
+    "proposal": "fan-2",
+    "missing": 1
+  },
+  "PK27": {
+    "ref": "PK27",
+    "status": "booked",
+    "line": {
+      "id": "mat",
+      "part": "mat-1",
+      "unit": "Stück",
+      "held": 6,
+      "issued": 4,
+      "returned": 3,
+      "cleared": 0,
+      "outside": 1,
+      "toIssue": 2,
+      "toReturn": 1
+    }
+  }
+}
