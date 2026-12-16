@@ -13,7 +13,7 @@ writeFileSync(output,`<!doctype html>
 <html lang="de"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lagerverwaltung · Ahlborn · Entwurf R01</title>
+<title>Lagerverwaltung · Ahlborn · Entwurf R02</title>
 <style>${css}</style></head>
 <body><div id="app"></div>
 <noscript>Bitte die Datei mit aktiviertem JavaScript im Browser öffnen.</noscript>

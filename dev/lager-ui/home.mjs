@@ -63,7 +63,7 @@ function focusCard(mat,scenario,articles){
   return `<button class="overview panel ${tone(peak)}" data-action="detail" data-id="${esc(article.id)}">
     <span class="overview-text">
       <span class="headline">${icon(peak.missing!==0?'alert':'ok',21)} ${esc(article.name)} · ${heading}</span>
-      <b>${when}</b>
+      <b>${peak.missing>0?'Erster Engpass · ':''}${when}</b>
       <span>${involved || 'Keine Belegung'}${peak.loss?' · '+peak.loss+(peak.issues.includes('Defekt')?' defekt':' ausgefallen'):''}</span>
     </span>
     <span class="graph">
@@ -82,7 +82,7 @@ function articleRow({article:a,stock,free,missing,status,tone}){
     <span class="product"><i class="art-icon ${symbol}">${icon(symbol,22)}</i>
       <span><strong>${esc(a.name)}</strong><small>${esc(a.number)} · ${a.mode==='bulk'?'Menge · '+esc(a.unit):'Einzelstücke'}</small></span>
     </span>
-    ${count('Bestand',stock)}${count('Mindestens frei',free)}${count('Fehlmenge',missing)}
+    ${count('Bestand',stock)}${count('Mindestens frei',free)}${count('Größte Fehlmenge',missing)}
     <span class="condition ${esc(tone)}">${esc(status)}</span>
     ${icon('arrow')}
   </button>`

@@ -5,7 +5,7 @@ const titles = {
   new:'Artikel anlegen', edit:'Artikel bearbeiten', move:'Bewegung erfassen',
   location:'Lagerplätze ändern', state:'Zustand ändern', inspection:'Prüfung erfassen'
 }
-const states = {ready:'Einsatzbereit',defect:'Defekt',repair:'In Reparatur',retired:'Ausgemustert'}
+const states = {ready:'Funktionsfähig',defect:'Defekt',repair:'In Reparatur',retired:'Ausgemustert'}
 const results = {pass:'Bestanden',fail:'Nicht bestanden'}
 const movements = {in:'Zugang',out:'Abgang',correction:'Korrektur'}
 // Session-local IDs remain stable when an article number is edited.
@@ -65,7 +65,7 @@ export function openForm(kind,data,articleId,onConfirm) {
           `<div data-interval>${quantity('months','Intervall in Monaten',current.inspection?.value)}</div>`))+
         (article?'':group('Anfangsbestand',tick('initial','Erste Position erfassen')+
           `<div data-initial>${grid(quantity('qty','Menge',1)+field('bought','Einkaufsdatum',today,'date')+
-          field('inventory','Inventarnummer')+placeFields())}<p>Die Position erhält den Zustand „Einsatzbereit“. Die Prüfung erfasst du separat.</p></div>`))+
+          field('inventory','Inventarnummer')+placeFields())}<p>Die Position erhält den Zustand „Funktionsfähig“. Die Prüfung erfasst du separat.</p></div>`))+
         group('Sets und Burgen',`<p>Zuordnungen gelten im Entwurf. Bestehende Stücklisten bleiben unverändert.</p>`+
           options.map(({type,name,old},i)=>`<div class="lf-entry">
             ${tick('assign'+i,(type==='set'?'Set':'Modell')+' · '+name,old)}
@@ -76,8 +76,8 @@ export function openForm(kind,data,articleId,onConfirm) {
       select('movement','Bewegungsart',parts.length?movements:{in:'Zugang'})+field('date','Datum',today,'date')+
       pick+field('inventory','Neue Inventarnummer')+field('qty','Menge',1,'number','step="1"')+field('reason','Grund')+
       '<p data-hint></p>'
-    if(kind==='state') return pick+select('state','Zustand',states)+
-      '<p>Die Änderung betrifft die gesamte Position. Der Prüfstatus bleibt erhalten.</p>'
+    if(kind==='state') return pick+select('state','Technischer Zustand',states)+
+      '<p>Die Änderung betrifft die gesamte Position. Bisherige Prüfungen bleiben im Verlauf erhalten.</p>'
     if(kind==='location') return pick+'<div class="lf-all" data-places></div><button type="button" data-more>Platz hinzufügen</button>'
     return (single?pick:'<p>Diese Prüfung gilt für den gesamten Mengenbestand. Defekte Teilmengen bleiben gesperrt.</p>')+
       field('date','Prüfdatum',today,'date')+select('result','Ergebnis',results)+field('due','Nächste Fälligkeit','','date')+
@@ -208,7 +208,7 @@ export function openForm(kind,data,articleId,onConfirm) {
           const base={articleId:id,part:p.id,qty:p.qty}
           next.locations.push({...base,site,place})
           next.movements.push({...base,id:uid(),date:p.bought,reason:'Erstbestand',kind:'in'})
-          show('Erstbestand',p.qty+' '+a.unit+' · '+dateDE(p.bought)+' · Einsatzbereit')
+          show('Erstbestand',p.qty+' '+a.unit+' · '+dateDE(p.bought)+' · Funktionsfähig')
           show('Lagerplatz',site+' · '+place)
         } else show('Erstbestand','0 '+a.unit)
       }
@@ -225,6 +225,8 @@ export function openForm(kind,data,articleId,onConfirm) {
       const adding=movement==='in'
       const inventoryNumber=single&&adding?inventory():undefined
       const qty=count('qty',movement==='correction')*(movement==='out'?-1:1)
+      if(single&&movement==='correction'&&qty>0)
+        fail('qty','Diese Inventarnummer gehört schon zu einem Einzelstück. Wähle für ein weiteres Stück „Zugang“ und vergib eine neue Inventarnummer.')
       if(single&&Math.abs(qty)!==1) fail('qty','Bitte genau ein Exemplar erfassen.')
       if(!adding&&qty < -part.qty) fail('qty','Die Position enthält nur '+part.qty+' '+article.unit+'.')
       if(!adding&&date<part.bought) fail('date','Das Datum liegt vor dem Einkauf der Position.')
@@ -252,7 +254,7 @@ export function openForm(kind,data,articleId,onConfirm) {
       stock[id].find(x=>x.id===part.id).state=state
       show('Position',partName(part)+' · '+part.qty+' '+article.unit)
       show('Zustand',states[part.state]+' → '+states[state])
-      show('Prüfstatus','Unverändert')
+      show('Prüfverlauf','Unverändert')
     } else {
       const date=calendar('date'),result=required('result'),due=calendar('due')
       const affected=stock[id].filter(p=>!single||p.id===part.id)

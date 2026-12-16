@@ -1,5 +1,6 @@
 import {catalog} from '../lager/catalog.mjs'
 import {scenarios} from '../lager/data.mjs'
+import {local,midnight} from '../lager/berlin.mjs'
 import {preview} from '../lager/engine.mjs'
 import {checkLabel, stateLabel} from './shared.mjs'
 
@@ -29,9 +30,9 @@ export function fixture(id='R6') {
     M:[lot('mini-a',1,'ready',undefined,'M-01'),lot('mini-b',1,'defect',undefined,'M-02')],
     P:[lot('party',1,'ready',undefined,'P-01')],
     C:[lot('clown',1,'ready',undefined,'C-01')],
-    wind:[lot('wind-1',1,'ready','2027-06-10','W-01')],
+    wind:[{...lot('wind-1',1,'ready','2027-06-10','W-01'),bought:'2026-11-15',last:'2026-12-10'}],
     vest:[{id:'westen',qty:12,bought:'2027-01-15',state:'ready'}],
-    cable:[lot('kabel',3,'ready','2027-06-09')],noise:[]
+    cable:[{...lot('kabel',3,'ready','2027-06-09'),bought:'2026-11-15',last:'2026-12-09'}],noise:[]
   })
   for(const [articleId,parts] of Object.entries(scenario.stock)){
     for(const p of parts){
@@ -54,15 +55,45 @@ export function changeCase(data,id){
 
 // Ask the original preview for the full catalogue, including rows without demand.
 // Keep existing requests and never compute availability from journal entries.
-export function overview({scenario,catalog}){
+function stockAt(stock,inspections,day){
+  const copy=structuredClone(stock)
+  for(const [id,parts] of Object.entries(copy)){
+    for(const part of parts){
+      const history=inspections.filter(i=>i.articleId===id && (i.part==null||i.part===part.id))
+      if(!history.length) continue
+      // Insertion order breaks ties for a repeated inspection on the same day.
+      const record=history.findLast(i=>i.date<=day)
+      Object.assign(part,{last:record?.date,result:record?.result,due:record?.due})
+    }
+  }
+  return copy
+}
+
+const needsCheck=p=>p.state!=='retired'&&!p.checked
+
+export function overview({scenario,catalog,inspections}){
   const {request}=scenario
   const extra=[...(request.selection.extra??[]), ...catalog.articles.map(({id})=>({id,qty:0}))]
-  const {rows}=preview({...scenario,request:{...request,selection:{...request.selection,extra}}},catalog)
+  const {asOf,from,to,stock}=scenario
+  const read=(day,start,end)=>preview({...scenario,from:start,to:end,
+    stock:stockAt(stock,inspections,day),
+    request:{...request,selection:{...request.selection,extra}}},catalog).rows
+  // The reference engine accepts one inspection per position. Keep the report
+  // date separate from the rental interval and pass each revision to preview.
+  const rows=read(asOf,from,to)
+  const changes=[...new Set(inspections.map(i=>midnight(i.date)))]
+    .filter(t=>t>from&&t<to).sort((a,b)=>a-b)
+  const intervals=[from,...changes].map((t,index)=>
+    read(local(t).slice(0,10),t,changes[index]??to))
+  for(const row of rows){
+    row.segments=intervals.flatMap(batch=>batch.find(r=>r.id===row.id).segments)
+    row.firstShortage=row.segments.find(s=>s.missing>0)?.from??null
+  }
   return rows.map(row=>{
     const pick=(key,fn)=>row.segments.some(s=>s[key]==null)?null:fn(...row.segments.map(s=>s[key]))
     const stock=row.segments[0].stock,free=pick('free',Math.min),missing=pick('missing',Math.max)
     const flags=[...new Set(row.parts.flatMap(p=>[
-      ...(p.state!=='ready'?[row.parts.some(q=>q.state!==p.state)?stateLabel(p.state)+' ('+p.qty+')':stateLabel(p.state)]:[]), ...(!p.checked?[checkLabel(p)]:[])
+      ...(p.state!=='ready'?[row.parts.some(q=>q.state!==p.state)?stateLabel(p.state)+' ('+p.qty+')':stateLabel(p.state)]:[]), ...(needsCheck(p)?[checkLabel(p)]:[])
     ]))]
     const [status,tone]=stock===null?['Unbekannt','neutral']:missing>0?['Engpass','bad']:
       flags.length?[flags.join(' · '),'warn']:stock===0?['Kein Bestand','neutral']:
@@ -75,5 +106,5 @@ export function matches(row,query,criterion){
   const index=[a.name,a.number,a.kind,...parts.map(p=>p.inventoryNumber)].join(' ').toLowerCase()
   return index.includes(query.trim().toLowerCase()) && (
     criterion==='all'||criterion===a.mode||criterion==='short'&&row.missing>0||
-    criterion==='check'&&parts.some(p=>!p.checked)||criterion==='unknown'&&row.stock===null)
+    criterion==='check'&&parts.some(needsCheck)||criterion==='unknown'&&row.stock===null)
 }

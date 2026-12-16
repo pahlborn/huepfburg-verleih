@@ -56,7 +56,7 @@ body:has(.lform[open]) {overflow:hidden}
   .lform .lf-grid {grid-template-columns:minmax(0,1fr);gap:12px}
   .lform .lf-controls {padding-bottom:max(12px,env(safe-area-inset-bottom))}
   .lform .lf-controls button {padding:7px;font-size:14px}
-  .lform .lf-controls button[type=submit] {flex:1}
+  .lform .lf-controls button[type=submit] {flex:1 0 100%}
 }
 @media(max-height:460px){
   .lform .lf-heading {padding:6px var(--lf-pad)}
