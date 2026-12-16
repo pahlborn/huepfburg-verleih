@@ -94,7 +94,7 @@ export function listing({rows}){
   ${rows.map(articleRow).join('') || '<p class="empty-result">Keine Treffer. Bitte Suchbegriff oder Filter ändern.</p>'}`
 }
 
-export function home({data,rows,mat,query,filter}){
+export function home({data,rows,mat,query,criterion}){
   const {scenario:s}=data
   const filters={all:'Alle Artikel',short:'Engpässe',check:'Prüfbedarf',single:'Einzelstücke',bulk:'Mengenartikel',unknown:'Bestand unbekannt'}
   return header()+`<main class="wrap home">
@@ -108,7 +108,7 @@ export function home({data,rows,mat,query,filter}){
     <section class="panel inventory">
       <div class="tools"><h2>Artikelübersicht</h2>
       <label>${icon('search')}<input type="search" id="query" aria-label="Artikel suchen" placeholder="Name oder Nummer" value="${esc(query)}"></label>
-      <select id="filter" aria-label="Artikel filtern">${Object.entries(filters).map(([v,label])=>`<option value="${v}" ${v===filter?'selected':''}>${label}</option>`).join('')}</select>
+      <select id="criterion" aria-label="Artikel filtern">${Object.entries(filters).map(([v,label])=>`<option value="${v}" ${v===criterion?'selected':''}>${label}</option>`).join('')}</select>
       </div>
       <div id="listing">${listing({rows})}</div>
     </section>

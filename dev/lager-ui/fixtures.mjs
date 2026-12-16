@@ -70,10 +70,10 @@ export function overview({scenario,catalog}){
     return {...row,stock,free,missing,status,tone}
   })
 }
-export function matches(row,query,filter){
+export function matches(row,query,criterion){
   const {article:a,parts}=row
   const index=[a.name,a.number,a.kind,...parts.map(p=>p.inventoryNumber)].join(' ').toLowerCase()
   return index.includes(query.trim().toLowerCase()) && (
-    filter==='all'||filter===a.mode||filter==='short'&&row.missing>0||
-    filter==='check'&&parts.some(p=>!p.checked)||filter==='unknown'&&row.stock===null)
+    criterion==='all'||criterion===a.mode||criterion==='short'&&row.missing>0||
+    criterion==='check'&&parts.some(p=>!p.checked)||criterion==='unknown'&&row.stock===null)
 }

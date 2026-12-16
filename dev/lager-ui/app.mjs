@@ -6,8 +6,8 @@ import {detail} from './detail.mjs'
 
 const app=document.querySelector('#app')
 const find=s=>app.querySelector(s)
-let data=fixture(),query='',filter='all',current=null,origin,rows
-const filtered=()=>rows.filter(r=>matches(r,query,filter))
+let data=fixture(),query='',criterion='all',current=null,origin,rows
+const filtered=()=>rows.filter(r=>matches(r,query,criterion))
 function render(notice=''){
   rows=overview(data)
   if(current){
@@ -15,7 +15,7 @@ function render(notice=''){
     find('h1').focus({preventScroll:true})
     window.scrollTo(0,0)
   }else{
-    app.innerHTML=home({data,rows:filtered(),mat:rows.find(r=>r.id==='mat'),query,filter})
+    app.innerHTML=home({data,rows:filtered(),mat:rows.find(r=>r.id==='mat'),query,criterion})
   }
 }
 function remember(button){
@@ -36,7 +36,7 @@ function confirmReset(){
     if(dialog.returnValue!=='reset') return
     data=fixture()
     query=''
-    filter='all'
+    criterion='all'
     origin=current=null
     render()
     window.scrollTo(0,0)
@@ -70,9 +70,9 @@ app.addEventListener('click',e=>{
   }
 })
 app.addEventListener('input',e=>{
-  if(e.target.id!=='query'&&e.target.id!=='filter') return
+  if(e.target.id!=='query'&&e.target.id!=='criterion') return
   query=find('#query').value
-  filter=find('#filter').value
+  criterion=find('#criterion').value
   find('#listing').innerHTML=listing({rows:filtered()})
 })
 app.addEventListener('submit',e=>{

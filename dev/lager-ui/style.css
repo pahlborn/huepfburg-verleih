@@ -75,7 +75,7 @@ html {scroll-padding-top:104px}
 .tools label {position:relative;margin-left:auto;width:min(34%,310px)}
 .tools svg {position:absolute;left:13px;top:13px;color:var(--muted)}
 .tools #query {padding-left:40px}
-.tools #filter {width:auto}
+.tools #criterion {width:auto}
 .stock-columns,.stock-row {
   display:grid;grid-template-columns:minmax(0,1fr) 11% 12% 15% 19% 20px;
   align-items:center;text-align:left;width:100%;padding:13px 22px;gap:6px;
@@ -129,7 +129,7 @@ html {scroll-padding-top:104px}
   .inventory {margin-top:14px}
   .tools {padding:14px}
   .tools h2 {width:100%}
-  .tools label,.tools #filter {width:100%}
+  .tools label,.tools #criterion {width:100%}
   .stock-row {grid-template-columns:repeat(3,minmax(0,1fr)) 18px;row-gap:12px}
   .product {grid-column:1/4}
   .stock-row>svg {grid-area:1/4}

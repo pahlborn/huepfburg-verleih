@@ -95,7 +95,7 @@ export function openForm(kind,data,articleId,onConfirm) {
   const form=find('form'), input=n=>form.elements.namedItem(n), val=n=>input(n).value.trim()
   const position=()=>parts.find(p=>p.id===val('part'))
   const error=find('[role=alert]')
-  const visible=(n,yes)=>{input(n).closest('label').hidden=!yes}
+  const showField=(n,yes)=>{input(n).closest('label').hidden=!yes}
   let placeId=0
   function addPlace(loc){
     const i=++placeId
@@ -112,14 +112,14 @@ export function openForm(kind,data,articleId,onConfirm) {
       if(!article){
         const one=val('mode')==='single'
         find('[data-initial]').hidden=!input('initial').checked
-        visible('inventory',one)
-        visible('qty',!one)
+        showField('inventory',one)
+        showField('qty',!one)
       }
     }
     if(kind==='move'){
       const adding=val('movement')==='in'
-      visible('part',!adding)
-      visible('inventory',single&&adding)
+      showField('part',!adding)
+      showField('inventory',single&&adding)
       find('[data-hint]').textContent=val('movement')==='correction'?'Für eine Verringerung ein Minuszeichen setzen.':'Gib eine positive Menge ein.'
     }
     if(!noParts && (!changed||changed==='part')){
