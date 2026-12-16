@@ -183,6 +183,8 @@ def minimum(ui):
     assert not ui.loc('.minimum-note').count(), ui.text()
     ui.save('edit', minimum=12)
     ui.save('state', part='one', state='ready', reason='Repariert')
+    assert '11' in ui.loc('.minimum-note').inner_text()
+    assert ui.journal()['summary']['reserve']['ready']==11
     ui.save('inspection')
     assert not ui.loc('.minimum-note').count(), ui.text()
     assert ui.journal()['summary']['reserve']['ready'] == 12

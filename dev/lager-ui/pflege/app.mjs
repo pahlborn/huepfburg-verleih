@@ -24,12 +24,12 @@ function scenario(){
     {model,version:3,offers:set?[set]:[],surface:set==='S2'?'hartflaeche':'rasen'}
   return {...period,request:{ref:'Vorschau',selection}}
 }
-function render(message=''){
+function render(message='',confirmed=true){
   const row=current()
   if(!row) view.current=null
   app.innerHTML=header()+`<main class="wrap pflege-main ${row?'article-view':'home'}">
-    <div class="pflege-note success" role="status">${esc(message)}</div>
-    <div class="pflege-note" role="alert"></div>
+    <div class="pflege-note success" role="status">${confirmed?esc(message):''}</div>
+    <div class="pflege-note${confirmed?'':' warning'}" role="alert" aria-atomic="true">${confirmed?'':esc(t.unconfirmed)}</div>
     ${row?detail(view.data,row):overview(view)}</main>`
   if(row){
     find('h1').focus({preventScroll:true})
@@ -76,9 +76,11 @@ function back(){
   view.current=null
   render()
   find('.dates').open=origin.open
-  const target=find(origin.selector)??find('#query')??find('[data-action=new]')
+  const source=find(origin.selector)
+  const target=source??find('#query')??find('[data-action=new]')
   target.focus({preventScroll:true})
-  scrollTo(0,origin.y)
+  if(source) scrollTo(0,origin.y)
+  else target.scrollIntoView({block:'center'})
 }
 function help(){
   const d=document.createElement('dialog')
@@ -118,7 +120,7 @@ app.onclick=e=>{
   change(action,ctx,scenario(),(data,event,confirmed=true)=>{
     accept(data)
     view.current=event.articleId
-    render(!confirmed?'Gelesener Stand. Die letzte Änderung ist unbestätigt. Bitte prüfe den Verlauf.':t.saved+(event.date>period.asOf?' Sichtbar ab '+date(event.date)+'.':''))
+    render(t.saved+(event.date>period.asOf?' Sichtbar ab '+date(event.date)+'.':''),confirmed)
   })
 }
 app.oninput=e=>{

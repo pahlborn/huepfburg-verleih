@@ -1,5 +1,6 @@
 # Lagerpflege · Gemeinsame DEV-Prüfung
 
+> Aktueller Stand · [Nacharbeit R1 mit zusätzlichen Tests und Bildern](r1/README.md). Der folgende Bericht dokumentiert die Erstlieferung.
 HB-DEV-013 R01 · 16.12.2026 · Atlas1-B · EP-03 · V1.0.0 · zur Prüfung durch Atlas-0-4
 
 [Auftrag und versionsgebundene Befunde #47](https://github.com/pahlborn/huepfburg-verleih/issues/47) · [Partner #46](https://github.com/pahlborn/huepfburg-verleih/issues/46) · [Auftragsgrundlage R02](https://github.com/pahlborn/huepfburg-verleih/blob/b3f636ff65bb268279d5f220d7e750fa550a77f4/docs/ep-03/lagerpflege-auftrag-r02.md) · [Handbuch](handbuch.md)

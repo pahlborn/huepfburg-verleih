@@ -108,6 +108,8 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         expect(p.locator('[data-preview] dd').first).to_have_text('11')
         save()
         balance(11)
+        expect(p.locator('.success[role=status]')).to_contain_text('Änderung gespeichert')
+        expect(p.locator('[role=alert]').filter(visible=True)).to_have_count(0)
         assert [s for _,s in writes]==['saved','duplicate'] and writes[0][0]==writes[1][0]
         expected=[('2027-06-10',q,r) for q,r in [(12,'Einkauf'),(-2,'Verkauf'),(1,'Inventur')]]
         assert moves()==expected

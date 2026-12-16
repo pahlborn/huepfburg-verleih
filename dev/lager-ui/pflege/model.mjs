@@ -1,6 +1,18 @@
+import {texte as t} from './texte.mjs'
 import {stateLabel} from '../shared.mjs'
 export const label=p=>p.checkStatus==='Heute fällig'?'Am Stichtag fällig':p.checkStatus
 const needsCheck=p=>p.state!=='retired'&&!['Geprüft','Prüffrei'].includes(p.checkStatus)
+
+// A supplies the continuous assignment and the limiting intervals.
+// Zero free by itself says nothing about occupancy.
+export function zeroReason({segments,continuity}){
+  const limited=segments.filter(s=>s.free===0)
+  if(!limited.length) return continuity?.ids?.length===0?t.noContinuity:t.noFree
+  if(segments.every(s=>s.stock===0)) return t.noStock
+  if(limited.every(s=>s.stock>0&&s.bound>0&&s.refs.length&&s.loss===0)) return t.fullyBooked
+  if(limited.every(s=>s.loss>0&&s.bound===0)) return t.outage
+  return t.noFree
+}
 
 // Select the displayed values from D01. Stock, eligibility and warnings come from A.
 export function rowsOf(data){
@@ -19,7 +31,7 @@ export function rowsOf(data){
     const [status,tone]=summary.total==null?['Unbekannt','neutral']:first?['Engpass','bad']:
       flags.length?[flags.join(' · '),'warn']:summary.total===0?['Kein Bestand','neutral']:
       summary.free==null?['Ungeklärt','neutral']:summary.free===0?
-        [segments.some(s=>s.loss>0&&s.free===0)?'Nicht einsatzbereit':'Voll belegt','warn']:['Verfügbar','good']
+        [zeroReason(row),'warn']:['Verfügbar','good']
     return {...row,article,parts,first,summary,missing:greatest.missing,status,tone}
   })
 }

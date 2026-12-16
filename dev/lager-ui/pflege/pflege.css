@@ -16,7 +16,7 @@
 .pflege-note:empty {display:none}
 .pflege-main .pflege-note[role=alert] {background:#fff1eb;color:var(--red)}
 .pflege-note.success {background:#d7f0e5;color:#13493d}
-.pflege-note.warning,.minimum-note,.article-view .minimum-note {
+.pflege-main .pflege-note.warning[role=alert],.pflege-note.warning,.minimum-note,.article-view .minimum-note {
   color:var(--amber-text);background:var(--amber-bg)
 }
 .stock-row .minimum-note {
@@ -103,4 +103,8 @@ body:has(.pflege-help[open]) {overflow:hidden}
   .pflege-main .stock-columns,.pflege-main .stock-row {
     grid-template-columns:minmax(0,1fr) max(112px,11%) max(83px,12%) 15% 19% 20px
   }
+}
+.pflege-main .pflege-note.warning {
+  border-inline-start:5px solid #ae6900;
+  font-weight:600;
 }

@@ -1,4 +1,4 @@
-// HB-DEV-013 · HB-LAG-US04 · R01 · LEXA
+// HB-DEV-013 · HB-LAG-US04 · R02 · LEXA
 export const texte = {
   loading: 'Lager wird geladen …',
   empty: 'Noch keine Artikel',
@@ -10,6 +10,12 @@ export const texte = {
   save: 'Speichern',
   saving: 'Speicherung läuft …',
   saved: 'Änderung gespeichert.',
+  unconfirmed: 'Die letzte Änderung ist unbestätigt. Prüfe den Verlauf, bevor du weiterarbeitest.',
+  noFree: 'Nicht verfügbar',
+  fullyBooked: 'Voll belegt',
+  noContinuity: 'Kein Exemplar durchgehend frei',
+  outage: 'Ausfall',
+  noStock: 'Kein Bestand im Mietzeitraum',
   denied: 'Du hast für diese Änderung keine Schreibberechtigung.',
   failed: 'Änderung nicht gespeichert.',
   uncertain: 'Die Bestätigung fehlt. Prüfe den gespeicherten Stand, bevor du den Vorgang erneut sendest.',
@@ -36,9 +42,11 @@ export const hilfe = `<div class="lager-hilfe">
     <dt>Sollbestand</dt><dd>Wie viele Stücke du einplanst. Der Planwert bucht keinen Zugang und setzt keine Warnschwelle.</dd>
     <dt>Einsatzbereit</dt><dd>Wie viele Stücke du einsetzen kannst. Auch einsatzbereite vermietete Stücke zählen mit.</dd>
     <dt>Mindestbestand</dt><dd>Unter dieser optionalen Schwelle warnt dich die Anwendung. Maßgeblich ist die einsatzbereite Menge.</dd>
-    <dt>Mindestens frei</dt><dd>Die kleinste freie Menge im Mietzeitraum. Bei 0 kann der Bedarf genau gedeckt sein. Erst eine Fehlmenge zeigt, wie viel fehlt.</dd>
+    <dt>Mindestens frei</dt><dd>Wie viele Stücke im gesamten Mietzeitraum frei sind. Bei Einzelstücken muss dasselbe Exemplar durchgehend frei sein. Auch ohne Belegung kann die freie Menge 0 sein, etwa nach einem Abgang.</dd>
+    <dt>Erster Engpass</dt><dd>Die Karte zeigt, wann erstmals Material fehlt und wie viel dann fehlt.</dd>
+    <dt>Größte Fehlmenge</dt><dd>Die Liste zeigt je Artikel die höchste Zahl fehlender Stücke im Mietzeitraum. Fehlen zuerst fünf und später elf Matten, zeigt die Karte fünf und die Liste elf.</dd>
   </dl>
   <h3>Änderungen speichern</h3>
-  <p>Prüfe die Vorschau und speichere die Änderung. Fehlt die Bestätigung, prüfe zuerst den gespeicherten Stand. Erfasse dieselbe Bewegung nicht neu.</p>
+  <p>Prüfe die Vorschau und speichere die Änderung. Fehlt die Bestätigung, wähle „Stand prüfen“. Mit „Vorgang erneut senden“ kannst du die Bestätigung anfordern. Bei „Gelesenen Stand übernehmen“ bleibt die Änderung unbestätigt. Prüfe den Verlauf und erfasse dieselbe Bewegung nicht neu.</p>
   <p>Weitere Beispiele findest du im Handbuch zur Lagerverwaltung unter „Speichern und wiederöffnen“ in <code>docs/ep-03/hb-dev-013/handbuch.md</code>.</p>
 </div>`

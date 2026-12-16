@@ -16,10 +16,12 @@ with tempfile.TemporaryDirectory() as work, zipfile.ZipFile(sys.argv[1],'x',zipf
             out.write(root/path,path)
     guide='docs/ep-03/hb-dev-013/handbuch.md'
     out.write(root/guide,guide)
+    for picture in sorted((root/guide).parent.joinpath('r1').glob('*.webp')):
+        out.write(picture, picture.relative_to(root))
     out.writestr('start.mjs',"import './dev/lager-ui/pflege/start.mjs'\n")
     for mode in ('beispiel','leer'):
         out.writestr(mode+'.cmd',f'@echo off\r\ncd /d "%~dp0"\r\nnode start.mjs {mode}\r\npause\r\n')
-    out.writestr('Anleitung.txt',"""Lagerverwaltung Ahlborn | Lokale Entwicklungsversion für erfundene Daten
+    out.writestr('Anleitung.txt',"""Lagerverwaltung Ahlborn | HB-DEV-013 R1 | Lokale Entwicklungsversion für erfundene Daten
 
 1. ZIP vollständig entpacken. Node.js 24 oder 26 wird benötigt.
 2. Unter Windows beispiel.cmd oder leer.cmd öffnen. Alternativ im entpackten
@@ -31,6 +33,7 @@ with tempfile.TemporaryDirectory() as work, zipfile.ZipFile(sys.argv[1],'x',zipf
    Für einen Neustart mit eigenen Änderungen denselben Ordner verwenden.
 
 Das Handbuch liegt in docs/ep-03/hb-dev-013/handbuch.md.
+Vorher- und Nachherbilder liegen im benachbarten Ordner r1.
 Kein Betriebssystemdienst, kein Versand, keine Reservierung.
 """.replace('\n','\r\n'))
     if len(sys.argv)>2:

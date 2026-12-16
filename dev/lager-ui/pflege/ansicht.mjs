@@ -80,7 +80,7 @@ function articleRow({article:a,summary,missing,status,tone}){
 }
 
 import {texte as t} from './texte.mjs'
-import {label,spotlight,selectRows} from './model.mjs'
+import {label,spotlight,selectRows,zeroReason} from './model.mjs'
 import {date,stateLabel} from '../shared.mjs'
 import {titles} from './formulare.mjs'
 
@@ -176,7 +176,9 @@ export function detail(data,row){
     const i=parts.findIndex(p=>p.id===id)
     return i<0?'Frühere Position':esc(parts[i].inventory||'Teilmenge '+(i+1))
   }
-  const timed=list(segments,s=>{
+  const reason=summary.free===0?zeroReason(row):null
+  const explanation=reason===t.noContinuity||reason===t.noStock?'<p>'+esc(reason)+'</p>':''
+  const timed=explanation+list(segments,s=>{
     const involved=s.refs.map(ref=>esc(nameOf(data,ref))+' ('+row.bindings.find(b=>b.ref===ref).qty+')')
     const issues=s.issues.map(issue=>{
       const part=parts.find(p=>issue.startsWith(p.id+' · '))
