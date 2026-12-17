@@ -10,7 +10,7 @@ import {transfer,positions} from './transfer.mjs'
 const main=document.querySelector('main'), dialog=document.querySelector('dialog')
 const params=new URLSearchParams(location.hash.slice(1))
 const pendingKey='hb-disposition:'+location.host
-let lastAction,state,day,order,origin,busy=false,sequence=0,unresolved
+let lastAction,state,day,order,origin,busy=false,sequence=0,unresolved,refresh
 const can=right=>state.rights.includes(right)
 function show(title,html,focusSelector='h2'){
   dialog.innerHTML=`<div class="row"><h2 id="heading" tabindex="-1">${esc(title)}</h2>
@@ -36,7 +36,7 @@ function hash(){
   history.replaceState(null,'','#'+new URLSearchParams({day,...(order?{ref:order.ref}:{})}))
 }
 function close(){
-  if(busy||unresolved)return
+  if(busy||unresolved||refresh)return
   dialog.close()
   order=null
   if(!state)return load(day)
@@ -58,8 +58,20 @@ async function call(command,writing=false){
   }
   return reply
 }
+// The write is final. Retain only the read target, never a command to replay.
+function loading(){
+  const {notice,reference}=refresh
+  show(notice,`<p>Referenz · ${esc(reference)}</p>
+    <p role="status">Der Kalender wird aktualisiert …</p>`)
+  dialog.querySelector('[data-close]').disabled=true
+}
+function reloadSaved(){
+  const {date,ref,notice}=refresh
+  return load(date,ref,notice)
+}
 async function load(date,ref,notice=''){
   const id=++sequence
+  if(refresh)loading()
   main.inert=true
   const toolbar=document.querySelector('header .actions')
   for(const button of toolbar.querySelectorAll('button'))button.disabled=true
@@ -81,8 +93,16 @@ async function load(date,ref,notice=''){
       focusOrigin()
     }
     hash()
+    refresh=null
   }catch(e){
     if(id!==sequence)return
+    if(refresh){
+      show(refresh.notice,`<p>Referenz · ${esc(refresh.reference)}</p>
+        <p role="alert">Der aktuelle Stand konnte nicht geladen werden. Die Änderung ist gespeichert. Lade die Daten neu, bevor du weiterarbeitest.</p>
+        <button data-load-saved class="primary">Stand neu laden</button>`,'[data-load-saved]')
+      dialog.querySelector('[data-close]').disabled=true
+      return
+    }
     dialog.close()
     main.innerHTML=`<section class="panel"><h1>Disposition</h1><p role="alert">${esc(notice)} ${esc(e.message)}</p>
       <button data-reload>Erneut laden</button></section>`
@@ -117,7 +137,9 @@ async function save(input,retry=false){
       'Gespeichert.'
     const next=result.order
     dialog.inert=false
-    await load(next?(next.slot?dayOf(next.slot.party):next.wish?.date??day):cmd.from?dayOf(cmd.from):day,next?.ref,note)
+    const date=next?(next.slot?dayOf(next.slot.party):next.wish?.date??day):cmd.from?dayOf(cmd.from):day
+    refresh={date,ref:next?.ref,notice:note,reference:next?.ref??result.block?.ref??cmd.ref}
+    await reloadSaved()
   }catch(e){
     dialog.inert=false
     if(e.code==='UNKNOWN')return uncertain(cmd)
@@ -273,6 +295,7 @@ document.addEventListener('click',e=>{
   if(!b?.isConnected||busy||b.disabled)return
   const d=b.dataset
   if(!dialog.open)origin=b
+  if('loadSaved' in d&&refresh)return reloadSaved()
   if('retry' in d)return save(unresolved,true)
   if(unresolved)return
   if('close' in d)return close()

@@ -95,6 +95,8 @@ Die Anrufbitte auf der Eingangsseite folgt dem Prüfstatus. Bei kurzfristiger R�
 
 ## Wenn etwas schiefgeht
 
+Nach der Speicherbestätigung siehst du die Referenz, bis der Kalender aktualisiert ist. Scheitert das Nachladen, bleibt die Änderung gespeichert. **Stand neu laden** liest den aktuellen Stand. Erst danach kannst du weiterarbeiten.
+
 - **Stand geändert** · Lade den aktuellen Vorgang und prüfe deine Auswahl erneut. Eine andere Person kann zwischenzeitlich Artikel oder Mengen geändert haben.
 - **Speicherung ungewiss** · Lass den Dialog offen. Stelle die Verbindung wieder her und prüfe die Referenz. **Stand abgleichen** sendet denselben Auftrag erneut. War er noch nicht gespeichert, wird er jetzt ausgeführt. Lege dafür keinen neuen Vorgang an.
 - **Daten nicht geladen** · Prüfe, ob der lokale Dienst läuft. Aus einer fehlgeschlagenen Abfrage lässt sich keine Verfügbarkeit ableiten.
