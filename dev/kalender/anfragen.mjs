@@ -105,7 +105,8 @@ function assess(q,api){
 
 export async function inquiries(api,ref='',note='',focus='h2'){
   api.hash(ref)
-  const dialog=api.show('Anfragen','<p role="status">Daten werden geladen …</p>')
+  const dialog=api.show(note||'Anfragen',`${note?'<p>Referenz · '+esc(ref)+'</p>':''}<p role="status">Daten werden geladen …</p>`)
+  if(note)dialog.querySelector('[data-close]').disabled=true
   const loading=dialog.querySelector('[role=status]')
   const open=(id,focus)=>inquiries(api,id,'',focus)
   try{
@@ -135,6 +136,7 @@ export async function inquiries(api,ref='',note='',focus='h2'){
     }
     render(focus)
   }catch(e){
+    if(note)throw e
     if(!loading.isConnected||!dialog.open)return
     api.show('Anfragen',`<p class="alert">${esc(note)} ${esc(e.message)}</p><button data-update>Erneut laden</button>`)
     dialog.querySelector('[data-update]').onclick=()=>open(ref)

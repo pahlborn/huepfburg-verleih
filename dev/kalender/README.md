@@ -109,6 +109,8 @@ Bei einer regulären Vormerkung folgt die Anrufbitte auf der Eingangsseite dem P
 
 ## Wenn etwas schiefgeht
 
+Nach der Speicherbestätigung siehst du die Referenz, bis der Kalender aktualisiert ist. Scheitert das Nachladen, bleibt die Änderung gespeichert. **Stand neu laden** liest den aktuellen Stand. Erst danach kannst du weiterarbeiten.
+
 - **Stand geändert** · Lade den aktuellen Vorgang und prüfe deine Auswahl erneut. Eine andere Person kann zwischenzeitlich Artikel oder Mengen geändert haben.
 - **Speicherung ungewiss** · Lass den Dialog offen. Stelle die Verbindung wieder her und prüfe die Referenz. **Stand abgleichen** sendet denselben Auftrag erneut. War er noch nicht gespeichert, wird er jetzt ausgeführt. Lege dafür keinen neuen Vorgang an.
 - **Daten nicht geladen** · Prüfe, ob der lokale Dienst läuft. Aus einer fehlgeschlagenen Abfrage lässt sich keine Verfügbarkeit ableiten.
@@ -134,3 +136,7 @@ done
 Für den Bestandsvergleich in `argus_test.py` benötigst du zusätzlich den gebauten Vorgänger aus #64 und #65 (Baum `60faa8a4901fbbc43e1514f9a7e32d5192deec18`). Setze `HB_LEGACY_SOURCE` auf dessen Projektstamm und `HB_LEGACY_PACKAGE` auf dessen installiertes Paket. Führe `python dev/kalender/argus_test.py` im aktuellen Stand aus. Die Probe prüft den Nachmittagswunsch auf Rasen im aktuellen Dienst und öffnet eine im Vorgänger erzeugte Hartflächenvormerkung im neuen Kalender.
 
 Die [Schnittstellenbeispiele](../disposition/examples20.mjs) zeigen Anfrage, Ablehnung, Übernahme und Zwischenbelegung. Die [Formularprüfung](ablauf21_test.py) vergleicht die unterschiedlichen Kundenwege je Referenz. Die [Dispositionsprüfung](dispo21_test.py) umfasst unter anderem die Übernahme nach Antwortverlust, Neustart und Auswertung. Der bisherige Ablauf `ablauf19_test.py` prüft sechs Formularwege mit Tastatur und Touch bis zur Freigabe und vergleicht die Datenbank vor und nach den Übergaben. Die ältere Datei `online_test.py` bleibt ein gesonderter Kompatibilitätstest mit vorgegebenem Plan. Sie dient nicht als Abnahmenachweis für die neue Zeitwahl.
+
+### S21-01 · Wiederholung und Zwischenbelegung
+
+Bei abweichenden Angaben zum selben Vorgang bitten wir den Kunden, uns zu kontaktieren. Es wird keine neue Kennung vergeben. Bei einer zwischenzeitlichen Belegung wird der Kalender aktualisiert. Die Gegenprobe mit synthetischen Daten, Browser, Adapter und InnoDB läuft mit `python dev/kalender/key_test.py` in der gemeinsamen DEV-Prüfumgebung.

@@ -57,6 +57,9 @@ def probe(browser, db):
                     response = route.fetch()
                     assert response.ok and response.json()['order']['version'] == 2
                     return route.abort()
+                if len(attempts) in (2, 3):
+                    code = 'STORAGE' if len(attempts) == 2 else 'BUSY'
+                    return route.fulfill(status=503, json=dict(ok=False, code=code))
             return route.continue_()
 
         page.route(api, interrupt)
@@ -70,11 +73,20 @@ def probe(browser, db):
         history = other('history')['history']
         page.reload()
         expect(dialog).to_contain_text('Speicherung ungewiss')
+        for count in (2, 3):
+            with page.expect_response(lambda r: r.url == api and r.status == 503):
+                dialog.locator('[data-retry]').tap()
+            expect(dialog.locator('h2')).to_have_text('Abgleich fehlgeschlagen')
+            expect(dialog.locator('[data-retry]')).to_be_enabled()
+            expect(dialog.locator('[data-close]')).to_be_disabled()
+            page.reload()
+            expect(dialog).to_contain_text('Speicherung ungewiss')
+            assert len(attempts) == count and attempts[-1] == attempts[0]
         dialog.locator('[data-retry]').tap()
         expect(dialog).to_contain_text('Gebucht')
         expect(dialog).to_contain_text('Stand 3')
         expect(dialog.locator('[data-do=confirm]')).to_have_count(0)
-        assert len(attempts) == 2 and attempts[0] == attempts[1]
+        assert len(attempts) == 4 and all(cmd == attempts[0] for cmd in attempts)
         assert other('read')['order'] == booked
         assert other('history')['history'] == history
         for area in (dialog, page.locator('main')):

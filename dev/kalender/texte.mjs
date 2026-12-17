@@ -17,6 +17,8 @@ export const help = `
 <h3>Material übergeben</h3>
 <p>Öffne <strong>Ausgabe</strong> oder <strong>Rückgabe</strong>. Nutze <strong>Alle auswählen</strong> oder markiere einzelne Artikel. Ändere die Menge nur für Teilmengen. Bestätige die Auswahl einmal. Abbrechen ändert nichts.</p>
 <p>Von vier ausgegebenen Matten kommen drei zurück? Eine bleibt draußen. Kontrolliere die drei zurückgegebenen Matten und gib sie erst danach wieder frei.</p>
+<h3>Nach dem Speichern</h3>
+<p>Die Bestätigung erscheint sofort. Während der Kalender aktualisiert wird, kannst du noch nichts ändern. Falls die Anzeige nicht aktualisiert werden kann, wähle <strong>Stand neu laden</strong>. Die gespeicherte Änderung wird dabei nicht erneut ausgeführt.</p>
 <h3>Wenn die Bestätigung fehlt</h3>
 <p>Überprüfe die Referenz. Mit <strong>Stand abgleichen</strong> sendest du denselben Auftrag erneut. Falls er noch nicht gespeichert war, wird er jetzt ausgeführt.</p>`
 

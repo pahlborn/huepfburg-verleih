@@ -9,7 +9,7 @@ const failures={
   CONFLICT:'Die Anfrage ist mit dieser Auswahl nicht möglich. Bitte prüfen Sie Termin und Ausstattung.',
   BOM:'Die benötigte Ausstattung ist noch ungeklärt. Bitte nehmen Sie Kontakt mit uns auf.',
   INVALID:'Bitte prüfen Sie Ihre Angaben und die gewünschten Zeiten.',
-  KEY:'Zu diesem Vorgang liegen bereits andere Angaben vor. Bitte klären Sie den Stand mit uns.',
+  KEY:'Zu diesem Vorgang liegen bereits andere Angaben vor. Bitte senden Sie keine neue Anfrage oder Buchung.',
   BUSY:'Der Dienst ist gerade belegt. Bitte versuchen Sie es mit denselben Angaben erneut.'
 }
 
@@ -58,6 +58,7 @@ export async function customer(service,offers,directAvailable=false){
       const result=await service.submit(false,{action:'online',payload})
       if(result.ok&&result.receipt?.reference)return reply(200,result.receipt)
       if(result.code==='RESELECT')return reply(409,{code:'RESELECT',message:failures.RESELECT})
+      if(result.code==='KEY')return reply(409,{code:'KEY',message:failures.KEY})
       if(result.code==='CONFLICT')return reply(409,{code:'availability',message:failures.CONFLICT})
       return Object.hasOwn(failures,result.code)?reply(400,{message:failures[result.code]}):unknown()
     }catch{unknown()}

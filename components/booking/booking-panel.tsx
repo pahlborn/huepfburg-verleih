@@ -85,7 +85,8 @@ export function BookingPanel({ anchoringUnclear, offers, directAvailable, winter
   const [busy, setBusy] = useState(false)
   const submitting = useRef(false)
   const [unresolved, setUnresolved] = useState(false)
-  const locked = busy || unresolved
+  const [keyConflict, setKeyConflict] = useState(false)
+  const locked = busy || unresolved || keyConflict
   const clearDialog = useRef<HTMLDialogElement>(null)
   const [notice, setNotice] = useState('')
   const [receipt, setReceipt] = useState<{reference:string;mail?:string;inquiry?:boolean;checkout?:boolean;callRequested?:boolean;callPhone?:string} | null>(null)
@@ -167,7 +168,7 @@ export function BookingPanel({ anchoringUnclear, offers, directAvailable, winter
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!selection || submitting.current || price?.status !== 'ok' || price.totalCents === null) return
+    if (keyConflict || !selection || submitting.current || price?.status !== 'ok' || price.totalCents === null) return
 
     const foundErrors = validateBookingForm(values, fulfilment)
     setErrors(foundErrors)
@@ -192,6 +193,16 @@ export function BookingPanel({ anchoringUnclear, offers, directAvailable, winter
     try {
       const result = await fetch('/api/bestellen', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...JSON.parse(payload),key:attempt.current.key})})
       const data = await result.json()
+      if (result.status === 409 && data.code === 'KEY') {
+        setKeyConflict(true)
+        setUnresolved(false)
+        window.requestAnimationFrame(() => {
+          const hint = document.getElementById('order-conflict')
+          hint?.focus({ preventScroll: true })
+          hint?.scrollIntoView({ block: 'center', behavior: 'instant' })
+        })
+        return
+      }
       if (!result.ok && data.code === 'RESELECT') {
         setUnresolved(false)
         setReviewed('')
@@ -587,15 +598,22 @@ export function BookingPanel({ anchoringUnclear, offers, directAvailable, winter
                 ? 'Lokale Simulation. Es wird kein Geld eingezogen.'
                 : 'Kartenzahlung mit Mollie. Mit erfolgreicher Zahlung ist Ihre Hüpfburg verbindlich gebucht. Im Testmodus wird kein Geld eingezogen.'}</small></span></label>
           </fieldset>}
+          {keyConflict && (
+            <p id="order-conflict" role="alert" tabIndex={-1} className="rounded-xl bg-secondary p-4">
+              Zu diesem Vorgang liegen bereits andere Angaben vor. Bitte senden Sie keine neue Anfrage oder Buchung.{' '}
+              <a className="font-semibold underline" href="/kontakt/" target="_blank" rel="noopener">Kontaktieren Sie uns</a>,
+              damit wir den Stand klären können.
+            </p>
+          )}
           {notice && <p role="alert" className="text-destructive">{notice}</p>}
           {unresolved && !busy && (
             <p role="status">Bitte starten Sie {inquiry ? 'keine neue Anfrage' : 'keine neue Buchung'}. Sie können denselben Vorgang erneut aufrufen oder{' '}
               <a className="underline" href="/kontakt/" target="_blank" rel="noopener">uns zur Klärung kontaktieren</a>.
             </p>
           )}
-          <button type="submit" aria-describedby={inquiry ? 'inquiry-notice' : undefined} disabled={!selection || busy || price?.status !== 'ok' || price.totalCents == null}
+          <button type="submit" aria-describedby={inquiry ? 'inquiry-notice' : undefined} disabled={keyConflict || !selection || busy || price?.status !== 'ok' || price.totalCents == null}
             className="min-h-12 w-full rounded-full bg-primary px-4 py-3 font-heading font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
-            {busy ? (inquiry ? 'Anfrage wird gespeichert …' : 'Buchung wird gespeichert …')
+            {keyConflict ? 'Klärung erforderlich' : busy ? (inquiry ? 'Anfrage wird gespeichert …' : 'Buchung wird gespeichert …')
               : unresolved ? 'Denselben Vorgang erneut aufrufen'
               : inquiry ? (confirmed ? 'Unverbindlich anfragen' : 'Anfrage prüfen')
               : offers && paymentMethod === 'direct' ? (confirmed ? 'Testzahlung simulieren' : 'Buchung prüfen')
