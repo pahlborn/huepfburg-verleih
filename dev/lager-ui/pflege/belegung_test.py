@@ -26,12 +26,15 @@ cases = [
     ('Wechsel', 2, [booking('A', end=MIDDLE, part='p'), booking('B', start=MIDDLE, part='q')],
      [], 0, 'Kein Exemplar durchgehend frei'),
     ('Zuordnung offen', 2, [booking('A')], [], None, 'Ungeklärt'),
-    ('Teilbelegung', 2, [booking('A')], [], 1, 'Verfügbar')
+    ('Teilbelegung', 2, [booking('A')], [], 1, 'Verfügbar'),
+    # Same reference, two parts and an outstanding return after the first interval.
+    ('Mehrfachbindung', 2, [booking('A', end=MIDDLE, part='p'),
+                            booking('A', end=None, part='q')], [], 0, 'Voll belegt')
 ]
 
 
 def exercise(ui, name, count, bindings, losses, free, status):
-    single = name in ('Wechsel', 'Zuordnung offen')
+    single = name in ('Wechsel', 'Zuordnung offen', 'Mehrfachbindung')
     def event(kind, **fields):
         return dict(articleId='x', kind=kind, **{'date':DAY, **fields})
     events = [event('article', fields=dict(name='Gerät',number='G1',kind='Zubehör',
@@ -60,9 +63,14 @@ def exercise(ui, name, count, bindings, losses, free, status):
     assert (s['total'],s['ready'],s['free'])==(count,count,free), s
     label = ui.row('x').locator('.condition').inner_text()
     ui.check()
+    if name=='Mehrfachbindung':
+        assert 'A (2)' in ui.card.inner_text()
     ui.row('x').tap()
     text = ui.text()
     assert ('Keine Belegung' in text) if not bindings else ('A (1)' in text)
+    if name=='Mehrfachbindung':
+        slots=ui.loc('.slot').all_inner_texts()
+        assert len(slots)==2 and 'A (2)' in slots[0] and 'A (1)' in slots[1], slots
     if name=='Wechsel':
         assert text.count('Frei 1')==2
     print(name, label)

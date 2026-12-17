@@ -1,0 +1,120 @@
+import {esc,dayOf,stamp,clock,models,shift} from './common.mjs'
+
+// Kalenderprojektion der Dienstsicht. Leere Felder sind keine Verfügbarkeitszusage.
+const weekdays=['Mo','Di','Mi','Do','Fr','Sa','So']
+const names={booked:'Gebucht',held:'Vorgemerkt',cancelled:'Storniert',rejected:'Abgelehnt',declined:'Abgelehnt'}
+const short=d=>d.slice(8)+'.'+d.slice(5,7)+'.'
+const full=d=>short(d)+d.slice(0,4)
+const inDay=(from,to,d)=>dayOf(from)<=d && dayOf(Math.max(from,to-1))>=d
+const windowEnd=s=>s.end+(s.collection?7200000:0)
+const rentalEnd=s=>windowEnd(s)+(s.collection?0:1)
+const interval=(from,to)=>dayOf(from)===dayOf(to)?clock(from)+'–'+clock(to):stamp(from)+' – '+stamp(to)
+const blockName=b=>b.type==='full'?'Vollsperre':'Übergabesperre'
+const active=o=>['held','booked'].includes(o.status)
+const model=o=>esc(models[o.model]??o.model)
+const ref=o=>esc(o.ref)
+const source=o=>({online:'Online',phone:'Telefon',owner:'Intern'})[o.source]||''
+const state=o=>o.status==='cancelled'&&o.rejected?'Abgelehnt':names[o.status]||'Beendet'
+const caption=o=>[model(o),ref(o),source(o)].filter(Boolean).join(' · ')
+const action=(o,label)=>'<button data-open="'+ref(o)+'">'+label+'</button>'
+const move=(day,label,title)=>'<button data-day="'+day+'" aria-label="'+title+'">'+label+'</button>'
+
+function status(o,now){
+  if(!active(o)) return ['block',state(o)]
+  if(o.conflict) return ['gap','Konflikt']
+  if(o.mat?.missing || o.missingFan) return ['gap','Engpass']
+  if(o.lines.some(l=>l.toReturn)) return ['late',now>windowEnd(o.slot)?'Überfällig':'Rückgabe offen']
+  if(o.lines.some(l=>l.toCheck)) return ['buffer','Kontrolle offen']
+  if(o.lines.some(l=>l.toRelease)) return ['buffer','Freigabe offen']
+  return [o.status==='held'?'hold':'booked',names[o.status]]
+}
+function tile(o,date,now){
+  const s=o.slot
+  const [tone,label]=status(o,now)
+  const buffer=!inDay(s.start,rentalEnd(s),date)
+  const from=dayOf(s.start)===date?clock(s.start):'…'
+  const to=dayOf(windowEnd(s))===date?clock(windowEnd(s)):'…'
+  const text=buffer?'Puffer':label
+  return `<button class="slot ${buffer?'buffer':tone}" data-open="${ref(o)}"
+    aria-label="${caption(o)} · ${full(date)} · ${text}"><b>${text}</b><small>${ref(o)}</small><small>${source(o)}</small>
+    <small>${buffer?(date<dayOf(s.start)?'Vorbereitung':'Nachbereitung'):from+'–'+to}</small></button>`
+}
+function calendar(dates,day,orders,blocks,canPlan,now){
+  const selected=dates.indexOf(day)
+  const show=i=>i===selected||i===(selected===6?5:selected+1)?'':'other'
+  const head=dates.map((d,i)=>`<th scope="col" class="${show(i)}"><button data-day="${d}"
+    aria-pressed="${d===day}">${weekdays[i]} ${d.slice(8)}.</button></th>`).join('')
+  const rows=Object.entries(models).map(([id,name])=>{
+    const cells=dates.map((date,i)=>{
+      const locked=blocks.filter(b=>inDay(b.from,b.to,date)).map(b=>
+        `<button class="slot block" data-block="${ref(b)}" aria-label="${blockName(b)} · ${full(date)} · ${ref(b)}">
+        <b>${blockName(b).replace('Übergabesperre','Übergabe&shy;sperre')}</b>
+        <small>${interval(b.from,b.to)}</small></button>`).join('')
+      const reserved=orders.filter(o=>o.model===id&&active(o)&&inDay(o.slot.pack,Math.max(o.slot.ready,rentalEnd(o.slot)),date))
+        .map(o=>tile(o,date,now)).join('')
+      const empty=canPlan?`<button class="slot free" data-new="${id}" data-date="${date}"
+        aria-label="${esc(name)} · ${full(date)} · Telefonanfrage">+</button>`:'<small>–</small>'
+      return `<td class="${show(i)}">${locked+reserved||empty}</td>`
+    }).join('')
+    return '<tr><th scope="row">'+esc(name)+'</th>'+cells+'</tr>'
+  }).join('')
+  return `<div class="scroll"><table class="calendar" aria-label="Belegung pro Burg"><thead>
+    <tr><th scope="col">Burg</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>`
+}
+function agenda(day,orders,blocks){
+  const events=[]
+  function add(at,to,title,detail,button){
+    if(!inDay(at,to??at,day)) return
+    const time=to?interval(at,to):clock(at)
+    events.push({at,html:`<div class="event"><time>${time}</time><div><b>${title}</b><small>${detail}</small></div>
+      <div class="actions">${button}</div></div>`})
+  }
+  for(const b of blocks) add(b.from,b.to,blockName(b),esc(b.reason),'<button data-block="'+ref(b)+'">Öffnen</button>')
+  for(const o of orders.filter(active)){
+    const s=o.slot
+    const put=(at,to,what)=>add(at,to,what,caption(o)+' · '+names[o.status],action(o,'Öffnen'))
+    if(s.pack<s.start) put(s.pack,s.start,'Vorbereitung')
+    put(s.start,s.delivery?s.start+7200000:null,s.delivery?'Lieferung':'Selbstabholung')
+    put(s.party,null,'Beginn der Feier')
+    put(s.end,s.collection?windowEnd(s):null,s.collection?'Abholung beim Kunden':'Rückgabe')
+    if(s.ready>windowEnd(s)) put(windowEnd(s),s.ready,'Puffer · Nachbereitung')
+  }
+  return events.sort((a,b)=>a.at-b.at).map(e=>e.html).join('')||'<p>Für diesen Tag liegen keine Einträge vor.</p>'
+}
+function listing(orders,now){
+  return orders.map(o=>{
+    const [tone,label]=status(o,now)
+    return `<button class="order-link" data-open="${ref(o)}"><span>${caption(o)}
+      <small>${stamp(o.slot.start)} · ${state(o)}</small></span>
+      <span class="badge ${tone}">${label}</span></button>`
+  }).join('')
+}
+export function plan({day,orders,blocks,rights,now}){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day)) day=dayOf(now)
+  const index=(new Date(day+'T12:00Z').getUTCDay()+6)%7
+  const dates=weekdays.map((_,i)=>shift(day,i-index))
+  const sorted=[...orders].sort((a,b)=>a.slot.start-b.slot.start)
+  const canPlan=rights.includes('plan')
+  const issues=sorted.filter(o=>['gap','late','buffer'].includes(status(o,now)[0]))
+  const controls=canPlan?`<button class="primary" data-new="P" data-date="${day}">Telefonanfrage</button>
+    <button data-block="new">Sperre eintragen</button>`:''
+  return `<div class="row plan-intro"><div><h1>Disposition</h1>
+    <p class="muted">Berliner Zeit · ${stamp(now)}${rights.every(r=>r==='read')?' · Lesemodus':''}</p></div>
+    <div class="actions">${controls}<button data-reload>Aktualisieren</button></div></div>
+    <section class="panel"><div class="week-switch">
+      <div class="jump">${move(shift(day,-7),'‹','Vorige Woche')}<h2>${short(dates[0])} – ${full(dates[6])}</h2>
+      ${move(shift(day,7),'›','Nächste Woche')}</div>
+      <div class="jump"><button class="today" data-day="${dayOf(now)}">Heute</button>
+      <label><input type="date" data-jump aria-label="Datum wählen" value="${day}"></label></div></div>
+      ${calendar(dates,day,sorted,blocks,canPlan,now)}
+      ${canPlan?'<small>Mit + eine Telefonanfrage starten. Die Vorschau prüft die Verfügbarkeit.</small>':''}
+      <div class="legend">${Object.entries({hold:'Vorgemerkt',booked:'Gebucht',block:'Gesperrt',gap:'Engpass oder Konflikt',
+      late:'Rückgabe offen',buffer:'Puffer oder Prüfung'}).map(([tone,title])=>'<span class="'+tone+'">'+title+'</span>').join('')}</div>
+    </section>
+    ${issues.length?`<details class="panel"><summary>Offene Punkte · ${issues.length}</summary>${listing(issues,now)}</details>`:''}
+    <section class="panel day-list"><div class="row"><h2>Tagesablauf · ${weekdays[index]}, ${short(day)}</h2>
+      <div class="actions">${move(shift(day,-1),'‹','Voriger Tag')}${move(shift(day,1),'›','Nächster Tag')}</div></div>
+      ${agenda(day,sorted,blocks)}</section>
+    <details class="panel"><summary>Alle Vorgänge dieser Woche · ${sorted.length}</summary>
+      ${listing(sorted,now)||'<p>Noch keine Vorgänge.</p>'}</details>`
+}

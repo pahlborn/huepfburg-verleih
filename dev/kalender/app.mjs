@@ -1,0 +1,278 @@
+import {siteConfig} from '../../lib/site-config.ts'
+import {plan} from './plan.mjs'
+import {help,errorText} from './texte.mjs'
+import {esc,dayOf,stamp,shift,clock,models} from './common.mjs'
+import {instant,local,midnight} from '../lager/berlin.mjs'
+import {booking,block} from './termine.mjs'
+import {transfer,positions} from './transfer.mjs'
+
+const main=document.querySelector('main'), dialog=document.querySelector('dialog')
+const params=new URLSearchParams(location.hash.slice(1))
+const pendingKey='hb-disposition:'+location.host
+let lastAction,state,day,order,origin,busy=false,sequence=0,unresolved
+const can=right=>state.rights.includes(right)
+function show(title,html,focusSelector='h2'){
+  dialog.innerHTML=`<div class="row"><h2 id="heading" tabindex="-1">${esc(title)}</h2>
+    <button data-close>Schließen</button></div><div role="alert" class="alert" id="feedback"></div>${html}`
+  if(!dialog.open)dialog.showModal()
+  dialog.scrollTop=0
+  ;(dialog.querySelector(focusSelector)||dialog.querySelector('h2')).focus()
+  return dialog
+}
+function error(message){
+  dialog.querySelector('.notice[role=status]')?.remove()
+  const feedback=dialog.querySelector('#feedback')
+  feedback.textContent=message
+  feedback.scrollIntoView({block:'nearest'})
+}
+function focusOrigin(){
+  const target=origin?.isConnected?origin:
+    [...main.querySelectorAll('button')].find(e=>e.offsetWidth&&origin?.outerHTML===e.outerHTML)
+  ;(target||main.querySelector('[aria-pressed=true]')||main.querySelector('button'))?.focus()
+}
+function hash(){
+  history.replaceState(null,'','#'+new URLSearchParams({day,...(order?{ref:order.ref}:{})}))
+}
+function close(){
+  if(busy||unresolved)return
+  dialog.close()
+  order=null
+  if(!state)return load(day)
+  hash()
+  focusOrigin()
+}
+dialog.oncancel=e=>{e.preventDefault();close()}
+async function call(command,writing=false){
+  let reply
+  try{
+    const response=await fetch('/api/dispo',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(command),signal:AbortSignal.timeout(15000)})
+    reply=await response.json()
+    if(typeof reply?.ok!=='boolean'||(reply.ok&&(!response.ok||!['R01','R02'].includes(reply.revision))))throw Error()
+  }catch{reply={ok:false,code:writing?'UNKNOWN':'NETWORK'}}
+  if(!reply.ok){
+    const code=!writing&&reply.code==='UNKNOWN'?'NETWORK':writing&&(!reply.code||reply.code==='UNKNOWN'||reply.code.startsWith('ERR_'))?'UNKNOWN':reply.code
+    throw Object.assign(Error(errorText(code,reply.message)),{code})
+  }
+  return reply
+}
+async function load(date,ref,notice=''){
+  const id=++sequence
+  main.inert=true
+  try{
+    const base=date||dayOf(Date.now())
+    const first=shift(base,-((new Date(base+'T12:00Z').getUTCDay()+6)%7))
+    const result=await call({action:'calendar',from:midnight(first),to:midnight(shift(first,7))})
+    if(id!==sequence)return
+    if(!date&&base!==dayOf(result.now))return load(dayOf(result.now),ref,notice)
+    state=result;day=base;order=null
+    main.innerHTML=(notice?'<p role="status" class="notice">'+esc(notice)+'</p>':'')+plan({...state,day})
+    main.inert=false
+    if(ref){
+      order=state.orders.find(o=>o.ref===ref)??(await call({action:'read',ref})).order
+      if(id!==sequence)return
+      details(notice)
+    }else{
+      dialog.close()
+      focusOrigin()
+    }
+    hash()
+  }catch(e){
+    if(id!==sequence)return
+    dialog.close()
+    main.innerHTML=`<section class="panel"><h1>Disposition</h1><p role="alert">${esc(notice)} ${esc(e.message)}</p>
+      <button data-reload>Erneut laden</button></section>`
+  }finally{if(id===sequence)main.inert=false}
+}
+function back(){if(!order)return close();details();dialog.querySelector('[data-do="'+lastAction+'"]')?.focus()}
+function api(){return {rights:state.rights,show,error,back,save,preview:async cmd=>
+  (await call({...cmd,key:crypto.randomUUID(),preview:true})).order}}
+function uncertain(cmd){
+  unresolved=cmd
+  show('Bestätigung fehlt',`<p class="alert">${esc(errorText('UNKNOWN'))}</p>
+    <p>Referenz · ${esc(cmd.ref)}</p><p>Beim Abgleich wird derselbe Auftrag mit demselben Schlüssel erneut gesendet. Wurde er noch nicht gespeichert, wird er jetzt ausgeführt.</p>
+    <button data-retry class="primary">Stand abgleichen</button>`)
+  dialog.querySelector('[data-close]').disabled=true
+}
+async function save(input,retry=false){
+  if(busy||(!retry&&unresolved))return
+  const cmd=retry?input:{...(order?{ref:order.ref,version:order.version}:{}),...input,key:crypto.randomUUID()}
+  busy=true;dialog.inert=true
+  try{
+    sessionStorage.setItem(pendingKey,JSON.stringify(cmd))
+    const result=await call(cmd,true)
+    if(!result.order&&!result.block)throw Object.assign(Error(),{code:'UNKNOWN'})
+    unresolved=null;sessionStorage.removeItem(pendingKey)
+    const conflicts=result.block?.conflicts
+    const note=conflicts?.length?'Sperre gespeichert. Konflikt mit '+conflicts.join(', '):
+      retry?'Stand abgeglichen.':'Gespeichert.'
+    const next=result.order
+    dialog.inert=false
+    await load(next?dayOf(next.slot.party):cmd.from?dayOf(cmd.from):day,next?.ref,note)
+  }catch(e){
+    dialog.inert=false
+    if(e.code==='UNKNOWN')return uncertain(cmd)
+    unresolved=null;sessionStorage.removeItem(pendingKey)
+    if(retry||['VERSION','KEY','DENIED'].includes(e.code)){
+      show('Stand prüfen',`<p class="alert">${esc(e.message)}</p><button data-refresh>Stand neu laden</button>`)
+    }else error(e.message)
+  }finally{dialog.inert=false;busy=false}
+}
+const names={held:'Vorgemerkt',booked:'Gebucht',cancelled:'Storniert',rejected:'Abgelehnt',declined:'Abgelehnt'}
+const btn=(a,t,primary=false)=>`<button data-do="${a}" class="${primary?'primary':''}">${t}</button>`
+function requested(o){
+  const wish=siteConfig.timeSlots.find(x=>x.value===o.timeSlot)?.label
+  const site=siteConfig.surfaces.find(x=>x.value===o.surface)?.label
+  const planned=stamp(o.slot.start)+(o.slot.delivery?' bis '+stamp(o.slot.start+7200000):'')
+  return (wish?'<p class="notice">Wunschzeit · '+esc(wish)+'<br>Geplant · '+planned+
+    (o.status==='held'?'<br>Vor der Bestätigung mit dem Kundenwunsch abgleichen.':'')+'</p>':'')+
+    (site?'<p>Untergrund · '+esc(site)+'</p>':'')
+}
+function details(note=''){
+  const o=order,s=o.slot,m=o.mat,held=o.status==='held',booked=o.status==='booked'
+  const actions=[]
+  if(can('plan')&&held){
+    actions.push(btn('edit','Zubehör bearbeiten',true))
+    if(m)actions.push(btn('own','Eigene Matten'))
+    if(o.missingFan)actions.push(o.proposal?btn('replace','Ersatz bestätigen'):btn('propose','Ersatz vorschlagen'))
+    actions.push(btn('confirm','Buchung bestätigen'),btn('reject','Ablehnen'),btn('tick','Frist prüfen'))
+  }
+  if(can('inspect')&&held&&o.safety&&!o.safety.verified)actions.push(btn('safety','Eigenabsicherung prüfen'))
+  if(can('inspect')&&held&&o.own&&!o.own.verified)actions.push(btn('verify','Eignung nachweisen'))
+  if(booked&&can('handover'))actions.push(btn('issue','Ausgabe',true),btn('return','Rückgabe'))
+  if(booked&&can('inspect')){
+    if(o.lines.some(l=>l.toCheck))actions.push(btn('check','Kontrolle'))
+    if(o.lines.some(l=>l.toRelease))actions.push(btn('release','Freigabe'))
+  }
+  if(booked&&can('plan')){
+    if(!o.lines.some(l=>l.issued)){
+      if(!o.moved)actions.push(btn('move','Umbuchen'))
+      actions.push(btn('cancel','Stornieren'))
+    }
+    actions.push(btn('delay','Verzögerung'))
+  }
+  const time=(at,range)=>stamp(at)+(range?' bis '+stamp(at+7200000):'')
+  const rows=[
+    ['Miettag',dayOf(s.party).split('-').reverse().join('.')+(dayOf(s.party)!==dayOf(s.end)?' bis '+dayOf(s.end).split('-').reverse().join('.'):'')],
+    ['Belegung',stamp(s.pack)+' bis '+stamp(s.ready)],
+    ['Packbeginn',stamp(s.pack)],[s.delivery?'Lieferung':'Selbstabholung',time(s.start,s.delivery)],
+    ['Feierbeginn',stamp(s.party)],[s.collection?'Abholung beim Kunden':'Rückgabe',time(s.end,s.collection)],
+    ['Wieder einsatzbereit',stamp(s.ready)]]
+  show(models[o.model]+' · '+o.ref,`
+    ${note?'<p class="notice" role="status">'+esc(note)+'</p>':''}
+    <p><b>${esc(o.rejected?'Abgelehnt':names[o.status]||o.status)}</b> · ${o.source==='online'?'Online':o.source==='owner'?'Intern':'Telefon'} · Stand ${o.version}</p>
+    ${o.dueAt?'<p>Entscheiden bis '+stamp(o.dueAt)+' Uhr</p>':''}
+    ${o.originalClock?'<small>Eingang · '+stamp(o.originalClock.receivedAt)+(o.originalClock.dueAt?' · Ursprüngliche Frist · '+stamp(o.originalClock.dueAt):'')+'</small>':''}
+    ${requested(o)}
+    ${o.safety?.verified?'<p>Nachweis · '+esc(o.safety.site)+' · '+esc(o.safety.reason)+'</p>':''}
+    ${o.safety?'<p class="notice">Eigenabsicherung · '+(o.safety.verified?'geprüft':'Eignungsnachweis offen')+'</p>':''}
+    ${o.conflict?'<p class="alert">Konflikt mit einer Sperre oder dem verfügbaren Material.</p>':''}
+    ${held&&o.accessories==='open'?'<p class="notice">Zubehör offen</p>':''}
+    ${o.missingFan?'<p class="alert">Gebläse fehlt. '+(o.proposal?'Vorschlag · '+esc(o.proposal)+' ist noch nicht reserviert.':'')+'</p>':''}
+    ${m?`<h3>Fallschutzmatten · Stück</h3><div class="stats">${['Benötigt','Vorgemerkt','Frei','Fehlen'].map((l,i)=>'<div><small>'+(booked&&i===1?'Gebucht':l)+'</small><b>'+[m.need,m.held,m.free,m.missing][i]+'</b></div>').join('')}</div>`:''}
+    ${o.own?'<p>Eigene Matten · '+o.own.qty+' · '+esc(o.own.site)+' · '+(o.own.verified?'Eignung geprüft':'Nachweis offen')+'</p>':''}
+    <div class="actions">${actions.join('')}</div>
+    <dl class="summary">${rows.map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')}</dl>
+    <div class="actions"><button data-lager>Lagerverwaltung</button><button data-refresh>Aktualisieren</button>${btn('history','Verlauf')}</div>
+    <h3>Material</h3>${positions(o)}`)
+}
+async function act(action){
+  const o=order
+  if(['issue','return','check','release'].includes(action))return transfer(o,action,api())
+  if(action==='move')return booking(o.model,day,api(),o)
+  if(action==='history'){
+    try{
+      const data=await call({action,ref:o.ref})
+      if(dialog.open&&order===o)show('Verlauf · '+o.ref,'<ol>'+data.history.map(h=>
+        '<li>'+esc(stamp(h.at))+' · '+esc(labels[h.request.action]??h.request.action)+' '+esc(h.request.reason)+'</li>').join('')+'</ol><button data-back>Zurück</button>')
+    }catch(e){error(e.message)}
+    return
+  }
+  if(action==='confirm'||action==='tick')return save({action})
+  if(action==='propose'){
+    const part=o.alternatives?.[0]
+    if(!part)return error('Es ist kein kompatibles Ersatzgerät hinterlegt.')
+    try{
+      await api().preview({action,ref:o.ref,version:o.version,part})
+      if(!dialog.open||order!==o)return
+    }catch(e){if(order===o)error(e.message);return}
+  }
+  if(action==='replace')return save({action,part:o.proposal})
+  const reason='<label>Grund oder Nachweis<input required name="reason" maxlength="240"></label>'
+  const qty=(val,min)=>`<label>Menge in Stück<input type="number" min="${min}" required name="qty" value="${val}" step="1"></label>`
+  const site='<label>Standort<input name="site" required maxlength="120"></label>'
+  const forms={
+    edit:`<label class="option-row"><input name="kit" type="checkbox" checked ${o.kit?'disabled':''}>Grundausstattung mit Tasche und Gebläse</label>
+      <label class="option-row"><input type="checkbox" name="partial">Bei fehlendem Gebläse nur die übrigen Artikel vormerken</label>
+      <label class="option-row"><input name="set" type="checkbox" ${o.mat?'checked disabled':''}>Set 1 mit Fallschutzmatten</label>
+      <label>Mietmatten · gewünschte Teilmenge<input name="mats" type="number" min="0" value="${o.mat?.held??''}" ${o.mat?'required':'disabled'}></label>
+      <p class="muted">Nur die tatsächlich gewünschte Mietmenge eintragen. Der Dienst prüft den Bestand und zeigt anschließend den offenen Bedarf.</p>
+      <label class="option-row"><input type="checkbox" name="noise" ${o.noise?'checked':''}>Gebläse-Schallschutz</label>
+      ${o.surface?'':'<label>Untergrund<select name="surface"><option value="">Noch offen</option><option value="rasen">Rasen</option><option value="hartflaeche">Hartfläche</option><option value="sonstiges">Anderer Untergrund</option></select></label>'}
+      <label>Grund<input name="reason"  required maxlength="240" value="Zubehör abgestimmt"></label>`,
+    own:qty(o.mat?.missing||1,1)+site,
+    verify:'<p>'+esc(o.own?.site)+' · '+esc(models[o.model])+'</p>'+reason,
+    safety:requested(o)+site+reason,
+    propose:`<label>Kompatibles Ersatzgerät<select name="part" required>${(o.alternatives??[]).map(p=>'<option>'+esc(p)+'</option>').join('')}</select></label>
+      <p>Der Vorschlag hält kein Gerät frei. Erst die Bestätigung reserviert es für diesen Einsatz.</p>`,
+    delay:'<label>Wieder einsatzbereit ab<input name="ready" required type="datetime-local" value="'+local(o.slot.ready)+'"></label>'+reason,
+    cancel:reason,reject:reason
+  }
+  show(labels[action],`<form class="stack">${forms[action]}<div class="actions"><button type="button" data-back>Abbrechen</button>
+    <button class="primary">${action==='edit'?'Speichern':labels[action]}</button></div></form>`)
+  const form=dialog.querySelector('form'),f=form.elements
+  if(action==='edit')f.set.onchange=()=>{f.mats.disabled=!f.set.checked;f.mats.required=f.set.checked}
+  form.onsubmit=e=>{
+    e.preventDefault()
+    const c={action}
+    if(f.reason)c.reason=f.reason.value.trim()
+    if(f.site)c.site=f.site.value.trim()
+    if(action==='edit'){
+      c.noise=f.noise.checked
+      if(f.surface?.value)c.surface=f.surface.value
+      if(f.set.checked)c.mats=f.mats.valueAsNumber
+      if(f.kit.checked){c.kit=true;c.allowMissingFan=f.partial.checked}
+      if(!f.kit.checked&&!f.set.checked)return error('Bitte die Grundausstattung oder ein Set auswählen.')
+    }
+    if(action==='own')c.qty=f.qty.valueAsNumber
+    if(action==='verify')Object.assign(c,{model:o.model,site:o.own.site})
+    if(action==='safety')Object.assign(c,{action:'verify',safety:true,model:o.model})
+    if(action==='propose')c.part=f.part.value
+    if(action==='delay'){
+      try{c.ready=instant(f.ready.value)}catch(e){return error(e.message)}
+    }
+    save(c)
+  }
+}
+const labels={edit:'Zubehör bearbeiten',confirm:'Buchung bestätigen',cancel:'Stornieren',reject:'Ablehnen',
+  verify:'Eignung nachweisen',own:'Eigene Matten',safety:'Eigenabsicherung prüfen',delay:'Verzögerung erfassen',
+  propose:'Ersatz vorschlagen',replace:'Ersatz bestätigen',reserve:'Vormerkung',online:'Onlineanfrage',
+  issue:'Ausgabe',return:'Rückgabe',check:'Kontrolle',release:'Freigabe',move:'Umbuchung',tick:'Fristprüfung'}
+function select(day){return load(day)}
+main.onchange=e=>{if(e.target.matches('[data-jump]')&&e.target.value)select(e.target.value)}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button')
+  if(!b?.isConnected||busy||b.disabled)return
+  const d=b.dataset
+  if(!dialog.open)origin=b
+  if('retry' in d)return save(unresolved,true)
+  if(unresolved)return
+  if('close' in d)return close()
+  if('back' in d)return back()
+  if('help' in d)return show('Hilfe zur Disposition',help)
+  if('lager' in d && state){
+    location.href='/lager?'+new URLSearchParams({day,ref:order?.ref||'',from:order?.slot.pack??midnight(day),to:order?.slot.ready??midnight(shift(day,1))})
+    return
+  }
+  if('reload' in d)return load(day)
+  if('refresh' in d)return load(day,order?.ref??(!state?params.get('ref'):null))
+  if(d.day)return select(d.day)
+  if(d.open){order=state.orders.find(o=>o.ref===d.open);hash();return details()}
+  if(d.new)return booking(d.new,d.date,api())
+  if(d.block)return block(day,api(),state.blocks.find(x=>x.ref===d.block))
+  if(d.do&&e.detail<2){lastAction=d.do;return act(d.do)}
+})
+const saved=sessionStorage.getItem(pendingKey)
+day=/^\d{4}-\d{2}-\d{2}$/.test(params.get('day'))?params.get('day'):null
+if(saved)uncertain(JSON.parse(saved))
+else load(day,params.get('ref'))

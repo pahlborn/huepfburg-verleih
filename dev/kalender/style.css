@@ -1,0 +1,71 @@
+/* HB-DEV-017 · Ergänzungen zum Wochenplan aus #52 */
+.fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.fields>* {min-width:0}
+.fields label {align-content:start}
+.wide {grid-column:1/-1}
+.option-row {display:flex;align-items:center;gap:10px;min-height:44px}
+.summary {display:grid;grid-template-columns:minmax(90px,1fr) 2fr;gap:8px 14px}
+.summary dt {color:var(--muted)}
+.summary dd {margin:0}
+.stack {display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.stack>* {margin-block:0}
+.week-switch,.week-switch label,.jump {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.week-switch {justify-content:space-between}
+.week-switch button {min-width:44px}
+.week-switch button[data-day]:not(.today) {font-size:21px;padding:4px}
+.week-switch h2 {min-width:155px;text-align:center;font-size:19px}
+.calendar .slot+.slot {margin-top:5px}
+.calendar td {vertical-align:top}
+.calendar .slot {height:auto}
+.calendar .free {font-weight:550}
+.calendar .slot:hover {outline-offset:1px}
+.day-list .event {grid-template-columns:130px 1fr auto;gap:12px}
+.day-list .event time {font-size:14px}
+.day-list .event .actions {grid-column:auto}
+.order-link {width:100%;text-align:left;justify-content:space-between;gap:8px;
+  padding:12px;border:0;border-bottom:1px solid var(--line);border-radius:0}
+.order-link:last-child {border-bottom:0}
+.order-link .badge {flex-shrink:0;max-width:48%}
+.order-link small {font-weight:400}
+.order-link span:first-child {min-width:0}
+.panel>summary {font-size:18px;padding:7px 0}
+.panel:has(>summary) {padding-block:10px}
+.plan-intro p {margin-top:5px}
+.calendar .slot:focus-visible {outline-offset:0}
+@media (max-width:1024px) {
+  .calendar {min-width:0}
+  .calendar .other {display:none}
+}
+@media (max-width:620px) {
+  .fields {grid-template-columns:minmax(0,1fr)}
+  .week-switch>div {width:100%;justify-content:space-between}
+  .week-switch label {flex-grow:1}
+  .week-switch label input {width:100%}
+  .day-list .event {grid-template-columns:1fr auto;gap:4px 8px}
+  .day-list .event time {grid-column:1}
+  .day-list .event .actions {grid-area:1/2/3/3}
+  .plan-intro .actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .plan-intro .actions button {padding-inline:6px}
+  .order-link {padding-inline:0}
+}
+@media (max-width:380px) {
+  .week-switch h2 {font-size:16px;min-width:0}
+  .calendar .slot {padding-inline:0}
+}
+[hidden] {display:none!important}
+.day-list>.row+.event {margin-top:12px}
+.calendar .slot.free {font-size:21px;color:#407566}
+.calendar .slot.free:hover {background:#dff3ea}
+.scroll+small {margin-bottom:10px}
+@media (max-width:620px) {
+  .plan-intro .actions button[data-reload] {grid-column:1/-1}
+}
+.option-row input[type=checkbox] {flex:0 0 22px}
+@media (max-width:530px) {
+  .summary {grid-template-columns:125px 1fr;gap:8px;font-size:14px}
+}
+@media (max-width:340px) {
+  .summary {grid-template-columns:1fr;gap:2px}
+  .summary dd+dt {margin-top:5px}
+}
+.calendar td>small:only-child {display:grid;place-items:center;min-height:70px;background:#f6f8f7;border-radius:10px}
