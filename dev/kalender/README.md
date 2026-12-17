@@ -1,12 +1,24 @@
 # Dispositionskalender für Vermieter
 
-[HB-DEV-017 · EP-03](https://github.com/pahlborn/huepfburg-verleih/issues/56) · R01 · 16.12.2026 · Lokale Entwicklungsversion
+[HB-DEV-021 · EP-02 und EP-03](https://github.com/pahlborn/huepfburg-verleih/issues/67) · R01 · 17.12.2026 · Lokale Entwicklungsversion · [Vorgänger HB-DEV-019](https://github.com/pahlborn/huepfburg-verleih/blob/4e565986e02f68a6a411145e72438db01bd887dd/dev/kalender/README.md)
 
 Verwende ausschließlich erfundene Daten. Kalender und Lager arbeiten mit demselben lokalen Bestand. Gespeicherte Änderungen bleiben nach dem Neustart erhalten. Es gibt keinen externen Versand, keine Zahlungen und keinen Abgleich mit dem Google-Kalender.
 
-**Gemeinsamer Entwicklungsstand** · Schon zum Start brauchst du den [Partnerstand HB-DEV-016 aus PR #59](https://github.com/pahlborn/huepfburg-verleih/pull/59) im selben Projektverzeichnis. Der Kalender lädt den gemeinsamen Dienst [D01 R02](../../docs/ep-03/hb-dev-016/D01-R02.md) aus `dev/disposition/desk.mjs`. Fehlt er, startet der Kalender nicht. Für den Onlineweg im gemeinsamen Projektstamm zuerst `pnpm install --frozen-lockfile` und `pnpm run build:booking` ausführen. Die bestehende Kundenoberfläche bleibt separat. Der integrierte Browserlauf verbindet ihr Formular lokal mit dem Dienst und simuliert den externen Versand.
+## Kundenformular und Disposition gemeinsam starten
 
-## Starten
+Verwende den gemeinsamen Prüfstand von [HB-DEV-020](https://github.com/pahlborn/huepfburg-verleih/issues/66) und [HB-DEV-021](https://github.com/pahlborn/huepfburg-verleih/issues/67). Baue das Kundenpaket vor der ersten Anfrage. Folge der [lokalen Einrichtung](../innodb/local.md) bis einschließlich `start_fixture`. Damit stehen in derselben Shell die private Instanz, `HB_DEV_SOCKET` und das Paket mit installierten Abhängigkeiten bereit. Die Instanz ist ein temporärer Prüfbestand. Vor dem Beenden bei Bedarf nach Anleitung exportieren.
+
+```sh
+export ESBUILD=/pfad/esbuild
+export HB_DEV_NOW=2027-05-01T10:00:00+02:00
+HB_DEV_CUSTOMER=1 LAGER_ROLE=owner node dev/kalender/server.mjs innodb 0
+```
+
+Der Dienst zeigt zwei lokale Adressen. Öffne die erste für die Disposition und die zweite in einem anderen Tab für das Kundenformular. Nutze für das Beispiel den 10. Juni 2027. Für eine andere Testzeit starte den Kalender mit geänderter Uhr und derselben laufenden Instanz erneut. Im Lesemodus (`LAGER_ROLE=read`) gibt es nur die erste Adresse. Die Kundenansicht hat keinen Zugriff auf die internen Aktionen.
+
+Unter **Übergabezeiten** kannst du für jede Richtung bis zu 48 reguläre Angebote eingeben. Abholung und Rückgabe am Lager erhalten einzelne Uhrzeiten, für beide Fahrten zum Kunden trägst du jeweils den Beginn eines Zweistundenfensters ein. Die Liste ist anfangs leer. Sie enthält keine Buchungen oder Verfügbarkeiten und liegt separat als lokale Einstellung bei der Testinstanz. Über `HB_DEV_OFFERS` kannst du einen eigenen Dateipfad für die Wiederverwendung angeben. Änderungen gelten für neu geladene Kundenformulare. Der Dienst liest die Belegung für den Kalender direkt aus dem gemeinsamen Bestand und prüft das Material vor jeder Vormerkung erneut.
+
+## SQLite zum lokalen Vergleich
 
 Verwende Node.js 24 oder 26 und esbuild. Führe diesen Befehl im Projektstamm aus. Ersetze die Pfade durch den Speicherort von esbuild und die lokale Testdatenbank.
 
@@ -33,13 +45,32 @@ Der Dienst verwendet hier eine feste Testzeit. Zum Beispiel kannst du für den 1
 
 Die Pfeile am Wochenplan wechseln die Woche, die Pfeile am **Tagesablauf** den Tag. Mit dem Datumsfeld springst du direkt zum gewünschten Termin. **Heute** führt zum aktuellen Tag des lokalen Dienstes. Unter **Alle Vorgänge dieser Woche** findest du die Vorgänge für den angezeigten Zeitraum. Der Dienst kann zusätzlich ältere Vorgänge mit noch offenen Rückgaben oder Prüfungen anzeigen. **Offene Punkte** zeigt unter anderem Engpässe und ausstehende Rückgaben.
 
-## Eine Anfrage bearbeiten
+## Im Kundenformular zwischen Buchung und Anfrage unterscheiden
 
-**Online** · Öffne im Kalender die vorhandene Referenz. **Vorgemerkt · Online** bedeutet, dass die Anfrage eingegangen und die Entscheidung offen ist. Vergleiche Eingang und ursprüngliche Frist mit **Entscheiden bis**. Dort steht die aktuell geltende Prüffrist. Prüfe **Untergrund**, Material und beide Übergaben. Gleiche **Wunschzeit** und **Geplant** vor der Bestätigung ab. Beim Wunsch „Vormittag“ kann zum Beispiel die Lieferung von 09:00 bis 11:00 Uhr geplant sein.
+Wähle eine Burg und einen Mietzeitraum. Übernimm angebotene Zeiten oder gib eigene Wünsche für beide Übergaben und den Feierbeginn an. Leere Zeitangaben bleiben offen. Wähle in Schritt 3 den Untergrund und in Schritt 4 das gewünschte Zubehör.
+
+- **Regulärer Weg** · Eine einzelne Burg auf geeignetem Rasen oder einer geeigneten Wiese, ohne Extras oder nur mit Safety-Set 1, kommt für eine Sofortzahlung infrage. Die übrigen Prüfungen gelten weiterhin. Die Zahlung wird in DEV nur simuliert. Auch die reguläre befristete Vormerkung ist weiterhin möglich.
+- **Unverbindliche Anfrage** · Wähle zum Beispiel **Hartfläche**. Safety-Set 2 ist nicht vorausgewählt. Auch ohne Zubehör oder bei eigener Absicherung bleibt es eine Anfrage. Ebenso gilt das für eine Halle, einen anderen oder noch unbekannten Untergrund, ungeklärte Verankerung, Safety-Set 2 oder Schallschutz. Nach dem Entfernen von Set 2 bleibt die Verankerung zu klären. Der Richtpreis dient zur Orientierung. Prüfe die Angaben und wähle **Unverbindlich anfragen**. Die Eingangsseite und die lokale Nachricht nennen die Referenz. Es erfolgt keine Zahlung. Weder Burg noch Zubehör sind reserviert. Der Termin bleibt für andere buchbar.
+
+## Unverbindliche Anfragen bearbeiten
+
+1. Öffne **Anfragen**. Die Liste umfasst alle Wochen. Wähle die Referenz und vergleiche Wunschtermin, Modell, Untergrund, Zubehör und Hinweise mit dem Eingang. Im Lesemodus kannst du die Anfrage einsehen.
+2. Wähle **Eignung prüfen**. Dokumentiere den geprüften Aufstellort, die geeignete Verankerung und den Fallschutz für diese Burg. Eine Kundenangabe allein genügt nicht. Prüfe zuerst geeignete Lösungen am Standort. Wassersäcke sind die letzte Option und lassen sich hier nicht vormerken. Wurde Safety-Set 2 angefragt, kläre die Alternative einschließlich Safety-Set 1 und der geplanten Zeiten ausdrücklich mit dem Kunden.
+3. Stimme beide Übergaben und den Feierbeginn ab. Ergänze Packbeginn und erneute Einsatzbereitschaft. Dokumentiere die Absprache und bestätige die Eignung. Die **Vorschau** hält nichts frei.
+4. Wähle **Erneut prüfen und befristet vormerken**. Der Dienst prüft Termin und Material erneut. Ist zum Beispiel die Partyburg inzwischen belegt, bleibt die Anfrage offen. Die bestehende Buchung bleibt erhalten. Bei Erfolg findest du die Vormerkung über **Vorgang öffnen**. Die Buchung bestätigst du gesondert.
+
+**Ablehnung** · Ist der Auftrag nicht möglich, wähle bei der offenen Anfrage **Ablehnen**, gib **Absagegrund** und **Begründung** an und bestätige mit **Anfrage ablehnen**.
+
+Unter **Anfragen** → **Auswertung** siehst du die Anzahl nach Modell, Untergrund und Ergebnis, einschließlich der Absagegründe. Daraus lässt sich kein entgangener Umsatz ableiten.
+
+## Eine Vormerkung bearbeiten
+
+1. Öffne eine reguläre Onlinevormerkung ohne Zeitplan im Kalender unter **Termin offen**. Material ist für die gewünschten Tage vorläufig vorgemerkt. Gleiche die Referenz, den Kundenwunsch und die ursprüngliche Prüffrist mit dem Eingang ab.
+2. Wähle **Termin abstimmen**. Trage nach Rücksprache Packbeginn, beide Übergaben, Feierbeginn und erneute Einsatzbereitschaft ein. Berücksichtige Rücktransport, Reinigung, Trocknung und Kontrolle. Dokumentiere die Absprache. Bei einer Abweichung kläre alle betroffenen Zeiten einzeln mit dem Kunden und bestätige erst dann die Zustimmung.
+3. Prüfe den Vorschlag über die Vorschau. Sie ändert keine Belegung. **Zeitplan speichern** übernimmt die Abstimmung. Bei einem Konflikt bleibt der bisherige Stand bestehen. Solange die Buchung offen ist, kannst du den Zeitplan erneut ändern.
+4. Prüfe Untergrund, Nachweise, Material, Logistik und Frist. Erst **Buchung bestätigen** bestätigt den Vorgang. Wunsch und bestätigter Plan bleiben getrennt sichtbar.
 
 **Eigenabsicherung** · Steht der Eignungsnachweis noch aus, wähle **Eigenabsicherung prüfen**. Dokumentiere Standort und Nachweis. Die Kundenangabe allein genügt nicht.
-
-**Safety-Set 2** · Im lokalen Onlinebeispiel für Hartfläche ist die erforderliche Ballastmenge ungeklärt. Der Dienst stoppt den Auftrag vollständig. Deshalb erscheint keine neue Vormerkung im Kalender. Der Dienst reserviert kein Material und legt keine Folgeaufträge an. Eine fachliche Klärung der Ballastmenge steht aus.
 
 **Telefon** · Wähle **Telefonanfrage** oder das **+** bei der gewünschten Burg. Prüfe Datum und Uhrzeiten unter **Zeiten anpassen**. Markiere **Lieferung** und **Abholung beim Kunden** jeweils nur für die vereinbarte Fahrt. Das Zubehör kann zunächst offenbleiben. **Vorschau** prüft den Termin. Erst mit **Vormerken** hältst du die Burg für die Anfrage frei.
 
@@ -74,7 +105,7 @@ Bei der Rückgabe zählen die tatsächlich ausgegebenen Exemplare einschließlic
 
 ## Offene Rückfragen im Kundenweg
 
-[Vorbefund TEL-01](tel01/README.md) · Bei anderem Untergrund und bei Rasen mit „Nach telefonischer Absprache“ fehlt auf der Eingangsseite die Anrufbitte aus der lokalen E-Mail. Bei einer verkürzten Prüffrist von 24 Stunden kann die Verzögerungsmail trotz offener Rückfrage Entwarnung geben. Das wurde auch für Eigenabsicherung beobachtet. Für die Standardfrist von drei Tagen ist dieser zweite Befund nicht belegt. Prüfe offene Rückfragen im Vorgang, bevor du die Buchung bestätigst.
+Bei einer regulären Vormerkung folgt die Anrufbitte auf der Eingangsseite dem Prüfstatus. Bei kurzfristiger Rückfrage enthält auch die Nachricht die Anrufbitte. Ist die Rückfrage bereits geklärt, braucht der Kunde nicht erneut anzurufen. Die [TEL-01-Prüfungen](tel01/README.md) unterscheiden die reguläre Dreitagesfrist von der verkürzten 24-Stunden-Probe. Eine unverbindliche Anfrage erhält keine solche Frist.
 
 ## Wenn etwas schiefgeht
 
@@ -83,3 +114,23 @@ Bei der Rückgabe zählen die tatsächlich ausgegebenen Exemplare einschließlic
 - **Daten nicht geladen** · Prüfe, ob der lokale Dienst läuft. Aus einer fehlgeschlagenen Abfrage lässt sich keine Verfügbarkeit ableiten.
 
 Weitere Hinweise findest du in der [Lageranleitung](../../docs/ep-03/hb-dev-013/handbuch.md). Das frühere [Offline-Beispiel](../dispo/README.md) verwendet eigene Testfälle. Seine Eingaben werden nicht in den Kalender übernommen.
+
+## Gemeinsame Prüfung
+
+Im Projektstamm nach Build und Paketinstallation. Setze `HB_MARIADB_BASE`, `HB_DEV_PACKAGE`, `ESBUILD` und `CHROMIUM` wie oben beziehungsweise auf die lokalen Programmpfade. Die Python-Prüfungen benötigen Playwright. Jede startet eine eigene Instanz.
+
+```sh
+node dev/kalender/contract-test.mjs
+node dev/kalender/tel01/clock.mjs
+node dev/disposition/examples20.mjs --run
+python dev/kalender/ablauf21_test.py
+python dev/kalender/dispo21_test.py
+for test in offers19 plan19 retry19 ablauf19
+do
+  python "dev/kalender/${test}_test.py" innodb || exit 1
+done
+```
+
+Für den Bestandsvergleich in `argus_test.py` benötigst du zusätzlich den gebauten Vorgänger aus #64 und #65 (Baum `60faa8a4901fbbc43e1514f9a7e32d5192deec18`). Setze `HB_LEGACY_SOURCE` auf dessen Projektstamm und `HB_LEGACY_PACKAGE` auf dessen installiertes Paket. Führe `python dev/kalender/argus_test.py` im aktuellen Stand aus. Die Probe prüft den Nachmittagswunsch auf Rasen im aktuellen Dienst und öffnet eine im Vorgänger erzeugte Hartflächenvormerkung im neuen Kalender.
+
+Die [Schnittstellenbeispiele](../disposition/examples20.mjs) zeigen Anfrage, Ablehnung, Übernahme und Zwischenbelegung. Die [Formularprüfung](ablauf21_test.py) vergleicht die unterschiedlichen Kundenwege je Referenz. Die [Dispositionsprüfung](dispo21_test.py) umfasst unter anderem die Übernahme nach Antwortverlust, Neustart und Auswertung. Der bisherige Ablauf `ablauf19_test.py` prüft sechs Formularwege mit Tastatur und Touch bis zur Freigabe und vergleicht die Datenbank vor und nach den Übergaben. Die ältere Datei `online_test.py` bleibt ein gesonderter Kompatibilitätstest mit vorgegebenem Plan. Sie dient nicht als Abnahmenachweis für die neue Zeitwahl.

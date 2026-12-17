@@ -6,7 +6,7 @@ import { CalendarCheck } from 'lucide-react'
 
 const hiddenOn = ['/buchung', '/kontakt']
 
-/** Auf Mobilgeräten dauerhaft sichtbarer Button, gleiche Funktion wie im Header (siehe availability-button.tsx). */
+/** Auf Mobilgeräten bis zur Eingangsbestätigung sichtbar, gleiche Funktion wie im Header. */
 export function StickyCta() {
   const pathname = normalizePath(usePathname())
   if (hiddenOn.some((path) => pathname.startsWith(path))) return null
@@ -21,7 +21,7 @@ export function StickyCta() {
   )
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-30 px-4 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))] md:hidden">
+    <div data-availability-cta className="fixed inset-x-0 bottom-0 z-30 px-4 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))] md:hidden [body:has(#bestaetigt)_&]:hidden">
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-background via-background/90 to-transparent" aria-hidden="true" />
       <div className="relative">
         <AvailabilityLink className={className}>{content}</AvailabilityLink>

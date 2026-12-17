@@ -83,7 +83,7 @@ export default function PricesPage() {
             Zubehör
           </h2>
           <p className="max-w-3xl leading-relaxed text-muted-foreground">
-            Bei jeder Hüpfburg ist unsere Grundausstattung inklusive. Für ein rundum entspanntes Fest können Sie passende Sets und weiteres Zubehör dazubuchen.
+            Die Grundausstattung ist im Mietpreis jeder Hüpfburg enthalten.
           </p>
           <div className="rounded-3xl bg-secondary/60 p-5 sm:p-6">
             <h3 className="text-xl font-semibold">Immer dabei – ohne Aufpreis</h3>
@@ -92,7 +92,11 @@ export default function PricesPage() {
             </ul>
           </div>
           <h3 className="text-xl font-semibold">Safety-Sets und Zubehör</h3>
-          <p>Safety-Set 2 enthält Set 1 und zusätzlich Wassersäcke. </p>
+          <p className="max-w-3xl leading-relaxed">
+            Auf geeignetem Rasen oder einer geeigneten Wiese können Sie die Burg allein oder mit Safety-Set 1 buchen.
+            Für andere Untergründe, Hallen, eine ungeklärte Verankerung, Safety-Set 2 oder Schallschutz fragen Sie bitte
+            unverbindlich an. Die Preise dienen dann zur Orientierung. Es erfolgt keine Zahlung und der Termin bleibt für andere frei buchbar.
+          </p>
           <div className="overflow-x-auto rounded-3xl border bg-card">
             <table className="w-full border-collapse">
               <thead><tr className="bg-secondary/60">
@@ -194,7 +198,7 @@ export default function PricesPage() {
         </section>
 
         <section className="flex flex-col items-start gap-4 rounded-3xl bg-primary p-8 text-primary-foreground">
-          <h2 className="text-3xl font-semibold text-balance">Termin und Preis in wenigen Sekunden</h2>
+          <h2 className="text-3xl font-semibold text-balance">Ist Ihr Wunschtermin frei?</h2>
           <p className="max-w-2xl text-lg leading-relaxed">Wählen Sie eine Hüpfburg und tippen Sie im Kalender Ihren Wunschtag an.</p>
           <LinkButton href="/huepfburgen" variant="sun" size="lg">
             Verfügbarkeit prüfen

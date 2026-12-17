@@ -4,9 +4,12 @@ export async function connect(file,role){
   const rights=role==='read'?['read']:['read','plan','handover','inspect','stock']
   const now=process.env.HB_DEV_NOW?()=>Date.parse(process.env.HB_DEV_NOW):Date.now
   if(!Number.isFinite(now()))throw Error('Ungültige DEV-Zeit.')
-  const desk=await openDesk(file,{actor:'dev',rights,now})
+  const options={actor:'dev',rights,now}
+  const desk=file==='innodb'
+    ?await (await import('../innodb/desk.mjs')).openInnoDesk(options)
+    :await openDesk(file,options)
   return {
     submit(stock,input){return stock?desk.stock(input):desk.run(input)},
-    close(){desk.close()}
+    close(){return desk.close()}
   }
 }

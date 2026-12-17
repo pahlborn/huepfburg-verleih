@@ -1,5 +1,6 @@
 import {esc,models,stamp,dayOf,shift} from './common.mjs'
 import {instant,local} from '../lager/berlin.mjs'
+import {siteConfig} from '../../lib/site-config.ts'
 
 const field=(key,label,value)=>`<label>${label}<input required type="datetime-local" name="${key}" value="${esc(value)}"></label>`
 const actions=(label,preview=false)=>`<div class="actions">
@@ -27,6 +28,126 @@ const times=[
   ['pack','Packbeginn','08:00'],['start','Übergabe','09:00'],
   ['party','Beginn der Feier','10:00'],['end','Rücknahme','19:00'],['ready','Wieder einsatzbereit','21:00']
 ]
+const period=(at,range)=>stamp(at)+(range?' bis '+stamp(at+7200000):'')
+const weekendFields=`
+  <label class="option-row"><input name="weekend" type="checkbox">Wochenendanschluss einzeln geprüft und Personal verfügbar</label>
+  <div hidden data-by><label>Geprüft von<input name="by" maxlength="80"></label></div>`
+
+const showDate=d=>d.split('-').reverse().join('.')
+const startDate=wish=>wish.timeSlot==='vortag'?shift(wish.date,-1):wish.date
+export function wishInfo(wish){
+  const {date,endDate,delivery,timeSlot,start,end,party}=wish
+  const requested=siteConfig.timeSlots.find(x=>x.value===timeSlot)?.label
+  function when(day,time,window){
+    if(!time)return showDate(day)+' · Uhrzeit offen'
+    if(!window)return showDate(day)+' · '+time
+    try{return period(instant(day+'T'+time),true)}
+    catch{return showDate(day)+' · '+time+' · Zeitumstellung klären'}
+  }
+  return `<p class="notice"><b>Kundenwunsch</b><br>
+    ${delivery?'Lieferung':'Selbstabholung'} · ${esc(when(startDate(wish),start,delivery))}
+    ${requested?'<br>Wunschzeit · '+esc(requested):''}<br>
+    Feierbeginn · ${esc(when(date,party,false))}<br>
+    ${delivery?'Abholung beim Kunden':'Rückgabe am Lager'} · ${esc(when(endDate,end,delivery))}</p>`
+}
+
+// An online wish is not an agreed time. Only an existing plan pre-fills the inputs.
+export function schedule(order,api,assessment){
+  if(!api.rights.includes('plan'))return api.error('Du hast nur Lesezugriff.')
+  const {wish,slot,ref,model,version}=order
+  const {date,delivery}=wish
+  const outward=delivery?'Lieferung':'Selbstabholung'
+  const inward=delivery?'Abholung beim Kunden':'Rückgabe am Lager'
+  const entry=(id,label)=>field(id,label,slot?local(slot[id]):'')
+  function command(f){
+    const plan={delivery,collection:delivery}
+    for(const [key] of times)plan[key]=instant(f[key].value)
+    const reason=f.reason.value.trim()
+    if(!reason)throw Error('Bitte die Absprache zum Termin eintragen.')
+    const cmd={ref,version,slot:plan,reason,...(assessment?assessment.command(f):{action:'plan'})}
+    if(f.agreed.checked)cmd.agreed=true
+    if(f.weekend.checked)cmd.weekend={checked:true,personAvailable:true,by:f.by.value.trim()}
+    return cmd
+  }
+  const form=bind(api,assessment?'Eignung prüfen':slot?'Zeitplan ändern':'Termin abstimmen',`
+    <p><b>${esc(models[model])}</b> · ${esc(ref)}</p>
+    ${wishInfo(wish)}
+    ${assessment?.fields??''}
+    <h3>Zeitplan · Berliner Ortszeit</h3>
+    <p class="muted">${delivery?'Trage für beide Fahrten den Beginn des zweistündigen Zeitfensters ein.':'Trage für beide Übergaben die genauen Uhrzeiten ein.'}
+      Plane die Zeit für Rücktransport, Reinigung, Trocknung und Kontrolle ein.</p>
+    <div class="fields">
+      ${entry('pack','Packbeginn')}
+      ${entry('start',outward+(delivery?' ab':''))}
+      ${entry('party','Beginn der Feier am '+esc(showDate(date)))}
+      ${entry('end',inward+(delivery?' ab':''))}
+      ${entry('ready','Wieder einsatzbereit')}
+    </div>
+    <div data-window class="notice" aria-live="polite"></div>
+    <label>${assessment?'Eignungsnachweis und Absprache zum Termin':'Absprache zum Termin'}<input required name="reason" maxlength="200"></label>
+    <p class="alert" data-changed></p>
+    <label class="option-row"><input name="agreed" type="checkbox">${assessment?.agreement??'Der Kunde hat der Abweichung von der Wunschzeit zugestimmt.'}</label>
+    ${weekendFields}
+    ${assessment?.confirmation??'<p class="muted">Die Buchung bestätigst du nach dem Speichern separat.</p>'}
+    <p role="status" data-result></p>
+    ${actions(assessment?'Erneut prüfen und befristet vormerken':'Zeitplan speichern',true)}`,f=>{
+      clearPreview()
+      return command(f)
+    })
+  const f=form.elements
+  if(assessment)form.querySelector('[type=submit]').setAttribute('data-convert','')
+  let revision=0
+  const result=form.querySelector('[data-result]')
+  function clearPreview(){
+    revision++
+    result.textContent=''
+    const feedback=form.closest('dialog').querySelector('#feedback')
+    if(feedback)feedback.textContent=''
+  }
+  function refresh(event){
+    clearPreview()
+    if(assessment&&event?.target!==f.verified)f.verified.checked=false
+    // Bei Ersatz für Set 2 gilt die Absprache nur für die gewählte Lösung am geprüften Ort.
+    if(assessment?.agreement&&['site','alternative'].includes(event?.target.name))f.agreed.checked=false
+    if(event?.target.type==='datetime-local'){
+      // Consent and weekend checks belong to the exact plan that was reviewed.
+      f.agreed.checked=false
+      f.weekend.checked=false
+    }
+    form.querySelector('[data-by]').hidden=!f.weekend.checked
+    f.by.required=f.weekend.checked
+    const changed=[['start',outward],['party','Feierbeginn'],['end',inward]]
+      .filter(([key])=>wish[key]&&f[key].value&&f[key].value.slice(11)!==wish[key])
+    f.agreed.required=changed.length>0||!!assessment?.agreement
+    form.querySelector('[data-changed]').textContent=changed.length?
+      'Abweichung vom Kundenwunsch · '+changed.map(([,label])=>label).join(', ')+'. Bitte vorher abstimmen.':''
+    const summary=form.querySelector('[data-window]')
+    try{
+      const windows=[]
+      if(f.start.value)windows.push(outward+' · '+period(instant(f.start.value),delivery))
+      if(f.end.value)windows.push(inward+' · '+period(instant(f.end.value),delivery))
+      if(f.pack.value&&f.ready.value)windows.push('Belegung · '+stamp(instant(f.pack.value))+' bis '+stamp(instant(f.ready.value)))
+      summary.textContent=windows.join('\n')
+      summary.style.whiteSpace='pre-line'
+    }catch(error){summary.textContent=error.message}
+  }
+  form.oninput=refresh
+  refresh()
+  form.querySelector('[data-preview]').onclick=async()=>{
+    if(!form.reportValidity())return
+    clearPreview()
+    const index=revision
+    result.textContent='Zeitplan wird geprüft …'
+    try{
+      const preview=await api.preview(command(f))
+      if(index===revision&&form.isConnected)
+        result.textContent=preview.conflict?'Konflikt. Zeitplan nicht gespeichert.':'Zeitplan geprüft. Noch nicht gespeichert.'
+    }catch(error){
+      if(index===revision&&form.isConnected){result.textContent='';api.error(error.message)}
+    }
+  }
+}
+
 export function booking(model,day,api,order=null){
   if(!api.rights.includes('plan'))return api.error('Du hast nur Lesezugriff.')
   const ref=order?.ref??newRef('TEL')
@@ -54,8 +175,7 @@ export function booking(model,day,api,order=null){
     <details><summary>Zeiten anpassen · Berlin</summary>
       <div class="fields">${times.map(([key,label,time])=>field(key,label,original?local(original[key]):initial+'T'+time)).join('')}</div>
     </details>
-    <label class="option-row"><input name="weekend" type="checkbox">Wochenendanschluss einzeln geprüft und Personal verfügbar</label>
-    <div hidden data-by><label>Geprüft von<input name="by" maxlength="80"></label></div>
+    ${weekendFields}
     ${original?'<label class="option-row"><input type="checkbox" name="logistics" required>Personal und Transport für den neuen Termin geprüft</label>':
       '<p role="status" class="notice" data-result></p>'}
     ${actions(original?'Umbuchung bestätigen':'Vormerken',!original)}`,command)
@@ -70,7 +190,6 @@ export function booking(model,day,api,order=null){
     const summary=form.querySelector('[data-window]')
     try{
       const {slot:s}=command(f)
-      const period=(at,range)=>stamp(at)+(range?' bis '+stamp(at+7200000):'')
       summary.textContent=[
         (s.delivery?'Lieferung':'Selbstabholung')+' · '+period(s.start,s.delivery),
         (s.collection?'Abholung beim Kunden':'Rückgabe')+' · '+period(s.end,s.collection),
