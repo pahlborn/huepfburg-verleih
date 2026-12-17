@@ -186,7 +186,8 @@ async function settle(env, id, key, updateCalendar, sendNotice) {
     await save()
   }
   if (!paid) {
-    await changeHold(store,order,false)
+    if (env.releaseReservation) await env.releaseReservation(order)
+    else await changeHold(store,order,false)
     delete order.releasePending
   }
   if (paid) {

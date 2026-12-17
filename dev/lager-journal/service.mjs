@@ -94,11 +94,11 @@ function result(journal,input,status) {
   return {ok:true,revision,status,...data,catalog,scenario:{...window,...data.scenario},preview,summary,matches}
 }
 
-export function execute(journal,input) {
+export function execute(journal,input,actor='local') {
   const {action,events}=input
   if (action==='read') return result(journal,input,'read')
   check(action==='write' || action==='preview','Unbekannte Aktion.')
   const simulate=action==='preview'
-  return journal.batch('local',events,simulate,created=>
+  return journal.batch(actor,events,simulate,created=>
     result(journal,input,simulate?'preview':created?'saved':'duplicate'))
 }

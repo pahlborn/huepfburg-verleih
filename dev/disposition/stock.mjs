@@ -23,7 +23,7 @@ function commitments(db,at) {
   return bindings
 }
 
-export function stock(db,input,rights,at) {
+export function stock(db,input,rights,at,actor='local') {
   check(db.isTransaction,'Lagerzugriff erfordert eine gemeinsame Transaktion.')
   check(rights.includes('read'),'Keine Leseberechtigung.','FORBIDDEN')
   const grants=[]
@@ -36,8 +36,8 @@ export function stock(db,input,rights,at) {
     bindings:commitments(db,at)}
   const {timeout}=db.dialect==='innodb'?{}:db.prepare('PRAGMA busy_timeout').get()
   try {
-    const journal=openJournal(db,{local:grants})
-    return execute(journal,{...input,scenario})
+    const journal=openJournal(db,{[actor]:grants})
+    return execute(journal,{...input,scenario},actor)
   } catch (error) {
     if (error.message.startsWith('Keine Schreibberechtigung'))
       check(false,'Sie dürfen diese Änderung nicht speichern.','FORBIDDEN')

@@ -16,7 +16,7 @@ function sql(statement,args=[]) {
 }
 
 const db={
-  dialect:'innodb', isTransaction:false,
+  dialect:'innodb', persistent:workerData.persistent, isTransaction:false,
   exec(command) {
     // The host acquired the transaction lock before starting this thread.
     if(command==='BEGIN IMMEDIATE') {

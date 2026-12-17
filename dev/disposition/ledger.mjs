@@ -1,6 +1,7 @@
+import {syncOrder as syncPersistent} from './binding.mjs'
 // Local DEV effects share the writer transaction. No network delivery.
 // Each revision and each reminder is applied once, or the entire change rolls back.
-import {syncOrder} from './online.mjs'
+import {syncOrder} from './channel.mjs'
 
 export function ledger(db) {
   if(db.dialect!=='innodb') db.exec(`CREATE TRIGGER IF NOT EXISTS protect_open_split BEFORE INSERT ON events
@@ -27,7 +28,7 @@ export function ledger(db) {
     const record={...event,clock,originalClock,items,bom:o.bom,own:o.own,safety:o.safety}
     business.run(ref,version,JSON.stringify(record))
     calendar.run(ref,version,JSON.stringify(event))
-    if(source==='online') syncOrder(db,ref,record)
+    if(source==='online') (db.persistent?syncPersistent:syncOrder)(db,ref,record,action)
     // The Worker's own receipt and initial reminders already exist for web orders.
     if(action!=='online' && ['reserve','plan','confirm','move','cancel','reject','delay','edit'].includes(action))
       mail.run(ref,String(version),JSON.stringify({action,...event}))

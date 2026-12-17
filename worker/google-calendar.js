@@ -105,6 +105,51 @@ async function changeHold(store, order, add, signal) {
   throw Error('Belegung konnte nicht gespeichert werden')
 }
 
+// A matching description is not proof of ownership. Store only the observed
+// foreign ID and dates, never an order hold or a marker authorizing deletion.
+// CAS protects independent observations and concurrent rechecks across processes.
+async function calendarConflicts(env,slug,update) {
+  const key=(env.BOOKING_LIVE==='yes'?'live/':'test/')+'calendar-conflicts/'+slug
+  for(let n=0;n<12;n++) {
+    const row=await env.BUCKET.get(key)
+    const previous=row?await row.json():[]
+    const next=await update(previous)
+    if(next===previous) return previous
+    const onlyIf=new Headers(row?{'If-Match':'"'+row.etag+'"'}:{'If-None-Match':'*'})
+    if(await env.BUCKET.put(key,JSON.stringify(next),{onlyIf})) return next
+  }
+  throw Error('Kalenderkonflikt nicht gesichert')
+}
+
+async function recheckConflicts(env,slug,first,last,result,token,signal) {
+  const rows=await calendarConflicts(env,slug,async previous=>{
+    const keep=[]
+    for(const entry of previous) {
+      if(entry.endDate<todayISO()) continue
+      if(entry.date<=last && entry.endDate>=first) {
+        const url='https://www.googleapis.com/calendar/v3/calendars/'+
+          encodeURIComponent(env.bookingCalendarId)+'/events/'+encodeURIComponent(entry.id)
+        const found=await fetch(url,{headers:{Authorization:'Bearer '+token},signal})
+        // A missing list entry or a 404 can also mean lost visibility.
+        if(found.status===410) continue
+        if(found.ok) {
+          const event=await found.json()
+          if(event.id!==entry.id) throw Error('Abweichender Kalendereintrag')
+          if(event.status==='cancelled' || event.transparency==='transparent') continue
+          if(event.start?.date && event.end?.date && isValidISODate(event.start.date) &&
+              isValidISODate(event.end.date) && event.start.date<event.end.date &&
+              (event.end.date<=entry.date || event.start.date>entry.endDate)) continue
+        }
+      }
+      keep.push(entry)
+    }
+    return keep.length===previous.length?previous:keep
+  })
+  for(const entry of rows) {
+    for(let d=entry.date<first?first:entry.date;d<=last && d<=entry.endDate;d=addDays(d,1)) result.add(d)
+  }
+}
+
 async function googleDays(env, slug, first, last, winter, signal, submission) {
   if (!env.GOOGLE_CALENDAR_SERVICE_ACCOUNT) throw Error('Kalenderzugang fehlt')
   const token = await accessToken(JSON.parse(env.GOOGLE_CALENDAR_SERVICE_ACCOUNT), signal)
@@ -129,7 +174,10 @@ async function googleDays(env, slug, first, last, winter, signal, submission) {
     const events = page.items || []
     const relevant = submission?.eventId ? events.filter(e => e.id !== submission.eventId) : events
     for (const day of blockedDays(relevant,slug,first,last)) result.add(day)
-    if (!page.nextPageToken) return result
+    if (!page.nextPageToken) {
+      await recheckConflicts(env,slug,first,last,result,token,signal)
+      return result
+    }
     url.searchParams.set('pageToken',page.nextPageToken)
   } while (true)
 }
@@ -140,7 +188,7 @@ const districts = {
   FFB: ['82140', '82110', '82256', '85591'], PAF: ['85276'],
 }
 
-async function ensureReservationEvent(env, order, signal) {
+async function ensureReservationEvent(env, order, signal, wish) {
   const marker = 'google-events/' + order.reference
   const recorded = await env.BUCKET.get(marker)
   const {s, v, price} = order
@@ -168,7 +216,7 @@ async function ensureReservationEvent(env, order, signal) {
   const token = await accessToken(JSON.parse(env.GOOGLE_CALENDAR_SERVICE_ACCOUNT), signal)
   const url = 'https://www.googleapis.com/calendar/v3/calendars/' + encodeURIComponent(env.bookingCalendarId) + '/events'
   const headers = {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'}
-  // Recognise a matching reservation already entered by the operator.
+  // Look up an interrupted write and distinguish unrelated manual entries.
   const lookup = new URL(url)
   lookup.search = new URLSearchParams({q:order.reference, fields:'items(id,description,summary,start,end,status,transparency,extendedProperties)'})
   const existing = await fetch(lookup, {headers, signal})
@@ -176,7 +224,20 @@ async function ensureReservationEvent(env, order, signal) {
   const matches = e => e.id && e.status !== 'cancelled' && e.transparency !== 'transparent'
     && e.start?.date === s.date && e.end?.date === date.end.date
     && e.description?.includes(order.reference) && e.summary?.startsWith('[' + castleCodes[s.slug] + '] RESERVIERT ·')
-  let match = (await existing.json()).items?.find(matches)
+  const candidates=((await existing.json()).items||[]).filter(matches)
+  const foreign=candidates.filter(e=>e.id!==id)
+  if(foreign.length) {
+    await calendarConflicts(env,s.slug,previous=>{
+      const next=[...previous]
+      for(const e of foreign) {
+        if(!next.some(h=>h.id===e.id && h.date===s.date && h.endDate===s.endDate))
+          next.push({id:e.id,date:s.date,endDate:s.endDate})
+      }
+      return next
+    })
+    return 'changed'
+  }
+  let match=candidates[0]
   if (recorded) {
     // The marker can outlive a failed order write. A lagging list is not
     // proof that the event was removed. Verify the stored ID directly.
@@ -191,14 +252,21 @@ async function ensureReservationEvent(env, order, signal) {
   // local inventory check below excludes only this submission's own hold.
   const days = await googleDays(env,s.slug,s.date,s.endDate,null,signal,{eventId:match?.id})
   if (days.size) return 'occupied'
-  if (await changeHold(env.BUCKET,order,true,signal) === 'occupied') return 'occupied'
   if (match) {
     // Never start a checkout against a manually matched or replaced event
     // that automatic settlement cannot subsequently verify and release.
     const owner = match.extendedProperties?.private?.reservation
-    if (owner && owner !== order.reference) return 'changed'
-    if (match.id === id && owner !== order.reference) return 'changed'
-    if (order.paymentMethod === 'direct' && match.id !== id) return 'changed'
+    if (match.id!==id || owner!==order.reference) return 'changed'
+  }
+  signal.throwIfAborted()
+  if (env.beforeReservation) {
+    const result = await env.beforeReservation(order,wish,env.REVIEW?.clock)
+    if (!result?.ok) {
+      if (result?.code==='CONFLICT') return 'occupied'
+      throw Error('Bestand nicht bestätigt')
+    }
+  } else if (await changeHold(env.BUCKET,order,true,signal) === 'occupied') return 'occupied'
+  if (match) {
     await env.BUCKET.put(marker, match.id)
     return
   }

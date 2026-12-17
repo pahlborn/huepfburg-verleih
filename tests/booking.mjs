@@ -655,3 +655,53 @@ test('PK04-R05 · Fehlende Leseberechtigung oder verschwundener Termin ist keine
   assert.equal((await f.webhook()).status,200)
   assert.equal((await f.book(submission(f,'reserve'))).status,200)
 })
+
+for(const method of ['direct','reserve']) {
+  test('PK04-R04 · '+method+' · Fremdtermin über Neustart und 404 schützen, nach Absage erneut buchen',async t=>{
+    const f=await fixture(t)
+    const original=submission(f,method)
+    f.faults.calendarRead=true
+    assert.equal((await f.book(original)).status,503)
+    f.faults.calendarRead=false
+    const [{reference}]=f.orders()
+    const manual={id:'manual',summary:'[MINI] RESERVIERT · Test',description:reference,
+      start:{date:day(30)},end:{date:day(31)}}
+    f.events.push(structuredClone(manual))
+    assert.equal((await f.book(original)).status,409)
+    await f.restart()
+    f.faults.stale=true
+    const next=submission(f,'reserve')
+    assert.equal((await f.book(next)).status,409)
+    assert.deepEqual((await f.dates()).days,[day(30)])
+    assert.deepEqual(f.events,[manual])
+    assert.equal(await f.env.BUCKET.head('google-events/'+reference),null)
+    assert.equal(await f.env.BUCKET.head('test/holds/mini-zirkus'),null)
+    f.events.pop()
+    assert.equal((await f.book(next)).status,409)
+    assert.deepEqual(effects(f),{reservations:0,events:0,attempts:0,mails:0,checkouts:0})
+    f.events.push({...manual,status:'cancelled'})
+    assert.deepEqual((await f.dates()).days,[])
+    assert.equal((await f.book(next)).status,200)
+    assert.equal((await f.book(next)).status,200)
+    assert.deepEqual(effects(f),{reservations:1,events:2,attempts:2,mails:2,checkouts:0})
+    assert.deepEqual(f.events[0],{...manual,status:'cancelled'})
+  })
+}
+
+test('PK04-R04 · Zwei Fremdtermine schützen nur betroffene Tage und Burg',async t=>{
+  const f=await fixture(t)
+  f.faults.calendarRead=true
+  assert.equal((await f.book(f.order)).status,503)
+  f.faults.calendarRead=false
+  const [{reference}]=f.orders()
+  for(const id of ['one','two']) f.events.push({id,summary:'[MINI] RESERVIERT · Test',
+    description:reference,start:{date:day(30)},end:{date:day(31)}})
+  assert.equal((await f.book(f.order)).status,409)
+  f.faults.stale=true
+  f.events[0].status='cancelled'
+  assert.equal((await f.book(submission(f,'reserve',29,30))).status,409)
+  assert.equal((await f.book(submission(f,'reserve',31))).status,200)
+  assert.equal((await f.book(submission(f,'reserve',30,30,'partyburg'))).status,200)
+  f.events[1].status='cancelled'
+  assert.equal((await f.book(submission(f,'reserve'))).status,200)
+})
