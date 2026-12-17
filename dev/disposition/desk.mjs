@@ -1,3 +1,4 @@
+import {inquiries,inquiryView} from './inquiries.mjs'
 import {createHash} from 'node:crypto'
 import {ledger} from './ledger.mjs'
 import {submit,entryClock,lastBookable} from './online.mjs'
@@ -94,6 +95,11 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
         .map(row=>JSON.parse(row.body)).filter(b=>overlap(b.from,b.to,from,to))
       return {orders,blocks}
     }
+    if(['inquiry','inquiries','declineInquiry','convertInquiry'].includes(action)) {
+      const result=inquiries(db,dispatch,project,c,rights,actor,at)
+      if(result.order) result.order=decorate(result.order)
+      return result
+    }
     if(action==='online') {
       check(rights.includes('plan'),'Keine Berechtigung.','DENIED')
       const {slot,payload}=c
@@ -112,6 +118,10 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
           dispatch.run({...command,r02:true,source:'online',workerClock:entryClock(worker,at,slot)})
         },at)
         receipt=result.receipt
+        if(receipt.inquiry) {
+          check(slot==null,'Anfrage ohne festen Zeitplan absenden.')
+          return {inquiry:inquiryView(result.inquiry),receipt}
+        }
         db.prepare('INSERT INTO web_receipts VALUES (?,?,?)').run(payload.key,digest,JSON.stringify(receipt))
       }
       const order=decorate(dispatch.run({action:'read',ref:receipt.reference}))

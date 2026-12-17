@@ -31,7 +31,7 @@ export const siteConfig = {
   contact: {
     /** Freundlicher Hinweis, dass online gebucht wird. Telefon ist für Fragen da, nicht für Buchungen. */
     bookingNote:
-      'Gebucht wird bequem online: Sie sehen freie Termine und den Preis sofort, und Ihr Termin ist mit der Buchung fest reserviert. Für Fragen sind wir gerne telefonisch oder per E-Mail für Sie da.',
+      'Freie Termine und Mietpreise ansehen, online buchen oder unverbindlich anfragen. Für Fragen sind wir gerne telefonisch oder per E-Mail für Sie da.',
     phone: '0000 000000',
     phoneHref: 'tel:+490000000000',
     email: 'info@hüpfburg-verleih-ahlborn.de',

@@ -27,8 +27,8 @@ try {
     site:'DEV-Testfläche',alternative:'fixed',verified:true}
   const free=await ask('P')??'REFERENCE-2'
   await send({...convert,ref:free,key:'yes'})
-  const busy=await ask('C')??'REFERENCE-3'
-  await send({action:'online',payload:await sample('C',slot,[])})
+  const busy=await ask('M')??'REFERENCE-3'
+  await send({action:'online',payload:await sample('M',slot,[])})
   await send({...convert,ref:busy,key:'busy'},'CONFLICT')
   await send({action:'inquiries'})
 } finally {await desk?.close();rmSync(dir,{recursive:true})}

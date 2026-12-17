@@ -1,4 +1,5 @@
 const safety=require('safety')
+const {requiresInquiry}=require('@/lib/booking-validation')
 const { changeHold } = require('google-calendar')
 const apiRoot = 'https://api.mollie.com/v2/payments'
 const onlyNew = {onlyIf: new Headers({'If-None-Match': '*'})}
@@ -44,6 +45,7 @@ async function startCheckout(env, order, owner, token, origin) {
     return null // A previous checkout might no longer be payable.
   }
   // Preserve recorded payments, but never start an unchecked attempt.
+  if(requiresInquiry(order.v,order.s.extras)) throw Error('Auswahl vor Zahlungsstart erneut prüfen.')
   if(order.paymentMethod==='invitation' ? !await safety.valid(order) : safety.required(order))
     throw Error('Eigenlösung vor Zahlungsstart prüfen')
   // Mollie caches idempotency keys for one hour. Never retry an old or
@@ -218,7 +220,7 @@ async function invitationPayment(env, order, owner, token, origin, updateCalenda
   const store = env.BUCKET
   const index = 'test/checkout/' + owner
   let record = await store.get(index)
-  if (!record && start && token && order.status === 'reserviert' && !order.payment && !order.paymentIssue) {
+  if (!record && start && token && !requiresInquiry(order.v,order.s.extras) && order.status === 'reserviert' && !order.payment && !order.paymentIssue) {
     await startCheckout(env,order,owner,token,origin)
     record = await store.get(index)
   }
@@ -231,7 +233,7 @@ async function invitationPayment(env, order, owner, token, origin, updateCalenda
   if (!current) return unknown
   const payment = current.paymentIssue ? 'unknown' : current.payment?.status || 'unknown'
   return {reference:current.reference,status:current.status,payment,
-    ...(payment === 'open' && checkout.url ? {checkout:checkout.url} : {})}
+    ...(payment === 'open' && checkout.url && !requiresInquiry(current.v,current.s.extras) && await safety.valid(current) ? {checkout:checkout.url} : {})}
 }
 
 module.exports = {startCheckout,reconcile,linkCheckout,invitationPayment}

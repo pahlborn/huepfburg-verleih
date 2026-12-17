@@ -7,7 +7,9 @@ const { getRangeSelectability } = require('@/lib/booking-rules')
 const { googleDays, ensureReservationEvent, resolveCalendarId } = require('google-calendar')
 const { latestBookableDate } = require('@/lib/booking-rules')
 const { todayISO, isValidISODate } = require('@/lib/dates')
-const { validateBookingForm, emptyBookingForm } = require('@/lib/booking-validation')
+const inquiry=require('inquiry')
+const {requested}=require('@/lib/booking-time')
+const { validateBookingForm, emptyBookingForm, requiresInquiry } = require('@/lib/booking-validation')
 const { calculatePrice } = require('@/lib/pricing')
 const { sanitizeExtras } = require('@/lib/extras')
 const { siteConfig } = require('@/lib/site-config')
@@ -152,7 +154,7 @@ async function api(request, env, termsText) {
       if (!order) return unclear()
       const payment = order.paymentIssue ? 'unknown' : order.payment?.status || 'unknown'
       return json({reference:order.reference,status:order.status,payment,
-        ...(payment === 'open' ? {checkout:checkout.url} : {})})
+        ...(payment === 'open' && !requiresInquiry(order.v,order.s.extras) ? {checkout:checkout.url} : {})})
     } catch {
       // A failed lookup is not evidence that the payment failed.
       return unclear()
@@ -176,21 +178,54 @@ async function api(request, env, termsText) {
   let data
   try {data=JSON.parse(raw)}catch{return fail('Ungültige Eingaben.')}
   const {key,selection:s,values:v}=data||{}
-  if(!keyPattern.test(key)||!s||!v||!getCastle(s.slug)||!['pickup','delivery'].includes(s.fulfilment)||!isValidISODate(s.date)||!isValidISODate(s.endDate)) return fail('Ungültige Buchungsdaten.')
+  if(typeof key!=='string'||!keyPattern.test(key)||!s||!v||typeof v!=='object'||Array.isArray(v)||!getCastle(s.slug)||!['pickup','delivery'].includes(s.fulfilment)||!isValidISODate(s.date)||!isValidISODate(s.endDate)) return fail('Ungültige Buchungsdaten.')
+  if(Object.keys(data).some(k=>!['key','selection','values','paymentMethod','totalCents','wish'].includes(k)) ||
+      Object.keys(s).some(k=>!['slug','date','endDate','fulfilment','postalCode','extras'].includes(k)) ||
+      ![undefined,'request','reserve','direct','inquiry'].includes(data.paymentMethod) ||
+      (v.anchoringUnclear!==undefined && typeof v.anchoringUnclear!=='boolean'))
+    return fail('Bitte die Auswahl einer einzelnen Burg und den Buchungsweg prüfen.')
+  const {wish={}}=data
+  try {
+    requested({date:s.date,endDate:s.endDate,delivery:s.fulfilment==='delivery',timeSlot:v.timeSlot},wish)
+  } catch {
+    return fail('Bitte die gewünschten Uhrzeiten prüfen.')
+  }
   for(const [field,initial] of Object.entries(emptyBookingForm)){
+    if(field==='anchoringUnclear' && !(field in v)) continue
     if (!(field in v) && ['otherDelivery','venueStreet','venueCity','venuePostal','billingEmail','billingPhone'].includes(field)) continue
     if(typeof v[field]!==typeof initial || (typeof initial==='string' && v[field].length>1000)) return fail('Ungültige Formulardaten.')
   }
   if(Object.keys(validateBookingForm(v,s.fulfilment)).length||!Array.isArray(s.extras)||s.fulfilment==='delivery' && (v.otherDelivery?v.venuePostal:v.addressPostal)!==s.postalCode) return fail('Bitte Angaben und Zubehör prüfen.')
-  const needsReview=required({v,s})
-  if(needsReview && (!test || !env.REVIEW)) return fail('Die persönliche Prüfung ist derzeit nicht verfügbar.',503)
-  const direct = !needsReview && data.paymentMethod === 'direct'
-  if (!direct && test && env.reviewInvalid) return fail('Anfrageprüfung ist derzeit nicht verfügbar.',503)
-  if (direct && !directAvailable) return fail('Sofortzahlung ist derzeit nicht verfügbar.',503)
-  const digest=await hash(JSON.stringify(direct ? [s,v,data.totalCents,'direct'] : [s,v,data.totalCents])), owner=await hash(key)
-  const orderKey=prefix+'orders/'+owner
+  const special=requiresInquiry(v,s.extras)
+  const requestedInquiry=data.paymentMethod==='inquiry'
+  const reselect=()=>json({code:'RESELECT',message:'Bitte prüfen Sie Ihre Auswahl und wählen Sie den passenden Buchungsweg erneut.'},409)
+  const owner=await hash(key),orderKey=prefix+'orders/'+owner
   let order=(await read(env.BUCKET,orderKey)).value
-  if(order && order.digest!==digest) return fail('Die Bestellung wurde bereits mit anderen Angaben begonnen.',409)
+  const direct=data.paymentMethod==='direct'
+  const digest=await hash(JSON.stringify(direct ? [s,v,data.totalCents,'direct'] : [s,v,data.totalCents]))
+  const changed=()=>fail('Dieser Vorgang wurde bereits mit anderen Angaben begonnen.',409)
+  if(order && (requestedInquiry || order.digest!==digest)) return changed()
+  // An old reservation may be inspected or reconciled. A replay never
+  // creates an invitation, a new payment or a second reservation for it.
+  if(special && order && order.status!=='ausstehend') {
+    if(direct && order.paymentMethod==='direct') return json({checkout:url.origin+'/zahlung/?vorgang='+key})
+    if(order.review) return reviewReceipt(order)
+    if(order.status==='reserviert') return json({reference:order.reference,test:order.test})
+    return fail('Vorgang bereits abgeschlossen.',409)
+  }
+  if(special!==requestedInquiry || (special && order)) return reselect()
+  if(special && !test) return fail('Die unverbindliche Anfrage ist derzeit nicht verfügbar.',503)
+  if(!special && !direct && test && env.reviewInvalid) return fail('Anfrageprüfung ist derzeit nicht verfügbar.',503)
+  if(direct && !directAvailable) return fail('Sofortzahlung ist derzeit nicht verfügbar.',503)
+  let inquiryDigest
+  if(special) {
+    inquiryDigest=await hash(JSON.stringify([s,v,data.totalCents,'inquiry',wish]))
+    const previous=await inquiry.existing(env.BUCKET,owner)
+    if(previous) {
+      if(previous.digest!==inquiryDigest) return changed()
+      return json(await inquiry.receipt(env.BUCKET,previous))
+    }
+  }
   const castle=getCastle(s.slug)
   let price
   if(!order || order.status === 'ausstehend'){
@@ -199,6 +234,14 @@ async function api(request, env, termsText) {
     price=calculatePrice({castle,business:v.business,date:s.date,endDate:s.endDate,fulfilment:s.fulfilment,extras:s.extras,postalCode:s.postalCode})
     if(price.status!=='ok'||price.totalCents===null||price.totalCents!==data.totalCents) return fail('Der Gesamtpreis steht noch nicht fest oder wurde geändert.')
     if (order && order.price.totalCents !== price.totalCents) return fail('Bitte Bestellung erneut prüfen.',409)
+  }
+  if(!order && test && !await inquiry.route(env.BUCKET,owner,special?'inquiry':'order')) return changed()
+  if(special) {
+    const result=await inquiry.receive(env.BUCKET,owner,{
+      reference:'TEST-'+crypto.randomUUID().toUpperCase(),test:true,castle:castle.name,
+      digest:inquiryDigest,s,v,price,wish,
+      receivedAt:Date.now(),status:'open',version:1})
+    return result ? json(result) : changed()
   }
   if (!order) {
     const termsHash=await hash(termsText)

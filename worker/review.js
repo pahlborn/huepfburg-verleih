@@ -1,4 +1,6 @@
 const safety=require('safety')
+const {requiresInquiry}=require('@/lib/booking-validation')
+const restricted=order=>requiresInquiry(order.v,order.s.extras)
 // TEST only. The existing V2 order is the single decision record. Persist
 // intent before I/O, then repair unfinished effects by their stable IDs.
 const {createClock,tickClock,replanClock}=require('review-clock')
@@ -46,7 +48,8 @@ function permitted(actor,order) {
   const actions=r.phase==='pending' ? ['approve','reject',...(!r.assigned?['claim']:[]),
     ...(!r.clock.personal && Date.now()<r.clock.prepareAt?['replan']:[])] :
     r.phase==='approved' && Date.now()<r.expiresAt ? ['replace'] : []
-  return actions.filter(a=>actor.rights.includes(a))
+  return actions.filter(a=>actor.rights.includes(a) &&
+    (!['approve','replace'].includes(a) || !restricted(order)))
 }
 async function listing(env,actor) {
   const items=[]
@@ -65,6 +68,8 @@ async function listing(env,actor) {
     const stale=r.phase==='approved' && !await safety.valid(order)
     if(!check.intact) issues.push('Auswahl geändert. Preis und Belegung mit einer neuen Anfrage prüfen.')
     if(check.required && !check.confirmed) issues.push('Hartfläche ohne Safety-Set 2 · Prüfnachweis zur Eigenlösung fehlt.')
+    if(restricted(order) && ['pending','approved'].includes(r.phase))
+      issues.push('Bestehende Vormerkung persönlich prüfen. Keine neue Zahlungseinladung für diese Auswahl.')
     if(stale) issues.push('Einladung gesperrt. Prüflauf zur erneuten Prüfung ausführen.')
     if(r.receiptUnconfirmed) issues.push('Früheren Eingangsversand anhand der Versandmarker prüfen')
     if(r.receipt) issues.push('Eingangsversand prüfen')
@@ -117,7 +122,7 @@ async function flush(ctx) {
   }
   for(const e of [...r.outbox]) {
     signal.throwIfAborted()
-    if(e.kind==='invite' && (Date.now()>=r.expiresAt || !await safety.valid(order))) break
+    if(e.kind==='invite' && (restricted(order) || Date.now()>=r.expiresAt || !await safety.valid(order))) break
     const to=e.to==='customer'?order.v.email.trim():e.to==='trusted'?env.REVIEW.trustedEmail:env.ORDER_RECIPIENT
     if(!e.mailDone && e.kind!=='entry') {
       try { e.mailDone=await sendNotice(env,order,e.id,to,e.subject,e.text+'\n\n'+order.reference)===accepted }
@@ -213,6 +218,10 @@ async function customer(ctx,data,digest) {
   const r=order.review
   if(r.tokenHash!==digest) return json({phase:'replaced'})
   await expire(ctx)
+  // A prior hold keeps its own deadline. Never restart payment for a
+  // selection which now requires a feasibility inquiry.
+  if(r.phase==='approved' && restricted(order))
+    return fail('Bitte kontaktieren Sie uns zur Prüfung Ihrer Anfrage. Über diesen Link ist keine Zahlung möglich.')
   if(r.phase==='approved' && data.action==='start') {
     if(!/^test_[A-Za-z0-9]+$/.test(env.MOLLIE_TEST_KEY || '')) return fail('Zahlung nicht verfügbar.',503)
     if(await conflict(env,order,signal)) return fail('Bitte lassen Sie den Termin erneut prüfen.')
@@ -303,7 +312,7 @@ async function handle(request,env,hooks) {
     const entry=(await rows()).find(({order:{review:r}})=>r.tokenHash===digest || r.retired?.includes(digest))
     if(!entry) return fail('Ungültige Einladung.',403)
     if(entry.order.review.tokenHash!==digest) return json({phase:'replaced'})
-    if(data.action==='status' && entry.order.review.phase==='approved' && Date.now()<entry.order.review.expiresAt && await safety.valid(entry.order))
+    if(data.action==='status' && !restricted(entry.order) && entry.order.review.phase==='approved' && Date.now()<entry.order.review.expiresAt && await safety.valid(entry.order))
       return json(summary(entry.order))
     return run(entry.owner,ctx=>customer(ctx,data,digest))
   }
