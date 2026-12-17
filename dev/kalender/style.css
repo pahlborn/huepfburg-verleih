@@ -77,3 +77,16 @@
   .open-dates .order-link {flex-direction:column-reverse;align-items:flex-start}
   .open-dates .badge {max-width:100%}
 }
+/* Offene Anfragen belegen keinen Kalenderplatz. */
+.inquiry-open {--fg:#174f78;--bg:#e6f4ff;--dot:#1c70af}
+.inquiry-list h3 {margin-top:24px}
+.inquiry-list .order-link {border-top:1px solid var(--line);border-bottom:0}
+.inquiry-list h3+.order-link {margin-top:10px}
+.inquiry-stats>div {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.inquiry-stats strong {font-size:20px}
+[data-inquiry-detail] .summary dd {white-space:pre-line}
+@media (max-width:620px) {
+  .plan-intro .actions button[data-reload]:nth-child(even) {grid-column:auto}
+  .inquiry-list .order-link {flex-direction:column-reverse;align-items:flex-start}
+  .inquiry-list .badge {max-width:100%}
+}

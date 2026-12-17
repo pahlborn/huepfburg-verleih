@@ -5,6 +5,7 @@ import {resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 
 const failures={
+  RESELECT:'Bitte prüfen Sie Ihre Auswahl und wählen Sie den passenden Weg erneut. Es wurde nichts gebucht oder bezahlt.',
   CONFLICT:'Die Anfrage ist mit dieser Auswahl nicht möglich. Bitte prüfen Sie Termin und Ausstattung.',
   BOM:'Die benötigte Ausstattung ist noch ungeklärt. Bitte nehmen Sie Kontakt mit uns auf.',
   INVALID:'Bitte prüfen Sie Ihre Angaben und die gewünschten Zeiten.',
@@ -12,7 +13,7 @@ const failures={
   BUSY:'Der Dienst ist gerade belegt. Bitte versuchen Sie es mit denselben Angaben erneut.'
 }
 
-export async function customer(service,offers){
+export async function customer(service,offers,directAvailable=false){
   const site=(await import(pathToFileURL(resolve(process.env.HB_DEV_PACKAGE?
     process.env.HB_DEV_PACKAGE+'/booking-site.mjs':'dist/server/index.js')))).default
   const server=createServer(async(req,res)=>{
@@ -32,7 +33,7 @@ export async function customer(service,offers){
         if(!view.ok||!Array.isArray(view.days)||!Array.isArray(view.winter))
           return reply(503,{message:'Die Termine konnten nicht geladen werden.'})
         return reply(200,{mode:'test',days:view.days,winter:view.winter,
-          directAvailable:false,offers:offers.read().times})
+          directAvailable,offers:offers.read().times})
       }
       if(req.method==='GET'&&!url.pathname.startsWith('/api/')){
         const response=await site.fetch(new Request(url),{})
@@ -50,9 +51,13 @@ export async function customer(service,offers){
       }
       let payload
       try{payload=JSON.parse(body)}catch{return reply(400,{message:failures.INVALID})}
-      if(payload?.paymentMethod!=='reserve'||payload.slot||payload.action)return reply(400,{message:failures.INVALID})
+      const allowed = ['reserve','inquiry']
+      // Only a local simulated checkout, never a connection to a payment provider.
+      if(directAvailable)allowed.push('direct')
+      if(!allowed.includes(payload?.paymentMethod)||'slot' in payload||'action' in payload)return reply(400,{message:failures.INVALID})
       const result=await service.submit(false,{action:'online',payload})
       if(result.ok&&result.receipt?.reference)return reply(200,result.receipt)
+      if(result.code==='RESELECT')return reply(409,{code:'RESELECT',message:failures.RESELECT})
       if(result.code==='CONFLICT')return reply(409,{code:'availability',message:failures.CONFLICT})
       return Object.hasOwn(failures,result.code)?reply(400,{message:failures[result.code]}):unknown()
     }catch{unknown()}

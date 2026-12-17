@@ -8,6 +8,7 @@ import { parseRange } from '@/lib/booking-selection'
 import { todayISO, type ISODate } from '@/lib/dates'
 
 interface LoadedState {
+  anchoringUnclear: boolean
   offers?: TimeOffers
   mode: 'test' | 'live'
   directAvailable?: boolean
@@ -29,10 +30,16 @@ export function BookingPanelLoader({ castle }: { castle: Castle }) {
   useEffect(() => {
     let cancelled = false
     const params = new URLSearchParams(window.location.search)
+    // A previous Set 2 choice calls for clarification, never an automatic order.
+    // Only the decision for this history entry survives navigation.
+    const previous = window.history.state?.anchoringUnclear
+    const legacy = [...params.getAll('zubehoer'), ...params.getAll('extras')]
+      .some(list => list.split(',').includes('safety-set-2'))
+    const anchoringUnclear = typeof previous === 'boolean' ? previous : legacy
     const range = parseRange({ datum: params.get('datum'), bis: params.get('bis') })
     getCalendar(castle.slug).then(({offers, days: bookedDates, winter, mode, directAvailable}) => {
       if (cancelled) return
-      setState({ offers, mode, directAvailable, today: todayISO(), winter, bookedDates, initialDate: range?.date, initialEndDate: range?.endDate })
+      setState({ anchoringUnclear, offers, mode, directAvailable, today: todayISO(), winter, bookedDates, initialDate: range?.date, initialEndDate: range?.endDate })
     }).catch(() => { if (!cancelled) setFailed(true) })
     return () => {
       cancelled = true
@@ -43,5 +50,5 @@ export function BookingPanelLoader({ castle }: { castle: Castle }) {
   if (!state) {
     return <p className="py-10 text-center text-muted-foreground">Kalender wird geladen …</p>
   }
-  return <BookingPanel offers={state.offers} directAvailable={state.directAvailable} winter={state.winter} mode={state.mode} castle={castle} bookedDates={state.bookedDates} today={state.today} initialDate={state.initialDate} initialEndDate={state.initialEndDate} />
+  return <BookingPanel castle={castle} {...state} />
 }

@@ -4,12 +4,13 @@ import Link from 'next/link'
 import type { BookingFormErrors, BookingFormValues } from '@/lib/booking-validation'
 
 interface BookingFormProps {
+  inquiry?: boolean
   values: BookingFormValues
   errors: BookingFormErrors
   update: <K extends keyof BookingFormValues>(key: K, value: BookingFormValues[K]) => void
 }
 
-export function BookingForm({ values, errors, update }: BookingFormProps) {
+export function BookingForm({ inquiry = false, values, errors, update }: BookingFormProps) {
   const hasErrors = Object.values(errors).some(Boolean)
 
   return (
@@ -29,7 +30,7 @@ export function BookingForm({ values, errors, update }: BookingFormProps) {
                     <Link href="/mietbedingungen" target="_blank" className="font-semibold underline underline-offset-4">
                       Mietbedingungen
                     </Link>{' '}
-                    gelesen und akzeptiere sie.
+                    {inquiry ? 'für eine mögliche spätere Buchung gelesen.' : 'gelesen und akzeptiere sie.'}
                   </>
                 ),
               },

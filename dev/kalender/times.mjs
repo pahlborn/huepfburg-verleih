@@ -13,7 +13,7 @@ export async function times({show,error}){
   }catch{if(title.isConnected)error(errorText('NETWORK'));return}
   if(!title.isConnected||!d.open)return
   show('Übergabezeiten',`<form class="stack">
-    <p>Diese Zeiten stehen im Kundenformular zur Auswahl. Sie geben keine Verfügbarkeit vor. Ohne Eintrag ist eine individuelle Anfrage möglich.</p>
+    <p>Diese Zeiten stehen im Kundenformular zur Auswahl. Sie geben keine Verfügbarkeit vor. Ohne Eintrag können Kunden eigene Zeiten vorschlagen.</p>
     <p class="muted">Trenne mehrere Uhrzeiten mit Kommas. Für Fahrten zum Kunden gib jeweils den Beginn des zweistündigen Fensters ein.</p>
     ${Object.entries(options).map(([k,label])=>`<label>${label} · ${['pickup','back'].includes(k)?'Uhrzeit':'Fensterbeginn'}
       <input autocomplete="off" name="${k}" value="${esc(data.times[k].join(', '))}" placeholder="HH:mm"></label>`).join('')}
