@@ -49,7 +49,10 @@ function html(source,session,status=200) {
   return new Response(body,{status,headers:{...common,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':policy}})
 }
 function read(name) {
-  return readFileSync(new URL('./internal/'+name+'.html',import.meta.url),'utf8')
+  const bytes=readFileSync(new URL('./internal/'+name+'.html',import.meta.url))
+  if(name==='guides' && digest(bytes).toString('hex')!=='40eda0182a8e4a4b18f7c2039ee0fba0ac13641efd474987484e4c8d5c2994d5')
+    throw Error('Entwurf R06 prüfen.')
+  return bytes.toString('utf8')
 }
 function getToken(request) {
   const tokens=(request.headers.get('cookie')||'').split(';').map(x=>x.trim()).filter(x=>x.startsWith(cookie+'='))
@@ -114,7 +117,7 @@ export function createInternal(env,adapter,review) {
         if(path==='/intern/anleitungen')return html(read('guides').replace('<script>','<script nonce="__HB_NONCE__">'),session)
         if(!['/intern','/intern/','/intern/lager'].includes(path))return fail(404,'NOT_FOUND')
         const view=read(path==='/intern/lager'?'lager':'dispo')
-        return html(view.replace('<!--HB_GUIDES-->','<a href="/intern/anleitungen">Anleitungen · Entwurf R04</a>'),session)
+        return html(view.replace('<!--HB_GUIDES-->','<a href="/intern/anleitungen">Anleitungen · Entwurf R06</a>'),session)
       }
       if(!post)return path==='/api/zeiten'?json(await adapter.offers.read()):fail(405)
       let input

@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import {randomBytes,createHash} from 'node:crypto'
 import {resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
-import {readFileSync,readdirSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {copyFileSync,mkdirSync,mkdtempSync,rmSync,writeFileSync,readFileSync,readdirSync} from 'node:fs'
 import {fixture,origin,reviewFixture} from './fixture.mjs'
 
 const root=resolve(process.argv[2])
@@ -19,11 +20,11 @@ const paths=['/intern/','/intern/lager','/intern/anleitungen','/api/pruefen']
 const apis=['/api/lager','/api/dispo','/api/zeiten','/api/review']
 const submit={method:'POST',headers:{origin,'Content-Type':'application/json'},body:'{"action":"read"}'}
 const form=data=>({method:'POST',headers:{origin},body:new URLSearchParams(data)})
-function harness(options={},worker=site){
+function harness(options={},worker=site,routes=createRoutes){
   const calls=[]
   const record=(...params)=>{calls.push(params);return {ok:true}}
   const adapter={submit:record,offers:{read:()=>({times}),save:record},availability:()=>({ok:true,days:[],winter:[]})}
-  const run=createRoutes({...config,...options},adapter,worker)
+  const run=routes({...config,...options},adapter,worker)
   const call=(path,init)=>run(new Request(origin+path,init))
   const login=async()=>{
     const r=await call('/intern/login',form({key}))
@@ -40,12 +41,12 @@ test('Package boundaries and exact draft',async()=>{
   assert.deepEqual(readdirSync(resolve(root,'httpdocs')),[])
   assert.deepEqual(readdirSync(resolve(root,'internal')).sort(),['dispo.html','guides.html','lager.html'])
   const guide=readFileSync(resolve(root,'internal/guides.html'))
-  assert.equal(createHash('sha256').update(guide).digest('hex'),'e9a3684e92e8e4887ae7c62f2802e73c713a3717ea1cb5df8c853f9ecbc54a8a')
+  assert.equal(createHash('sha256').update(guide).digest('hex'),'40eda0182a8e4a4b18f7c2039ee0fba0ac13641efd474987484e4c8d5c2994d5')
   for(const name of ['dispo','lager']){
     const html=readFileSync(resolve(root,'internal',name+'.html'),'utf8')
     assert.doesNotMatch(html,/HB_DEV_|LAGER_ROLE|127\.0\.0\.1|data-desk=|Lokale Testdaten|id="simulation"/)
   }
-  for(const path of ['/internal/guides.html','/internal/lager.html','/internal/dispo.html','/docs/hb-dok-002/HB-DOK-002-R04.html','/app.js','/adapter.mjs','/api/dispo'])
+  for(const path of ['/internal/guides.html','/internal/lager.html','/internal/dispo.html','/docs/hb-dok-002/HB-DOK-002-R06.html','/app.js','/adapter.mjs','/api/dispo'])
     assert.notEqual((await harness().call(path)).status,200)
 })
 test('Missing configuration, direct access and proxy identity alone are denied',async()=>{
@@ -137,4 +138,24 @@ test('Idle expiry at 30 minutes and absolute expiry at eight hours despite activ
     now+=interval/2
     assert.equal(await status(active),i===29?401:200)
   }
+})
+test('Authenticated preview fails closed for missing or altered R06 after installation',async t=>{
+  const dir=mkdtempSync(resolve(tmpdir(),'hb-r06-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  mkdirSync(resolve(dir,'internal'))
+  for(const name of ['routes.mjs','internal.mjs','internal/dispo.html'])
+    copyFileSync(resolve(root,name),resolve(dir,name))
+  const {createRoutes:routes}=await import(pathToFileURL(resolve(dir,'routes.mjs')))
+  const {call,login}=harness({},site,routes)
+  const {cookie}=await login()
+  const file=resolve(dir,'internal/guides.html')
+  const preview=()=>call('/intern/anleitungen',{headers:{cookie}})
+  assert.equal((await preview()).status,503)
+  const draft=readFileSync(resolve(root,'internal/guides.html'))
+  writeFileSync(file,Buffer.concat([draft,Buffer.from('altered')]))
+  const denied=await preview()
+  assert.equal(denied.status,503)
+  assert.doesNotMatch(await denied.text(),/altered|<script/)
+  writeFileSync(file,draft)
+  assert.equal((await preview()).status,200)
 })

@@ -41,11 +41,17 @@ def probe(browser, origin, key, width):
     expect(page.locator('#listing [data-action=detail]').first).to_be_visible()
     page.locator('[data-calendar]').click()
     expect(page.locator('.calendar')).to_be_visible()
-    page.locator('[href="/intern/anleitungen"]').click()
+    link=page.locator('[href="/intern/anleitungen"]')
+    expect(link).to_have_text('Anleitungen · Entwurf R06')
+    link.click()
     for index,name in enumerate(('Mini-Zirkus','Partyburg','Clown Standard')):
         page.locator('#model').select_option(index=index)
-        expect(page).to_have_title('Entwurf R04 · '+name+' · Anleitung')
+        expect(page).to_have_title('Entwurf R06 · '+name+' · Anleitung')
         expect(page.locator('main h1')).to_have_count(5)
+        for label in ('Betriebskarte','Tipps fürs Fest','Anleitung'):
+            page.get_by_role('button',name=label,exact=True).click()
+            expect(page).to_have_title('Entwurf R06 · '+name+' · '+label)
+            expect(page.locator('main h1')).to_have_count(5 if label=='Anleitung' else 1)
     page.go_back()
     expect(page.locator('.calendar')).to_be_visible()
     page.locator('[data-end-session] button').click()
@@ -57,7 +63,7 @@ def probe(browser, origin, key, width):
     assert not ctx.cookies()
     assert not errors, errors
     ctx.close()
-    print(width,'HTTPS session, clock, InnoDB, warehouse, R04 × 3, logout OK')
+    print(width,'HTTPS session, clock, InnoDB, warehouse, R06 × 3, logout OK')
 
 
 with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:

@@ -18,15 +18,15 @@ node scripts/build-internal.mjs
 mkdir "$target/internal"
 cp dist/internal/dispo.html dist/internal/lager.html "$target/internal/"
 # Pin the unchanged internal draft. Never read a different revision or the public export.
-guide=docs/hb-dok-002/HB-DOK-002-R04.html
-if [ -n "${HB_GUIDE_R04:-}" ]; then
-  cp "$HB_GUIDE_R04" "$target/internal/guides.html"
+guide=docs/hb-dok-002/HB-DOK-002-R06.html
+if [ -n "${HB_GUIDE_R06:-}" ]; then
+  cp "$HB_GUIDE_R06" "$target/internal/guides.html"
 elif [ -f "$guide" ]; then
   cp "$guide" "$target/internal/guides.html"
 else
-  git show "74f2ed633c8b86023f7588b5e4bbf0b7fa1119a2:$guide" >"$target/internal/guides.html"
+  git show "fe1c7d1c0a303a43a71632ef0f6c72fe359002af:$guide" >"$target/internal/guides.html"
 fi
-echo "e9a3684e92e8e4887ae7c62f2802e73c713a3717ea1cb5df8c853f9ecbc54a8a  $target/internal/guides.html" | sha256sum -c -
+echo "40eda0182a8e4a4b18f7c2039ee0fba0ac13641efd474987484e4c8d5c2994d5  $target/internal/guides.html" | sha256sum -c -
 if [ -f scripts/pack-adapter.mjs ]; then
   node scripts/pack-adapter.mjs "$target"
   test -s "$target/adapter.mjs"
