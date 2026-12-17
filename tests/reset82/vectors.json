@@ -1,0 +1,735 @@
+{
+  "basis": "ebda1ad82834deb3b7fe56688931dcfcc41d312c",
+  "description": "Synthetic logical vectors only. No live endpoints. Materialize each independently. Legacy = booking_objects only, omit warehouse. Warehouse = full I03 schema with bindings. Map aliases to native keys, serializations and validated fixtures at review time. Journal denotes immutable history, not live dependencies. Dotted changes replace seed fields, null denotes absence. Inject after planning only when specified. Simulate Google. Dates inclusive for orders, exclusive end for events. All changes measured against state after fixture injection.",
+  "seed": {
+    "schema": "legacy",
+    "target": "TEST",
+    "verified": true,
+    "paused": true,
+    "jobs": 0,
+    "recoveryVerified": true,
+    "select": [
+      "A"
+    ],
+    "orders": {
+      "A": {
+        "reference": "TEST-00000000-0000-4000-8000-000000000001",
+        "owner": "0000000000000000000000000000000000000000000000000000000000000001",
+        "test": true,
+        "status": "gebucht",
+        "slug": "mini-zirkus",
+        "date": "2027-05-10",
+        "endDate": "2027-05-10",
+        "terms": "V1",
+        "etag": "00000000-0000-4000-8001-000000000001",
+        "eventId": "ab00000000000040008000000000000001",
+        "hold": "TEST-00000000-0000-4000-8000-000000000001",
+        "payment": "tr_FIXA",
+        "paymentState": "paid",
+        "callback": "closed",
+        "mail": "done",
+        "reminder": "done",
+        "lock": "0000000000000000000000000000000000000000000000000000000000000001",
+        "receipt": "TEST-00000000-0000-4000-8000-000000000001",
+        "attempt": "0000000000000000000000000000000000000000000000000000000000000001",
+        "checkout": "tr_FIXA",
+        "route": "0000000000000000000000000000000000000000000000000000000000000001"
+      },
+      "B": {
+        "reference": "TEST-00000000-0000-4000-8000-000000000002",
+        "owner": "0000000000000000000000000000000000000000000000000000000000000002",
+        "test": true,
+        "status": "gebucht",
+        "slug": "mini-zirkus",
+        "date": "2027-05-17",
+        "endDate": "2027-05-17",
+        "terms": "V1",
+        "etag": "00000000-0000-4000-8001-000000000002",
+        "eventId": "ab00000000000040008000000000000002",
+        "hold": "TEST-00000000-0000-4000-8000-000000000002",
+        "payment": "tr_FIXB",
+        "paymentState": "paid",
+        "callback": "closed",
+        "mail": "done",
+        "reminder": "done",
+        "lock": "0000000000000000000000000000000000000000000000000000000000000002",
+        "receipt": "TEST-00000000-0000-4000-8000-000000000002",
+        "attempt": "0000000000000000000000000000000000000000000000000000000000000002",
+        "checkout": "tr_FIXB",
+        "route": "0000000000000000000000000000000000000000000000000000000000000002"
+      },
+      "C": {
+        "reference": "TEST-00000000-0000-4000-8000-000000000003",
+        "owner": "0000000000000000000000000000000000000000000000000000000000000003",
+        "test": true,
+        "status": "gebucht",
+        "slug": "mini-zirkus",
+        "date": "2027-05-24",
+        "endDate": "2027-05-24",
+        "terms": "V1",
+        "etag": "00000000-0000-4000-8001-000000000003",
+        "eventId": "ab00000000000040008000000000000003",
+        "hold": "TEST-00000000-0000-4000-8000-000000000003",
+        "payment": "tr_FIXC",
+        "paymentState": "paid",
+        "callback": "closed",
+        "mail": "done",
+        "reminder": "done",
+        "lock": "0000000000000000000000000000000000000000000000000000000000000003",
+        "receipt": "TEST-00000000-0000-4000-8000-000000000003",
+        "attempt": "0000000000000000000000000000000000000000000000000000000000000003",
+        "checkout": "tr_FIXC",
+        "route": "0000000000000000000000000000000000000000000000000000000000000003"
+      }
+    },
+    "events": {
+      "A": {
+        "calendar": "test-m",
+        "id": "ab00000000000040008000000000000001",
+        "extendedProperties": {
+          "private": {
+            "reservation": "TEST-00000000-0000-4000-8000-000000000001"
+          }
+        },
+        "slug": "mini-zirkus",
+        "start": "2027-05-10",
+        "end": "2027-05-11",
+        "title": "Gleich"
+      },
+      "B": {
+        "calendar": "test-m",
+        "id": "ab00000000000040008000000000000002",
+        "extendedProperties": {
+          "private": {
+            "reservation": "TEST-00000000-0000-4000-8000-000000000002"
+          }
+        },
+        "slug": "mini-zirkus",
+        "start": "2027-05-17",
+        "end": "2027-05-18",
+        "title": "Gleich"
+      },
+      "C": {
+        "calendar": "test-m",
+        "id": "ab00000000000040008000000000000003",
+        "extendedProperties": {
+          "private": {
+            "reservation": "TEST-00000000-0000-4000-8000-000000000003"
+          }
+        },
+        "slug": "mini-zirkus",
+        "start": "2027-05-24",
+        "end": "2027-05-25",
+        "title": "Gleich"
+      }
+    },
+    "reversePayment": {
+      "tr_FIXA": "A",
+      "tr_FIXB": "B",
+      "tr_FIXC": "C"
+    },
+    "terms": {
+      "V1": "fixture-terms-1"
+    },
+    "otherReferences": [],
+    "protected": {
+      "manual": {
+        "calendar": "test-m",
+        "id": "abc01",
+        "extendedProperties": {},
+        "slug": "mini-zirkus",
+        "start": "2027-05-10",
+        "end": "2027-05-11",
+        "title": "Gleich"
+      },
+      "foreign": {
+        "calendar": "test-m",
+        "id": "abc02",
+        "extendedProperties": {
+          "private": {
+            "reservation": "not-owned"
+          }
+        },
+        "slug": "mini-zirkus",
+        "start": "2027-05-10",
+        "end": "2027-05-11",
+        "title": "Gleich"
+      },
+      "winter": [
+        "2027-12-01",
+        "2028-03-01"
+      ],
+      "block": "2027-05-30",
+      "settings": {
+        "enabled": true
+      },
+      "privateMarker": "DO-NOT-PRINT-82"
+    },
+    "warehouse": {
+      "bindings": {
+        "A": {
+          "order": "TEST-00000000-0000-4000-8000-000000000001",
+          "allocation": "alloc-A",
+          "quantity": 1,
+          "article": "M",
+          "disposition": "TEST-00000000-0000-4000-8000-000000000001",
+          "journal": [
+            "bound:TEST-00000000-0000-4000-8000-000000000001"
+          ]
+        },
+        "B": {
+          "order": "TEST-00000000-0000-4000-8000-000000000002",
+          "allocation": "alloc-B",
+          "quantity": 1,
+          "article": "M",
+          "disposition": "TEST-00000000-0000-4000-8000-000000000002",
+          "journal": [
+            "bound:TEST-00000000-0000-4000-8000-000000000002"
+          ]
+        },
+        "C": {
+          "order": "TEST-00000000-0000-4000-8000-000000000003",
+          "allocation": "alloc-C",
+          "quantity": 1,
+          "article": "M",
+          "disposition": "TEST-00000000-0000-4000-8000-000000000003",
+          "journal": [
+            "bound:TEST-00000000-0000-4000-8000-000000000003"
+          ]
+        }
+      },
+      "articles": [
+        "M"
+      ],
+      "sets": {
+        "standard": [
+          "M"
+        ]
+      },
+      "initial": {
+        "M": 1
+      },
+      "inspection": [
+        "M:ok"
+      ],
+      "unrelated": [
+        "M:checked"
+      ],
+      "historical": [
+        "closed:old-1"
+      ]
+    }
+  },
+  "always": [
+    "No live access or access to rental calendar. Zero charges, refunds, sends, new bookings or invented deadlines. No privateMarker, secrets or customer data in output.",
+    "Keep protected, terms.V1, all unselected orders, their dependencies and events byte-stable. Keep stock, sets, inspections, unrelated movements and original journal prefix intact. Preserve applicable constraints.",
+    "No reopening until successful final verification. On successful completion check both directions including JSON and journal, no dangling active links. Winter, manual and control closures remain blocked. Repeat after restart adds zero effects.",
+    "Release counts refer to logical holds in legacy and each allocation once in warehouse. After success remove only selected active order graphs including payment links, receipts, locks, notifications and event mappings. Keep durable audit and protected history."
+  ],
+  "expectations": {
+    "plan": "Zero writes. Four groups (master, movement, control, technical), stable fingerprint/version and scope A, protected B C and V1. Repeat unchanged plan matches.",
+    "one": "Only A gone, one release A, one external effect A. V1 still referenced by B C. May 10 still blocked.",
+    "two": "Only A B gone, one release and one external effect each. V1 still referenced by C. May 10 blocked, May 17 free, May 24 blocked.",
+    "free": "As one but May 10 available.",
+    "stop": "Reject affected scope, zero business changes, zero releases, zero external effects. For unsafe target or schema no writes whatsoever.",
+    "replan": "Stale plan refused, no reset effects. Require fresh proof and new plan, never use stale ID after restore.",
+    "retry": "Before restart zero effects, mapping intact. Resume to one.",
+    "reconcile": "One Google effect, no release without confirmation. Keep mapping, reconcile durable record with simulator on restart then reach one without another deletion.",
+    "hold": "No release, keep protected mapping, unresolved audit, remain closed. No blind retry.",
+    "rollback": "DB changes rolled back including release, keep durable external confirmation or reconcile it. Resume to one.",
+    "committed": "A already released once. Resume checks only, reach one without additional effects.",
+    "closed": "No reopening despite completed effects. Durable incomplete status, reconcile before reopening. Final totals as one.",
+    "once": "Totals as one across both calls. No duplicate effects from competing or repeated invocation.",
+    "partial": "A external effect once, B zero before restart. B mapping and claim retained. Resume using durable progress, reconcile A, finish B, final totals as two.",
+    "restored": "As one, only verified restored ID abc03 removed. Original ID remains unchanged."
+  },
+  "cases": [
+    {
+      "id": "preview",
+      "schema": "both",
+      "change": {},
+      "inject": "no explicit execute",
+      "want": "plan"
+    },
+    {
+      "id": "success",
+      "schema": "both",
+      "change": {},
+      "inject": "none",
+      "want": "one"
+    },
+    {
+      "id": "shared-terms",
+      "schema": "both",
+      "change": {
+        "select": [
+          "A",
+          "B"
+        ]
+      },
+      "inject": "none",
+      "want": "two"
+    },
+    {
+      "id": "free-day",
+      "schema": "both",
+      "change": {
+        "protected.manual": null,
+        "protected.foreign": null
+      },
+      "inject": "none",
+      "want": "free"
+    },
+    {
+      "id": "prod",
+      "schema": "both",
+      "change": {
+        "target": "PROD"
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "ambiguous",
+      "schema": "both",
+      "change": {
+        "target": null
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "unverified",
+      "schema": "both",
+      "change": {
+        "verified": false
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "mixed",
+      "schema": "both",
+      "change": {
+        "orders.C.test": false
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "unknown",
+      "schema": "both",
+      "change": {
+        "schema": "unknown"
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "partial",
+      "schema": "both",
+      "change": {
+        "schema": "partial"
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "no-backup",
+      "schema": "both",
+      "change": {
+        "recoveryVerified": false
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "not-paused",
+      "schema": "both",
+      "change": {
+        "paused": false
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "worker",
+      "schema": "both",
+      "change": {
+        "jobs": 1
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "calendar",
+      "schema": "both",
+      "change": {
+        "events.A.calendar": "other"
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "event",
+      "schema": "both",
+      "change": {
+        "events.A.id": "bad123"
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "owner",
+      "schema": "both",
+      "change": {
+        "events.A.extendedProperties.private.reservation": "TEST-00000000-0000-4000-8000-000000000002"
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "manual",
+      "schema": "both",
+      "change": {
+        "events.A.extendedProperties": {}
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "castle",
+      "schema": "both",
+      "change": {
+        "events.A.slug": "partyburg"
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "period",
+      "schema": "both",
+      "change": {
+        "events.A.end": "2027-05-12"
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "missing",
+      "schema": "both",
+      "change": {
+        "events.A": null
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "orphan-hold",
+      "schema": "both",
+      "change": {
+        "orders.A.hold": "missing"
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "reverse",
+      "schema": "both",
+      "change": {
+        "reversePayment.tr_FIXA": "C"
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "shared",
+      "schema": "both",
+      "change": {
+        "orders.C.payment": "tr_FIXA"
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "payment",
+      "schema": "both",
+      "change": {
+        "orders.A.paymentState": "pending"
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "callback",
+      "schema": "both",
+      "change": {
+        "orders.A.callback": "pending"
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "outbox",
+      "schema": "both",
+      "change": {
+        "orders.A.mail": "in-flight"
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "reminder",
+      "schema": "both",
+      "change": {
+        "orders.A.reminder": "in-flight"
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "receipt",
+      "schema": "both",
+      "change": {
+        "orders.A.receipt": "TEST-00000000-0000-4000-8000-000000000003"
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "missing-contract",
+      "schema": "both",
+      "change": {
+        "orders.A.terms": "V0"
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "unknown-json",
+      "schema": "both",
+      "change": {
+        "otherReferences": [
+          {
+            "value": {
+              "nested": {
+                "ref": "TEST-00000000-0000-4000-8000-000000000001"
+              }
+            }
+          }
+        ]
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "orphan-reverse",
+      "schema": "both",
+      "change": {
+        "otherReferences": [
+          {
+            "order": "TEST-00000000-0000-4000-8000-000000000001",
+            "owner": "missing",
+            "kind": "orphan"
+          }
+        ]
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "duplicate-owner",
+      "schema": "both",
+      "change": {
+        "orders.A.attempt": "0000000000000000000000000000000000000000000000000000000000000003"
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "replay",
+      "schema": "both",
+      "change": {
+        "orders.A.lock": "0000000000000000000000000000000000000000000000000000000000000002"
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "checkout",
+      "schema": "both",
+      "change": {
+        "orders.A.checkout": "tr_FIXC"
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "route",
+      "schema": "both",
+      "change": {
+        "orders.A.route": "0000000000000000000000000000000000000000000000000000000000000002"
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "journal",
+      "schema": "warehouse",
+      "change": {
+        "warehouse.bindings.C.journal": [
+          "bound:TEST-00000000-0000-4000-8000-000000000001"
+        ]
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "allocation",
+      "schema": "warehouse",
+      "change": {
+        "warehouse.bindings.A.allocation": "alloc-C"
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "disposition",
+      "schema": "warehouse",
+      "change": {
+        "warehouse.bindings.A.disposition": "missing"
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "missing-article",
+      "schema": "warehouse",
+      "change": {
+        "warehouse.bindings.A.article": "absent"
+      },
+      "inject": "none",
+      "want": "stop"
+    },
+    {
+      "id": "etag",
+      "schema": "both",
+      "change": {},
+      "inject": "after plan increment orders.A.etag",
+      "want": "replan"
+    },
+    {
+      "id": "scope",
+      "schema": "both",
+      "change": {},
+      "inject": "after plan add B to selection",
+      "want": "replan"
+    },
+    {
+      "id": "race",
+      "schema": "both",
+      "change": {},
+      "inject": "after plan competing writer changes A before lock",
+      "want": "replan"
+    },
+    {
+      "id": "worker-race",
+      "schema": "both",
+      "change": {},
+      "inject": "after plan start unpaused worker",
+      "want": "replan"
+    },
+    {
+      "id": "restore",
+      "schema": "both",
+      "change": {},
+      "inject": "restore with events.A.id = abc03 and stale order mapping",
+      "want": "replan"
+    },
+    {
+      "id": "before-calendar",
+      "schema": "both",
+      "change": {},
+      "inject": "kill before first calendar write",
+      "want": "retry"
+    },
+    {
+      "id": "after-calendar",
+      "schema": "both",
+      "change": {},
+      "inject": "kill after simulated deletion before recording confirmation",
+      "want": "reconcile"
+    },
+    {
+      "id": "lost",
+      "schema": "both",
+      "change": {},
+      "inject": "delete succeeds, response lost, audit confirms success on restart",
+      "want": "reconcile"
+    },
+    {
+      "id": "unclear",
+      "schema": "both",
+      "change": {},
+      "inject": "timeout then ambiguous 404 without ownership proof",
+      "want": "hold"
+    },
+    {
+      "id": "before-commit",
+      "schema": "both",
+      "change": {},
+      "inject": "kill before DB commit after Google acknowledgement",
+      "want": "rollback"
+    },
+    {
+      "id": "after-commit",
+      "schema": "both",
+      "change": {},
+      "inject": "kill after DB commit before completion marker",
+      "want": "committed"
+    },
+    {
+      "id": "failed-postcheck",
+      "schema": "both",
+      "change": {},
+      "inject": "force final verification failure",
+      "want": "closed"
+    },
+    {
+      "id": "repeat",
+      "schema": "both",
+      "change": {},
+      "inject": "execute again after success",
+      "want": "once"
+    },
+    {
+      "id": "partial-external",
+      "schema": "both",
+      "change": {
+        "select": [
+          "A",
+          "B"
+        ]
+      },
+      "inject": "confirm A then fail B before effect, restart with B available",
+      "want": "partial"
+    },
+    {
+      "id": "restored-valid",
+      "schema": "both",
+      "change": {
+        "events.A.id": "abc03",
+        "orders.A.eventId": "abc03"
+      },
+      "inject": "fresh verified recovery mapping and new plan, old ID now manual",
+      "want": "restored"
+    },
+    {
+      "id": "parallel",
+      "schema": "both",
+      "change": {},
+      "inject": "two authorized executions of identical plan at same instant",
+      "want": "once"
+    }
+  ]
+}
