@@ -1,5 +1,22 @@
 // HB-DEV-020 · Local effects only. A route key distinguishes two independent
 // namespaces even for simultaneous requests. It never claims time or stock.
+const {hash}=require('safety')
+
+// JSON object order is transport detail. Array order and values stay significant.
+function digest(s,v,cents,wish) {
+  return hash(JSON.stringify([s,v,cents,'inquiry',wish],(_,value)=>
+    value && typeof value==='object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.keys(value).sort().map(key=>[key,value[key]])) : value))
+}
+
+async function matches(record,expected) {
+  if(record.digest===expected) return true
+  // R01 used the original insertion order. Verify that digest before comparing.
+  const {s,v,price,wish}=record
+  const old=await hash(JSON.stringify([s,v,price.totalCents,'inquiry',wish]))
+  return record.digest===old && await digest(s,v,price.totalCents,wish)===expected
+}
+
 const message='Ihre unverbindliche Anfrage ist eingegangen. Es erfolgt keine Zahlung. Der Termin bleibt für andere frei buchbar. Wir prüfen, ob der Aufbau möglich ist.'
 function mail(subject,text) {
   const html=text.split('\n').map(line=>'<p>'+line.replaceAll('&','&amp;')
@@ -24,7 +41,7 @@ async function receive(bucket,owner,record) {
   const key='test/inquiries/'+owner
   if(!await insert(bucket,key,record)) {
     const current=await existing(bucket,owner)
-    if(current.digest!==record.digest) return null
+    if(!await matches(current,record.digest)) return null
     record=current
   }
   return receipt(bucket,record)
@@ -44,4 +61,4 @@ async function receipt(bucket,record) {
   return {reference,test:true,inquiry:true,message:notice,callRequested,...callPhone && {callPhone}}
 }
 
-module.exports={route,existing,receive,receipt}
+module.exports={digest,matches,route,existing,receive,receipt}

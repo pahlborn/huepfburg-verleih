@@ -203,7 +203,7 @@ async function api(request, env, termsText) {
   let order=(await read(env.BUCKET,orderKey)).value
   const direct=data.paymentMethod==='direct'
   const digest=await hash(JSON.stringify(direct ? [s,v,data.totalCents,'direct'] : [s,v,data.totalCents]))
-  const changed=()=>fail('Dieser Vorgang wurde bereits mit anderen Angaben begonnen.',409)
+  const changed=()=>json({code:'KEY',message:'Dieser Vorgang wurde bereits mit anderen Angaben begonnen.'},409)
   if(order && (requestedInquiry || order.digest!==digest)) return changed()
   // An old reservation may be inspected or reconciled. A replay never
   // creates an invitation, a new payment or a second reservation for it.
@@ -219,10 +219,10 @@ async function api(request, env, termsText) {
   if(direct && !directAvailable) return fail('Sofortzahlung ist derzeit nicht verfügbar.',503)
   let inquiryDigest
   if(special) {
-    inquiryDigest=await hash(JSON.stringify([s,v,data.totalCents,'inquiry',wish]))
+    inquiryDigest=await inquiry.digest(s,v,data.totalCents,wish)
     const previous=await inquiry.existing(env.BUCKET,owner)
     if(previous) {
-      if(previous.digest!==inquiryDigest) return changed()
+      if(!await inquiry.matches(previous,inquiryDigest)) return changed()
       return json(await inquiry.receipt(env.BUCKET,previous))
     }
   }
@@ -251,7 +251,7 @@ async function api(request, env, termsText) {
     order={holdVersion:2,digest,reference,...(direct ? {paymentMethod:'direct'} : {}),status:'ausstehend',v,s,price,issued:todayISO(),castle:castle.name,termsHash,test,taxId:test?'':env.INVOICE_TAX_ID}
     if(!await env.BUCKET.put(orderKey,JSON.stringify(order),{onlyIf:new Headers({'If-None-Match':'*'})})){
       order=(await read(env.BUCKET,orderKey)).value
-      if(order.digest!==digest) return fail('Bitte Bestellung erneut prüfen.',409)
+      if(order.digest!==digest) return changed()
     }
   }
   async function checkoutResponse(first) {
@@ -270,7 +270,7 @@ async function api(request, env, termsText) {
   try {
     return await withSubmissionLease(env.BUCKET, orderKey, async (current, signal) => {
       order = current.value
-      if (order.digest !== digest) return fail('Bitte Bestellung erneut prüfen.',409)
+      if (order.digest !== digest) return changed()
       if (direct && order.status !== 'ausstehend') return checkoutResponse(false)
       if (order.review) return reviewReceipt(order)
       if (!direct && order.status === 'reserviert') return reservationReceipt(env,order)

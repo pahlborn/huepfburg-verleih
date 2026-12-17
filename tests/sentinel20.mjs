@@ -174,7 +174,7 @@ test('S20-03 · Pflichtfelder, Anhänger, Preisabweichung und Rückweg aus alter
   await f.run(online({...payload,paymentMethod:'reserve'}),'RESELECT')
   const {inquiry}=await f.run(online(payload))
   const state=await f.snapshot()
-  await f.run(online({...payload,values:{...values,surface:'rasen'},paymentMethod:'direct'}),'CONFLICT')
+  await f.run(online({...payload,values:{...values,surface:'rasen'},paymentMethod:'direct'}),'KEY')
   const {default:site}=await import('../dist/server/index.js')
   const origin='https://dev.invalid'
   const env={PUBLIC_ORIGIN:origin,REVIEW:{},BUCKET:bookingStore(f.connection),MOLLIE_TEST_KEY:'test_dummy',
@@ -329,4 +329,42 @@ test('S20-09 · Übergabesperre, Eignung und Auftrag werden beim Übernehmen ern
   f.time(slot.start+1)
   await f.run(cmd,'CONFLICT')
   assert.deepEqual(await f.snapshot(),start)
+})
+
+test('S21-01 · gleicher Inhalt, geänderte Nutzlast und tatsächliche Zwischenbelegung',async t=>{
+  const f=await fixture(t)
+  const payload=await ask()
+  const {receipt}=await f.run(online(payload))
+  const before=await f.snapshot()
+  await f.restart()
+  const reverse=o=>Object.fromEntries(Object.entries(o).reverse())
+  const same={...payload,selection:reverse(payload.selection),values:reverse(payload.values),wish:reverse(payload.wish)}
+  assert.deepEqual((await f.run(online(same))).receipt,receipt)
+  for(const patch of [{values:{...payload.values,notes:'Anderer Standort'}},
+    {wish:{...payload.wish,start:'09:07'}},{totalCents:payload.totalCents+1}]) {
+    await f.run(online({...payload,...patch}),'KEY')
+  }
+  assert.deepEqual(await f.snapshot(),before)
+  const regular=await sample('P',slot)
+  const booking=await f.run(online(regular))
+  const after=await f.snapshot()
+  await f.run(online({...regular,wish:{start:'09:07'}}),'KEY')
+  await f.run(online({...regular,key:randomUUID()}),'CONFLICT')
+  assert.deepEqual((await f.run(online(regular))).receipt,booking.receipt)
+  assert.deepEqual(await f.snapshot(),after)
+})
+
+test('S21-01 · Anfrage aus R01 bleibt trotz anderer Feldreihenfolge lesbar',async t=>{
+  const f=await fixture(t)
+  const payload=await ask()
+  const {receipt}=await f.run(online(payload))
+  const key='test/inquiries/'+sha(payload.key)
+  const record=await f.object(key)
+  record.digest=sha(JSON.stringify([record.s,record.v,record.price.totalCents,'inquiry',record.wish]))
+  await f.connection.execute('UPDATE booking_objects SET body=? WHERE object_key=?',[JSON.stringify(record),key])
+  const before=await f.snapshot()
+  const values=Object.fromEntries(Object.entries(payload.values).reverse())
+  assert.deepEqual((await f.run(online({...payload,values}))).receipt,receipt)
+  await f.run(online({...payload,values:{...values,notes:'geändert'}}),'KEY')
+  assert.deepEqual(await f.snapshot(),before)
 })
