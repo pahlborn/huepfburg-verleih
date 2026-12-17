@@ -1,3 +1,4 @@
+import {request,pendingKey} from './http.mjs'
 import {times} from './times.mjs'
 import {siteConfig} from '../../lib/site-config.ts'
 import {plan} from './plan.mjs'
@@ -10,7 +11,6 @@ import {inquiries} from './anfragen.mjs'
 
 const main=document.querySelector('main'), dialog=document.querySelector('dialog')
 const params=new URLSearchParams(location.hash.slice(1))
-const pendingKey='hb-disposition:'+location.host
 let lastAction,state,day,order,origin,busy=false,sequence=0,unresolved,refresh
 const can=right=>state.rights.includes(right)
 function show(title,html,focusSelector='h2'){
@@ -55,7 +55,7 @@ dialog.oncancel=e=>{e.preventDefault();close()}
 async function call(command,writing=false){
   let reply
   try{
-    const response=await fetch('/api/dispo',{method:'POST',headers:{'Content-Type':'application/json'},
+    const response=await request('/api/dispo',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify(command),signal:AbortSignal.timeout(15000)})
     reply=await response.json()
     if(typeof reply?.ok!=='boolean'||(reply.ok&&(!response.ok||!['R01','R02'].includes(reply.revision))))throw Error()
@@ -327,7 +327,8 @@ document.addEventListener('click',e=>{
   if('times' in d)return times(api())
   if('help' in d)return show('Hilfe zur Disposition',help)
   if('lager' in d && state){
-    location.href='/lager?'+new URLSearchParams({day,ref:order?.ref||'',from:order?.slot?.pack??order?.hold?.from??midnight(day),to:order?.slot?.ready??order?.hold?.to??midnight(shift(day,1))})
+    const target=document.querySelector('[data-end-session]')?'/intern/lager':'/lager'
+    location.href=target+'?'+new URLSearchParams({day,ref:order?.ref||'',from:order?.slot?.pack??order?.hold?.from??midnight(day),to:order?.slot?.ready??order?.hold?.to??midnight(shift(day,1))})
     return
   }
   if('reload' in d)return load(day)

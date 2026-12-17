@@ -17,7 +17,7 @@ export function change(kind,ctx,scenario,done){
   d.className='lform'
   d.setAttribute('aria-labelledby','lf-title')
   d.innerHTML=`<form novalidate autocomplete="off">
-    <div class="lf-heading"><div class="lf-step">Lokales Lager · <span>Eingabe</span></div>
+    <div class="lf-heading"><div class="lf-step">Lager · <span>Eingabe</span></div>
       <h2 id="lf-title">${titles[kind]}</h2>${ctx.article?`<p>${esc(ctx.article.number)} · ${esc(ctx.article.name)}</p>`:''}</div>
     <div class="lf-body"><div role="alert" id="lf-error" tabindex="-1"></div>
       <div data-entry></div><div data-preview tabindex="-1" hidden></div></div>

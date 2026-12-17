@@ -6,9 +6,9 @@ import {fileURLToPath} from 'node:url'
 const output=process.argv[2]
 if(!output) throw Error('Ausgabepfad für die lokale Pflegeansicht fehlt.')
 const cwd=fileURLToPath(new URL('.',import.meta.url))
-const css=['../style','../detail','../forms','pflege'].map(name=>
+const css=['../style','../detail','../forms','pflege','local'].map(name=>
   readFileSync(new URL(name+'.css',import.meta.url),'utf8')).join('\n')
-const js=execFileSync(process.env.ESBUILD||'esbuild',['app.mjs','--bundle','--platform=browser',
+const js=execFileSync(process.env.ESBUILD||'esbuild',['local.mjs','--bundle','--platform=browser',
   '--format=iife','--charset=utf8','--legal-comments=none'],{cwd,encoding:'utf8'})
 writeFileSync(output,`<!doctype html>
 <html lang="de"><head><meta charset="utf-8">

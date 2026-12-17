@@ -8,6 +8,8 @@ GitHub `main` ist der verbindliche Entwicklungszweig. Änderungen gehen über ei
 
 ## Paket aus sauberem Checkout prüfen
 
+Für die geschützte Vermieteransicht zusätzlich [Bau und Prüfung des internen Pakets](docs/ep-03/netcup23.md) beachten. Vor dem Packen esbuild 0.28.2 und den geprüften R04-Entwurf bereitstellen.
+
 Linux mit Node.js 24.24.0, npm 11.21.3, pnpm 12.3.4 und GNU tar. Im Wurzelverzeichnis eines neuen Checkouts den geprüften Commit auschecken. Keine Hostkonfiguration oder Schlüssel kopieren.
 
 ```sh

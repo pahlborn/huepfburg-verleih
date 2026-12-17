@@ -1,6 +1,6 @@
 // HB-DEV-021 · LEXA · Disposition für Vermieter
 export const help = `
-<p>Hier arbeitest du mit lokalen Testdaten. Gespeicherte Änderungen bleiben nach dem Neustart erhalten. Im Lesemodus kannst du nur nachsehen.</p>
+<p>Gespeicherte Änderungen bleiben nach dem Neustart erhalten. Im Lesemodus kannst du nur nachsehen.</p>
 <h3>Termin prüfen</h3>
 <p>Nutze das Datumsfeld oder die Pfeile am Wochenplan und am Tagesablauf. Unter <strong>Alle Vorgänge dieser Woche</strong> findest du Vormerkungen und Buchungen. Unverbindliche Anfragen stehen separat unter <strong>Anfragen</strong>.</p>
 <p>Alle Zeiten gelten für Berlin. Die Burg ist vom Packen bis zur erneuten Einsatzbereitschaft belegt. Bei Selbstabholung und Rückgabe am Lager gilt die genaue Uhrzeit, bei Lieferung und Abholung beim Kunden jeweils ein Zweistundenfenster.</p>
@@ -25,7 +25,7 @@ export const help = `
 const errors = new Map([
   ['BUSY', 'Der Speicher ist gerade belegt. Bitte versuche es erneut.'],
   ['BOM', 'Die erforderliche Ausstattung ist noch ungeklärt. Es wurde kein Material gebunden.'],
-  ['NETWORK', 'Die Daten konnten nicht geladen werden. Prüfe die Verbindung zum lokalen Dienst und lade die Daten erneut.'],
+  ['NETWORK', 'Die Daten konnten nicht geladen werden. Prüfe die Verbindung und lade die Daten erneut.'],
   ['UNKNOWN', 'Speicherung ungewiss. Prüfe die Referenz. Lege keinen neuen Vorgang an.'],
   ['VERSION', 'Der Stand hat sich geändert. Lade die Daten neu und prüfe deine Auswahl.'],
   ['KEY', 'Für diese Änderung sind bereits andere Angaben gespeichert. Prüfe zuerst den Verlauf.'],
