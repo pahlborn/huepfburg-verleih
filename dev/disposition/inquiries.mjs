@@ -11,17 +11,21 @@ import {currentBomVersion,withCurrentBom} from '../lager/current-bom.mjs'
 const reasons=['site','equipment','availability','other']
 const alternatives=['ground','fixed','other']
 
-export function inquiryView(record) {
+const contactFields=['firstName','lastName','email','phone','otherDelivery','venueStreet','venuePostal',
+  'venueCity','deliveryStreet','addressPostal','deliveryCity','anchoringUnclear']
+
+export function inquiryView(record,personal=true) {
   const {reference:ref,s,v,receivedAt,status,version,reason,reasonCode,alternative,
     site,orderRef,decidedAt,decidedBy}=record
   const model=models.get(s.slug)
   check(record.test===true && model && ['open','declined','converted'].includes(status),
     'Anfrage prüfen.','STORAGE')
   const wish=requested({date:s.date,endDate:s.endDate,delivery:s.fulfilment==='delivery',timeSlot:v.timeSlot},record.wish)
-  return {ref,model,surface:v.surface,extras:s.extras,notes:v.notes,wish,receivedAt,status,version,values:v,
-    ...status!=='open' && {reason,decidedAt,decidedBy},
+  const values=personal?Object.fromEntries(contactFields.filter(k=>Object.hasOwn(v,k)).map(k=>[k,v[k]])):{}
+  return {ref,model,surface:v.surface,extras:s.extras,notes:personal?v.notes:'',wish,receivedAt,status,version,values,
+    ...status!=='open' && {decidedAt,...personal && {reason,decidedBy}},
     ...status==='declined' && {reasonCode},
-    ...status==='converted' && {alternative,site,orderRef}}
+    ...status==='converted' && {alternative,orderRef,...personal && {site}}}
 }
 
 function counts(items) {
@@ -84,13 +88,13 @@ export function inquiries(db,dispatch,project,c,rights,actor,at) {
   const rows=db.prepare("SELECT object_key,body,etag FROM booking_objects WHERE object_key LIKE 'test/inquiries/%' ORDER BY object_key").all()
     .map(row=>({...row,record:JSON.parse(row.body)}))
   if(action==='inquiries') {
-    const list=rows.map(({record})=>inquiryView(record)).sort((a,b)=>b.receivedAt-a.receivedAt)
+    const list=rows.map(({record})=>inquiryView(record,rights.includes('plan'))).sort((a,b)=>b.receivedAt-a.receivedAt)
     return {inquiries:list,stats:counts(list)}
   }
   check(text(ref),'Anfragereferenz fehlt.')
   const row=rows.find(r=>r.record.reference===ref)
   check(row,'Anfrage nicht gefunden.','NOT_FOUND')
-  const item=inquiryView(row.record)
+  const item=inquiryView(row.record,rights.includes('plan'))
   if(!mutation) return {inquiry:item}
   check(item.version===c.version,'Stand geändert. Bitte neu lesen.','VERSION')
   check(item.status==='open','Anfrage bereits bearbeitet.','CONFLICT')

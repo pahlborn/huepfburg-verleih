@@ -54,6 +54,13 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
     return next
   }
 
+  function present(o) {
+    const order=decorate(o)
+    if(order.source==='inquiry' && !rights.includes('plan') && order.safety)
+      order.safety={surface:order.surface,verified:order.safety.verified}
+    return order
+  }
+
   async function handle(c) {
     check(rights.includes('read'),'Keine Berechtigung.','DENIED')
     const {action,from,to}=c
@@ -90,7 +97,7 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
         const span=interval(o)
         return overlap(span.from,span.to,from,to) ||
           (span.to<=from && o.lines.some(l=>l.issued>l.cleared))
-      }).map(decorate)
+      }).map(present)
       const blocks=db.prepare('SELECT body FROM dis_blocks ORDER BY ref').all()
         .map(row=>JSON.parse(row.body)).filter(b=>overlap(b.from,b.to,from,to))
       return {orders,blocks}
@@ -139,9 +146,14 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
     const replay=typeof c.key==='string' && db.prepare('SELECT 1 FROM dis_keys WHERE id=?').get(c.key)
     const result=dispatch.run(c)
     if(action==='block'||action==='unblock') return {block:result}
-    if(action==='history') return {history:result}
-    if(action==='list') return {orders:result.map(decorate)}
-    const order=decorate(result)
+    if(action==='history') {
+      if(!rights.includes('plan') && result.some(e=>e.after?.source==='inquiry'))
+        return {history:result.map(({at,request,after})=>({at,request:{action:request.action},
+          after:{version:after?.version,status:after?.status}}))}
+      return {history:result}
+    }
+    if(action==='list') return {orders:result.map(present)}
+    const order=present(result)
     if(action!=='read' && !replay) project(order,action)
     return {order}
   }

@@ -108,3 +108,25 @@ test('Bruch der Version und später SQL-Fehler hinterlassen weder Teilbestand no
   await assert.rejects(exportFixture(c,target),/Vorgangsstand/)
   assert.equal(existsSync(target),false)
 })
+
+test('Übernommene Anfrage bleibt zugeordnet, fehlende Herkunft bricht Rückweg ab',async t=>{
+  const {c,path,target,server}=await setup(t)
+  seed(path,{mats:12})
+  await importFixture(c,path)
+  const desk=await openInnoDesk({socket:server.socket,now:()=>received})
+  t.after(()=>desk.close())
+  const payload=await sample('P',slot,[],{surface:'halle',paymentMethod:'inquiry'})
+  const {inquiry:{ref}}=await desk.run({action:'online',payload})
+  const result=await desk.run({action:'convertInquiry',ref,key:'test',version:1,slot,verified:true,
+    reason:'DEV-Nachweis',site:'DEV-Ort',alternative:'fixed'})
+  assert.ok(result.ok,result.message)
+  await exportFixture(c,target)
+  const copy=openDesk(target,{now:()=>received})
+  try {
+    assert.equal((await copy.run({action:'inquiry',ref})).inquiry.orderRef,result.order.ref)
+    assert.equal((await copy.run({action:'read',ref:result.order.ref})).order.inquiryRef,ref)
+  } finally {copy.close()}
+  await c.query("DELETE FROM booking_objects WHERE object_key LIKE 'test/inquiries/%'")
+  await assert.rejects(exportFixture(c,target+'.broken'),/Ursprungsanfrage fehlt/)
+  assert.equal(existsSync(target+'.broken'),false)
+})

@@ -57,3 +57,7 @@ node --test "$TOOLS/load20.mjs"
 ```
 
 Für den zweiten Lastvergleich beide Browserläufe zugleich starten. Nach der zweiten Buchung die Prozesssuiten in getrennten Instanzen starten, nach der dritten Buchung zwei separate Builds und eine weitere unabhängige Antwortverlustprobe. Nicht auf eine feste Speicherauslastung hin auffüllen. Das Ergebnis ist abhängig von der konkreten Konkurrenzlast. Bei Abbruch die bis dahin vorhandene Spur getrennt auswerten. Der Reporter soll bei unvollständiger Fallzahl fehlschlagen. Keine Rohprotokolle mit lokalen Prozesskennungen veröffentlichen.
+
+### Argus · Zeitüberschreitung beim Verbindungsaufbau
+
+Zusätzliche isolierte Gegenprobe mit `node "$TOOLS/stall20.mjs"` im unveränderten Prüfling. Nach einer bestätigten Partyburg mit Lieferung wurde die Node-Ereignisschleife beim Aufbau der nächsten Leseverbindung absichtlich angehalten. Bei 500 ms Pause blieb das Ergebnis unter Node 24/26 korrekt. Bei 3300 ms meldete der Treiber ETIMEDOUT und der Dienst STORAGE nach 3301 bzw. 3302 ms vor der Transaktion. Ohne Pause war dieselbe Version 3 unmittelbar wieder lesbar. Identische Bestätigung, zehn unveränderte Tabellen. Hier ist ein reproduzierbarer Mechanismus belegt. Für den historischen Fehler fehlt diese Treiberspur. Als getrennte Nacharbeit käme eine gezielte Wiederholung ausschließlich des belegbar vor Transaktionsbeginn fehlgeschlagenen Lesezugriffs infrage. Keine Änderung der Vorgänger oder ihrer Zeitgrenzen.

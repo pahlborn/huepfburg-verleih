@@ -35,7 +35,7 @@ for (const own of [false,true]) for (const width of [360,1366]) {
     })
     async function reserve(n) {
       const selection={...f.order.selection,date:day(n),endDate:day(n)}
-      const response=await f.book({...f.order,key:randomUUID(),selection})
+      const response=await (own?f.legacyBook:f.book)({...f.order,key:randomUUID(),selection})
       assert.equal(response.status,200)
       const {reference}=await response.json()
       assert.ok(reference)
@@ -60,16 +60,16 @@ for (const own of [false,true]) for (const width of [360,1366]) {
     assert.deepEqual((await f.dates()).days,[f.order.selection.date])
     assert.equal(f.token(),undefined)
     assert.equal(f.posts.length,0)
-    await card(accepted).getByRole('button',{name:'Freigeben'}).click()
     if (own) {
-      // A04-03 · no implicit approval, escaped notes, persisted decision.
-      await admin.getByText('Bitte prüfen und bestätigen Sie zuerst die Eigenlösung.').waitFor()
-      assert.equal(f.token(),undefined)
+      // Preserve a pending historical order without offering a new payment link.
       await card(accepted).getByText(/Eigene Absicherung <b>prüfen/).waitFor()
-      await card(accepted).getByRole('checkbox').check()
-      await card(accepted).getByRole('button',{name:'Freigeben'}).click()
-      await card(accepted).getByText(/Eigenlösung geprüft und bestätigt durch admin/).waitFor()
+      assert.equal(await card(accepted).getByRole('button',{name:'Freigeben'}).count(),0)
+      assert.equal(f.token(),undefined)
+      assert.equal(f.posts.length,0)
+      assert.deepEqual(failures,[])
+      return
     }
+    await card(accepted).getByRole('button',{name:'Freigeben'}).click()
     await card(accepted).getByText('Link ersetzen').waitFor()
     assert.ok(f.token())
     const invitation=origin+'/api/einladung#'+f.token()

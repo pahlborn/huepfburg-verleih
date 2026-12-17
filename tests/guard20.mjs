@@ -50,3 +50,24 @@ for(const offset of [-1,0,1,1440]) test('TEL-01 · Anfrage um 09:07 · Minuten r
   assert.equal(rows('dev/mail/').length,2)
   assert.deepEqual(rows('test/orders/'),[])
 })
+
+test('RA21-1 · Keine Kontakt-, Freitext- oder Rechnungsdaten über die Leserolle',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'privacy20-')),path=join(dir,'desk.db')
+  seed(path,{mats:12})
+  const owner=openDesk(path,{now:()=>received}),reader=openDesk(path,{now:()=>received,rights:['read']})
+  t.after(()=>{owner.close();reader.close();rmSync(dir,{recursive:true})})
+  const payload=await sample('M',slot,[],{surface:'halle',paymentMethod:'inquiry',
+    values:{notes:'Privat-Notiz',firstName:'Privat-Name',street:'Rechnung geheim'}})
+  const {inquiry}=await owner.run({action:'online',payload})
+  const {ref}=inquiry
+  assert.equal(inquiry.values.firstName,'Privat-Name')
+  assert.ok(!Object.hasOwn(inquiry.values,'street'))
+  const {order}=await owner.run({action:'convertInquiry',ref,key:'proof',version:1,slot,
+    site:'Privat-Ort',reason:'Privat-Grund',verified:true,alternative:'fixed'})
+  for(const cmd of [{action:'inquiry',ref},{action:'inquiries'},{action:'list'},
+    {action:'read',ref:order.ref},{action:'history',ref:order.ref},{action:'calendar',from:slot.pack,to:slot.ready}]) {
+    const result=await reader.run(cmd)
+    assert.ok(result.ok)
+    assert.doesNotMatch(JSON.stringify(result),/Privat-|Rechnung geheim|example\.invalid/)
+  }
+})

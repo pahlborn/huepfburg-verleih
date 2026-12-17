@@ -1,3 +1,4 @@
+import {legacyModule} from './legacy20.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
@@ -32,7 +33,7 @@ async function setup(t,mats=12) {
   const rows=async table=>(await c.query('SELECT * FROM '+table+' ORDER BY 1'))[0]
   const snapshot=async()=>Promise.all(['business','dis_orders','booking_objects','local_calendar',
     'dis_log','events','web_receipts','local_mail','local_reminders','dis_keys'].map(rows))
-  return {open,desk,run,rows,snapshot}
+  return {open,desk,run,rows,snapshot,socket}
 }
 
 test('D01 R02 · identische 14 Antworten aus SQLite und InnoDB',async t=>{
@@ -62,14 +63,16 @@ test('Lager · nur die Aktion steuert die Vorschau, Berechtigung vor Speicherung
 })
 
 test('Sechs S2-Ablehnungen ohne Nebeneffekt, getrennte Prüfung der Eigenabsicherung',async t=>{
-  const {run,snapshot}=await setup(t)
+  const {run,snapshot,socket}=await setup(t)
   const before=await snapshot(),options={surface:'hartflaeche'}
   for(const model of 'MPC') for(const delivery of [true,false]){
     const payload=await sample(model,{...slot,delivery},['safety-set-2'],options)
-    await run({action:'online',payload},'BOM')
+    await run({action:'online',payload},'RESELECT')
     assert.deepEqual(await snapshot(),before)
   }
-  const {ref}=await run({action:'online',payload:await sample('P',slot,[],options)})
+  const old=await (await legacyModule('innodb/desk')).openInnoDesk({socket,now:()=>received})
+  const {order:{ref}}=await old.run({action:'online',payload:await sample('P',slot,[],options)})
+  await old.close()
   await run({action:'plan',ref,slot,key:'plan',reason:'DEV',version:1})
   await run({action:'confirm',ref,key:'confirm',version:2},'CONFLICT')
   await run({action:'verify',ref,key:'proof',version:2,safety:true,site:'DEV',model:'P',reason:'DEV'})

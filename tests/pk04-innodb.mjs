@@ -1,6 +1,7 @@
 // Additional isolated Linux run: node tests/pk04-innodb.mjs <package> [MariaDB base directory]
 // Always create our own server. Never accept connection details for an existing database.
 import assert from 'node:assert/strict'
+import {legacySite} from './legacy20.mjs'
 import { execFileSync, fork, spawn } from 'node:child_process'
 import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
@@ -86,7 +87,8 @@ async function runWorker() {
     event=message.event
     deleted=0
     counts.events = counts.checkouts = counts.mails = 0
-    const response = await site.fetch(new Request(origin+(decision?'/api/review':'/api/bestellen'),{
+    const handler=message.legacy?await legacySite():site
+    const response = await handler.fetch(new Request(origin+(decision?'/api/review':'/api/bestellen'),{
       method:'POST',headers:{Origin:origin,...(decision?{'X-Review-Key':key,'Content-Type':'application/json'}:{})},
       body:JSON.stringify(decision || order)
     }),review || decision ? reviewEnv : env)
@@ -124,7 +126,7 @@ async function decisions(db,children,restart) {
     const date=new Date(Date.now()+((safety?70:60)+round)*86400000).toISOString().slice(0,10)
     const booking=order(date,'reserve')
     if(safety) booking.values.surface='hartflaeche'
-    const {event,...receipt}=await submit(children[0],{review:true,order:booking})
+    const {event,...receipt}=await submit(children[0],{review:true,order:booking,legacy:safety})
     assert.deepEqual(receipt,{status:200,events:1,checkouts:0,mails:2})
     const reference=event.extendedProperties.private.reservation
     assert.ok(reference)
@@ -157,36 +159,45 @@ async function decisions(db,children,restart) {
     } else {
       results.push(...await Promise.all(children.map(child=>submit(child,'continue'))))
     }
-    const winner=results.findIndex(r=>r.status===200)
+    // The old hold still serializes competing decisions. Even with a
+    // valid historical safety proof, approval cannot create a new link.
+    const winner=results.findIndex(r=>r.status!==503)
     assert.notEqual(winner,-1,JSON.stringify(results))
     if (round<2) assert.equal(winner,round)
     const rejected=actions[winner]==='reject'
-    assert.deepEqual(results[winner],{status:200,events:0,checkouts:0,mails:1,deleted:Number(rejected)})
+    const denied=safety && !rejected
+    assert.deepEqual(results[winner],denied?{status:409,...quiet}:
+      {status:200,events:0,checkouts:0,mails:1,deleted:Number(rejected)})
     assert.deepEqual(results[1-winner],{status:503,...quiet})
     if(safety && round===5) {
-      // Replay both approvals in fresh processes using the persisted record.
       children=await restart()
       assert.deepEqual(await submit(children[winner],commands[winner]),{status:409,...quiet})
     }
-    assert.deepEqual(await submit(children[1-winner],commands[1-winner]),{status:409,...quiet})
+    if(!denied || actions[1-winner]==='approve')
+      assert.deepEqual(await submit(children[1-winner],commands[1-winner]),{status:409,...quiet})
     const rows=(await store.reviews()).filter(r=>r.order.reference===reference)
     assert.equal(rows.length,1)
     const {review,status}=rows[0].order
-    assert.deepEqual(review.history.map(h=>h.action),[commands[winner].decision.action])
-    assert.equal(review.phase,rejected?'rejected':'approved')
+    assert.deepEqual(review.history.map(h=>h.action),denied?[]:[commands[winner].decision.action])
+    assert.equal(review.phase,denied?'pending':rejected?'rejected':'approved')
     assert.equal(status,rejected?'aufgehoben':'reserviert')
-    assert.equal(Boolean(review.tokenHash),!rejected)
+    assert.equal(Boolean(review.tokenHash),!rejected && !denied)
     const holds=JSON.parse(await (await store.get('test/holds/mini-zirkus')).text())
     assert.equal(holds.entries.filter(e=>e.reference===reference).length,rejected?0:1)
     if(safety && !rejected) {
       const item=await list()
-      assert.equal(item.safety.confirmed,true)
-      assert.equal(item.safety.actor,'reviewer-'+winner)
+      assert.equal(item.safety.confirmed,false)
+      assert.ok(!item.actions.includes('approve'))
       assert.equal(item.safety.selection,commands[winner].decision.selection)
-      assert.ok(item.safety.at)
+      if(actions[1-winner]==='reject') {
+        assert.deepEqual(await submit(children[1-winner],commands[1-winner]),
+          {status:200,events:0,checkouts:0,mails:1,deleted:1})
+        const after=await (await store.get('test/holds/mini-zirkus')).json()
+        assert.ok(!after.entries.some(e=>e.reference===reference))
+      }
     }
   }
-  if(safety) console.log('A04-07 approve vs reject: ordered CAS 2/2, concurrent CAS 2/2, simultaneous approvals 2/2')
+  if(safety) console.log('A04-07 legacy hold: ordered CAS 2/2, concurrent CAS 2/2, simultaneous approvals blocked 2/2')
   else console.log('TC-005/006 approve vs reject: ordered CAS 2/2, concurrent CAS 4/4')
 }
 
@@ -256,7 +267,7 @@ async function main() {
   const connection={host,port:probe.address().port,user:'pk04',password:randomUUID(),database:'pk04'}
   probe.close()
   await once(probe,'close')
-  const args=['--no-defaults','--basedir='+base,'--datadir='+dir+'/data']
+  const args=['--no-defaults','--basedir='+base,'--tmpdir='+dir,'--datadir='+dir+'/data']
   let server,done,db
   try {
     execFileSync(base+'/bin/mariadb-install-db',[...args,'--skip-test-db','--auth-root-authentication-method=socket'])
