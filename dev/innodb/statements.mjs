@@ -24,6 +24,7 @@ async function protect(c,event) {
 export async function execute(c,statement,args) {
   if(statement.startsWith('INSERT INTO events(')) await protect(c,JSON.parse(args[4]))
   let sql=upserts.get(statement)??statement
+  if(statement.endsWith(' FOR UPDATE') && upserts.has(statement.slice(0,-11))) sql=upserts.get(statement.slice(0,-11))+' FOR UPDATE'
   if(statement.startsWith('INSERT OR REPLACE INTO dis_orders')) args.push(args[1])
   if(sql.includes(' ON CONFLICT(')) {
     const [insert]=sql.split(' ON CONFLICT(')

@@ -140,7 +140,7 @@ const districts = {
   FFB: ['82140', '82110', '82256', '85591'], PAF: ['85276'],
 }
 
-async function ensureReservationEvent(env, order, signal) {
+async function ensureReservationEvent(env, order, signal, wish) {
   const marker = 'google-events/' + order.reference
   const recorded = await env.BUCKET.get(marker)
   const {s, v, price} = order
@@ -191,7 +191,6 @@ async function ensureReservationEvent(env, order, signal) {
   // local inventory check below excludes only this submission's own hold.
   const days = await googleDays(env,s.slug,s.date,s.endDate,null,signal,{eventId:match?.id})
   if (days.size) return 'occupied'
-  if (await changeHold(env.BUCKET,order,true,signal) === 'occupied') return 'occupied'
   if (match) {
     // Never start a checkout against a manually matched or replaced event
     // that automatic settlement cannot subsequently verify and release.
@@ -199,6 +198,16 @@ async function ensureReservationEvent(env, order, signal) {
     if (owner && owner !== order.reference) return 'changed'
     if (match.id === id && owner !== order.reference) return 'changed'
     if (order.paymentMethod === 'direct' && match.id !== id) return 'changed'
+  }
+  signal.throwIfAborted()
+  if (env.beforeReservation) {
+    const result = await env.beforeReservation(order,wish,env.REVIEW?.clock)
+    if (!result?.ok) {
+      if (result?.code==='CONFLICT') return 'occupied'
+      throw Error('Bestand nicht bestätigt')
+    }
+  } else if (await changeHold(env.BUCKET,order,true,signal) === 'occupied') return 'occupied'
+  if (match) {
     await env.BUCKET.put(marker, match.id)
     return
   }

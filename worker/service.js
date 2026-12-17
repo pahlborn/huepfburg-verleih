@@ -131,6 +131,12 @@ async function api(request, env, termsText) {
   const url=new URL(request.url),path=url.pathname
   if(!env.BUCKET) return fail('Der Buchungsspeicher ist nicht verbunden.',503)
   const test=mode(env)==='test', prefix=test?'test/':'live/'
+  if(env.BUCKET.inventory) {
+    const {beforeReservation,releaseReservation}=env.BUCKET.inventory
+    if(!test || typeof beforeReservation!=='function' || typeof releaseReservation!=='function')
+      return fail('Bestandsprüfung nicht verfügbar.',503)
+    env={...env,beforeReservation,releaseReservation}
+  }
   const bookingCalendarId = resolveCalendarId(env,test)
   if (!bookingCalendarId) return fail('Kalenderkonfiguration prüfen.',503)
   env = {...env,bookingCalendarId}
@@ -205,7 +211,9 @@ async function api(request, env, termsText) {
   const owner=await hash(key),orderKey=prefix+'orders/'+owner
   let order=(await read(env.BUCKET,orderKey)).value
   const direct=data.paymentMethod==='direct'
-  const digest=await hash(JSON.stringify(direct ? [s,v,data.totalCents,'direct'] : [s,v,data.totalCents]))
+  const identity=direct ? [s,v,data.totalCents,'direct'] : [s,v,data.totalCents]
+  if(env.beforeReservation && Object.keys(wish).length) identity.push(Object.entries(wish).sort())
+  const digest=await hash(JSON.stringify(identity))
   const changed=()=>json({code:'KEY',message:'Dieser Vorgang wurde bereits mit anderen Angaben begonnen.'},409)
   if(order && (requestedInquiry || order.digest!==digest)) return changed()
   // An old reservation may be inspected or reconciled. A replay never
@@ -278,8 +286,11 @@ async function api(request, env, termsText) {
       if (order.review) return reviewReceipt(order)
       if (!direct && order.status === 'reserviert') return reservationReceipt(env,order)
       if (order.status !== 'ausstehend') return fail('Vorgang bereits abgeschlossen.',409)
-      if (!direct && test && env.REVIEW) review.initialize(order,env)
-      const result = await ensureReservationEvent(env, order, signal)
+      if (!direct && test && env.REVIEW) {
+        const config=env.beforeReservation?{...env.REVIEW,clock:{...env.REVIEW.clock,wishStart:wish.start}}:env.REVIEW
+        review.initialize(order,{...env,REVIEW:config})
+      }
+      const result = await ensureReservationEvent(env, order, signal, wish)
       if (result === 'occupied') return json({code:'availability',message:'Die Burg ist in diesem Zeitraum bereits belegt.'},409)
       if (result === 'changed') return fail('Diese Reservierung wurde im Kalender geändert oder aufgehoben. Bitte prüfen Sie den aktuellen Termin.',409)
       signal.throwIfAborted()

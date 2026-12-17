@@ -105,7 +105,8 @@ async function flush(ctx) {
     }
     if(r.deleted) {
       try {
-        await changeHold(env.BUCKET,order,false,signal)
+        if (env.releaseReservation) await env.releaseReservation(order)
+        else await changeHold(env.BUCKET,order,false,signal)
         order.status='aufgehoben'
         delete r.release
       } catch { /* Retry only the local release. */ }
