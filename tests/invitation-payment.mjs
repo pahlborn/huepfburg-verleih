@@ -1,4 +1,5 @@
 import safety from '../worker/safety.js'
+import ts from 'typescript'
 import {createHash} from 'node:crypto'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -8,12 +9,21 @@ import {runInNewContext} from 'node:vm'
 // Payment boundary only. The caller has already checked the invitation,
 // serialized first start and stored the order. No real network in this VM.
 const source = readFileSync(new URL('../worker/direct-payment.js',import.meta.url),'utf8')
+// Use the same rule as the packaged Worker in this provider-only VM.
+function compile(name,require) {
+  const text=readFileSync(new URL('../lib/'+name+'.ts',import.meta.url),'utf8')
+  const source=ts.transpileModule(text,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
+  const exports={}
+  runInNewContext(source,{exports,require})
+  return exports
+}
+const validation=compile('booking-validation',()=>compile('site-config'))
 function setup() {
   const origin='https://example.invalid'
   const order={test:true,reference:'TEST-'+crypto.randomUUID().toUpperCase(),castle:'Mini',
     paymentMethod:'invitation',review:{phase:'paying'},status:'reserviert',
-    price:{totalCents:16900,depositCents:10000},s:{date:'2027-06-01',endDate:'2027-06-01'},
-    v:{email:'a@example.invalid'},checkoutStartedAt:Date.now(),checkoutOrigin:origin}
+    price:{totalCents:16900,depositCents:10000},s:{date:'2027-06-01',endDate:'2027-06-01',extras:[]},
+    v:{email:'a@example.invalid',surface:'rasen'},checkoutStartedAt:Date.now(),checkoutOrigin:origin}
   order.digest=createHash('sha256').update(JSON.stringify([order.s,order.v,order.price.totalCents])).digest('hex')
   const owner='a'.repeat(64), key='test/orders/'+owner
   const records=new Map()
@@ -51,7 +61,7 @@ function setup() {
   function worker() {
     const module={exports:{}}
     runInNewContext(source,{module,Date,fetch,URL,Headers,AbortSignal,
-      require:name=>name==='safety'?safety:({changeHold:async(s,o,add)=>releases.push([o.reference,add])})})
+      require:name=>name==='@/lib/booking-validation'?validation:name==='safety'?safety:({changeHold:async(s,o,add)=>releases.push([o.reference,add])})})
     return module.exports
   }
   const check=(start=false)=>worker().invitationPayment(env,records.get(key).json(),owner,'demo',origin,updateCalendar,sendNotice,start)

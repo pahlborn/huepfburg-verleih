@@ -1,3 +1,4 @@
+import {legacyModule} from './legacy20.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
@@ -7,7 +8,7 @@ import {join} from 'node:path'
 import {openDispatch} from '../dev/disposition/service.mjs'
 import {received,seed,slot} from '../dev/disposition/examples.mjs'
 import {onlineCommand} from '../dev/disposition/booking.mjs'
-import {sample,submit} from '../dev/disposition/online.mjs'
+import {sample} from '../dev/disposition/online.mjs'
 
 function setup(t) {
   const dir=mkdtempSync(join(tmpdir(),'material16-'))
@@ -17,6 +18,8 @@ function setup(t) {
   const {run}=openDispatch(db,{now:()=>received})
   t.after(()=>{db.close();rmSync(dir,{recursive:true})})
   async function send(model,extras,options={},plan=slot) {
+    // Feed the old submission into the current BOM, safety and allocation checks.
+    const {submit}=await legacyModule('disposition/online')
     const payload=await sample(model,plan,extras,options)
     db.exec('BEGIN IMMEDIATE')
     try {

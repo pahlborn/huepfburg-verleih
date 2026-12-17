@@ -49,7 +49,7 @@ export async function openInnoDesk({socket=process.env.HB_DEV_SOCKET,actor='dev'
     if(closed) throw failure('STORAGE','Dienst geschlossen.')
     // A write preview can still execute SQL mutations before rollback.
     const readOnly=method==='stock' ? input?.action==='read' :
-      ['read','history','list','calendar','availability'].includes(input?.action)
+      ['read','history','list','calendar','availability','inquiry','inquiries'].includes(input?.action)
     const c=await (readOnly ? readConnection(socket) : connection(socket))
     let committing=false
     try {

@@ -1,3 +1,4 @@
+import {legacyModule} from './legacy20.mjs'
 // #62 · open online wishes through Worker, dispatch, warehouse and effects.
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -193,10 +194,12 @@ test('Offener Checkout bleibt geschützt, auch bei Planung und Storno',async t=>
 })
 
 test('Ballast bleibt gesperrt, Eigenabsicherung muss separat geprüft werden',async t=>{
-  const {run}=setup(t)
+  const {run,path}=setup(t)
   const options={surface:'hartflaeche'}
-  await run({action:'online',payload:await sample('P',slot,['safety-set-2'],options)},'BOM')
-  const {order:{ref}}=await run({action:'online',payload:await sample('P',slot,[],options)})
+  await run({action:'online',payload:await sample('P',slot,['safety-set-2'],options)},'RESELECT')
+  const old=(await legacyModule('disposition/desk')).openDesk(path,{now:()=>received})
+  const {order:{ref}}=await old.run({action:'online',payload:await sample('P',slot,[],options)})
+  old.close()
   await run(plan(ref,slot))
   await run({action:'confirm',ref,version:2,key:'confirm'},'CONFLICT')
   await run({action:'verify',ref,version:2,key:'proof',safety:true,site:'DEV',model:'P',reason:'Nachweis'})

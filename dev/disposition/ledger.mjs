@@ -21,6 +21,7 @@ export function ledger(db) {
   return function project(o,action) {
     const {ref,version,source,model,status,rejected,slot,clock,originalClock,lines,notices}=o
     const event={ref,version,source,model,status,rejected,slot,receivedAt:clock.receivedAt,dueAt:o.dueAt}
+    if(o.inquiryRef) event.inquiryRef=o.inquiryRef
     if(o.wish) Object.assign(event,{wish:o.wish,pendingPlan:o.pendingPlan,hold:o.hold})
     const items=lines.map(({id,part,held,issued,returned,checked,cleared})=>({id,part,held,issued,returned,checked,cleared}))
     const record={...event,clock,originalClock,items,bom:o.bom,own:o.own,safety:o.safety}

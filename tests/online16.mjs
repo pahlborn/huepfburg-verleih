@@ -97,6 +97,15 @@ for (const [surface,timeSlot,expected] of [
 ]) test('TEL-01 · '+surface+' · '+timeSlot,async t=>{
   const {book,rows}=fixture(t)
   const p=await sample('M',slot,[],{surface,timeSlot,paymentMethod:surface==='hartflaeche'?'direct':'reserve'})
+  if(surface!=='rasen'){
+    await assert.rejects(book(p),{code:'RESELECT'})
+    p.paymentMethod='inquiry'
+    const {receipt}=await book(p,assert.fail,instant('2027-06-08T10:00'))
+    assert.equal(receipt.inquiry,true)
+    assert.equal(rows('dev/mail/').length,2)
+    assert.deepEqual(rows('test/orders/'),[])
+    return
+  }
   const {receipt,orderKey}=await book(p,()=>{},instant('2027-06-08T10:00'))
   assert.equal(receipt.callRequested,expected)
   assert.equal(rows(orderKey)[0].review.clock.short,expected)

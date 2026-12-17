@@ -29,10 +29,11 @@ const modules={}
 for(const name of ['dates','site-config','castles','booking-rules','booking-validation','pricing','extras','holidays']){
   modules['@/lib/'+name]=ts.transpileModule(fs.readFileSync('lib/'+name+'.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
 }
+modules['@/lib/booking-time']=ts.transpileModule(fs.readFileSync('lib/booking-time.mjs','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
 modules['google-calendar']=fs.readFileSync('worker/google-calendar.js','utf8')
 modules.pdf=fs.readFileSync('worker/pdf.js','utf8')
 modules['direct-payment']=fs.readFileSync('worker/direct-payment.js','utf8')
-for(const name of ['safety','review','review-clock','review-pages','reminder-calendar'])
+for(const name of ['inquiry','safety','review','review-clock','review-pages','reminder-calendar'])
   modules[name]=fs.readFileSync('worker/'+name+'.js','utf8')
 modules.booking=fs.readFileSync('worker/service.js','utf8')
 const factories=Object.entries(modules).map(([k,v])=>JSON.stringify(k)+':(module,exports,require)=>{'+v+'\n}').join(',\n')

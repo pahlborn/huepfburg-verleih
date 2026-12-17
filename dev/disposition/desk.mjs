@@ -1,3 +1,4 @@
+import {inquiries,inquiryView} from './inquiries.mjs'
 import {createHash} from 'node:crypto'
 import {ledger} from './ledger.mjs'
 import {submit,entryClock,lastBookable} from './online.mjs'
@@ -53,6 +54,13 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
     return next
   }
 
+  function present(o) {
+    const order=decorate(o)
+    if(order.source==='inquiry' && !rights.includes('plan') && order.safety)
+      order.safety={surface:order.surface,verified:order.safety.verified}
+    return order
+  }
+
   async function handle(c) {
     check(rights.includes('read'),'Keine Berechtigung.','DENIED')
     const {action,from,to}=c
@@ -89,10 +97,15 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
         const span=interval(o)
         return overlap(span.from,span.to,from,to) ||
           (span.to<=from && o.lines.some(l=>l.issued>l.cleared))
-      }).map(decorate)
+      }).map(present)
       const blocks=db.prepare('SELECT body FROM dis_blocks ORDER BY ref').all()
         .map(row=>JSON.parse(row.body)).filter(b=>overlap(b.from,b.to,from,to))
       return {orders,blocks}
+    }
+    if(['inquiry','inquiries','declineInquiry','convertInquiry'].includes(action)) {
+      const result=inquiries(db,dispatch,project,c,rights,actor,at)
+      if(result.order) result.order=decorate(result.order)
+      return result
     }
     if(action==='online') {
       check(rights.includes('plan'),'Keine Berechtigung.','DENIED')
@@ -109,9 +122,14 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
         if(payload.wish?.start!==undefined) check(typeof payload.wish.start==="string" && /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(payload.wish.start),"Wunschzeit prüfen.")
         const result=await submit(db,payload,worker=>{
           const command=onlineCommand(worker,slot,payload.wish)
-          dispatch.run({...command,r02:true,source:'online',workerClock:entryClock(worker,at,slot)})
+          const held=dispatch.run({...command,r02:true,source:'online',workerClock:entryClock(worker,at,slot)})
+          if(worker.paymentMethod==='direct') check(!held.conflict,'Übergabe vor Direktzahlung klären.','CONFLICT')
         },at)
         receipt=result.receipt
+        if(receipt.inquiry) {
+          check(slot==null,'Anfrage ohne festen Zeitplan absenden.')
+          return {inquiry:inquiryView(result.inquiry),receipt}
+        }
         db.prepare('INSERT INTO web_receipts VALUES (?,?,?)').run(payload.key,digest,JSON.stringify(receipt))
       }
       const order=decorate(dispatch.run({action:'read',ref:receipt.reference}))
@@ -128,11 +146,16 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
     const replay=typeof c.key==='string' && db.prepare('SELECT 1 FROM dis_keys WHERE id=?').get(c.key)
     const result=dispatch.run(c)
     if(action==='block'||action==='unblock') return {block:result}
-    if(action==='history') return {history:result}
-    if(action==='list') return {orders:result.map(decorate)}
-    const order=decorate(result)
-    if(action!=='read' && !replay) project(order,action)
-    return {order}
+    if(action==='history') {
+      if(!rights.includes('plan') && result.some(e=>e.after?.source==='inquiry'))
+        return {history:result.map(({at,request,after})=>({at,request:{action:request.action},
+          after:{version:after?.version,status:after?.status}}))}
+      return {history:result}
+    }
+    if(action==='list') return {orders:result.map(present)}
+    // Authorization narrows the response, never the persisted projection.
+    if(action!=='read' && !replay) project(decorate(result),action)
+    return {order:present(result)}
   }
 
   async function run(input) {

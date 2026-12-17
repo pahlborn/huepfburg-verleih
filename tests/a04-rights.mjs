@@ -7,7 +7,7 @@ async function request(t) {
   const f=await reviewFixture(t)
   f.order.values.surface='hartflaeche'
   f.order.values.notes='Eigene Absicherung telefonisch besprochen.'
-  const {reference}=await (await f.book(f.order)).json()
+  const {reference}=await (await f.legacyBook(f.order)).json()
   assert.ok(reference)
   const item=async()=> (await (await f.admin()).json()).items.find(i=>i.reference===reference)
   const proof=async()=>{
@@ -55,11 +55,12 @@ test('A04-03 · Leserecht, Bearbeiterwechsel und veraltete Bestätigung', async 
   assert.equal(f.posts.length,0)
 })
 
-test('A04-03/07 · serverseitiger Nachweis, eine Einladung und expliziter Zahlungsstart', async t=>{
+test('A04-03/07 · vorheriger Prüfnachweis und Altlink bleiben dokumentiert, kein neuer Start', async t=>{
   const f=await request(t)
   const proof=await f.proof()
   const before=Date.now()
-  assert.equal((await f.approve({...proof,actor:'viewer',at:1})).status,200)
+  assert.equal((await f.approve(proof)).status,409)
+  assert.equal((await f.legacyAdmin('approve',f.reference,f.adminKey,{...proof,actor:'viewer',at:1})).status,200)
   const after=Date.now()
   await f.restart()
   assert.equal((await f.approve(proof)).status,409)
@@ -71,29 +72,21 @@ test('A04-03/07 · serverseitiger Nachweis, eine Einladung und expliziter Zahlun
   assert.equal(safety.selection,proof.selection)
   assert.equal(f.invitations().length,1)
   const token=f.token()
-  const info=await (await f.invite('status',token)).json()
-  assert.equal(info.phase,'approved')
-  assert.equal(info.safety,undefined)
+  for(const action of ['status','start']) {
+    const denied=await f.invite(action,token)
+    assert.equal(denied.status,409)
+    assert.match((await denied.json()).message,/keine Zahlung/)
+  }
   assert.equal(f.posts.length,0)
-  assert.ok((await (await f.invite('start',token)).json()).checkout)
-  await f.restart()
-  await f.invite('start',token)
-  assert.equal(f.posts.length,1)
-  f.payments[0].status='paid'
-  await f.webhook()
-  await f.webhook()
-  await f.tick()
-  assert.equal(f.orders()[0].status,'gebucht')
-  assert.equal(f.orders()[0].paymentDone,true)
+  assert.equal(f.orders()[0].status,'reserviert')
   assert.equal(f.events.length,1)
-  assert.match(f.events[0].summary,/GEBUCHT/)
-  assert.equal(f.mails.length,5)
+  assert.deepEqual((await f.holds()).map(h=>h.reference),[f.reference])
 })
 
 test('A04-04 · Ablehnung löst nur eigene Belegung und versendet genau eine Absage', async t=>{
   const f=await request(t)
   const date=day(45)
-  const other=await (await f.book({...f.order,key:randomUUID(),selection:{...f.order.selection,date,endDate:date}})).json()
+  const other=await (await f.legacyBook({...f.order,key:randomUUID(),selection:{...f.order.selection,date,endDate:date}})).json()
   assert.ok(other.reference && other.reference!==f.reference)
   const kept=(await f.holds()).filter(h=>h.reference===other.reference)
   assert.equal(kept.length,1)
@@ -112,7 +105,7 @@ test('A04-04 · Ablehnung löst nur eigene Belegung und versendet genau eine Abs
 
 test('A04-07 · bestehende Einladung ohne Prüfnachweis nach Neustart', async t=>{
   const f=await request(t)
-  assert.equal((await f.approve(await f.proof())).status,200)
+  assert.equal((await f.legacyAdmin('approve',f.reference,f.adminKey,await f.proof())).status,200)
   const old=f.token()
   const [{owner,order}]=await f.env.BUCKET.reviews()
   delete order.review.safety
@@ -136,7 +129,7 @@ test('A04-07 · bestehende Einladung ohne Prüfnachweis nach Neustart', async t=
 test('A04-07 · offene Versandwiederholung ohne Prüfnachweis', async t=>{
   const f=await request(t)
   f.faults.smtp={to:f.order.values.email,error:{responseCode:451}}
-  assert.equal((await f.approve(await f.proof())).status,200)
+  assert.equal((await f.legacyAdmin('approve',f.reference,f.adminKey,await f.proof())).status,200)
   assert.equal(f.invitations().length,0)
   const [{owner,order}]=await f.env.BUCKET.reviews()
   assert.ok(order.review.outbox.some(e=>e.kind==='invite'))

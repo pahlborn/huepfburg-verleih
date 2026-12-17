@@ -136,7 +136,14 @@ export async function submit(db,payload,accept,now) {
   if(conflict) throw conflict
   const body=await response.json()
   if(!response.ok) throw Object.assign(Error(body.message),{status:response.status,
-    code:response.status===409?'CONFLICT':response.status<500?'INVALID':'WORKER'})
+    code:response.status===409 ? (['KEY','RESELECT'].includes(body.code)?body.code:'CONFLICT')
+      : response.status<500?'INVALID':'WORKER'})
+  if(body.inquiry===true) {
+    const key='test/inquiries/'+createHash('sha256').update(payload.key).digest('hex')
+    const record=read(db,key)
+    check(record?.reference===body.reference && record.test===true,'Eingangsbeleg fehlt.','STORAGE')
+    return {receipt:body,reference:record.reference,inquiry:record}
+  }
   const orderKey='test/orders/'+createHash('sha256').update(payload.key).digest('hex')
   const {reference}=read(db,orderKey)
   const receipt={reference,test:true,callRequested:body.callRequested===true,

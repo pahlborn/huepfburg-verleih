@@ -31,7 +31,7 @@ export const siteConfig = {
   contact: {
     /** Freundlicher Hinweis, dass online gebucht wird. Telefon ist für Fragen da, nicht für Buchungen. */
     bookingNote:
-      'Gebucht wird bequem online: Sie sehen freie Termine und den Preis sofort, und Ihr Termin ist mit der Buchung fest reserviert. Für Fragen sind wir gerne telefonisch oder per E-Mail für Sie da.',
+      'Freie Termine und Mietpreise ansehen, online buchen oder unverbindlich anfragen. Für Fragen sind wir gerne telefonisch oder per E-Mail für Sie da.',
     phone: '0000 000000',
     phoneHref: 'tel:+490000000000',
     email: 'info@hüpfburg-verleih-ahlborn.de',
@@ -73,6 +73,8 @@ export const siteConfig = {
   surfaces: [
     { value: 'rasen', label: 'Rasen / Wiese' },
     { value: 'hartflaeche', label: 'Hartfläche (Pflaster, Beton, Asphalt)' },
+    { value: 'halle', label: 'Halle / Innenraum' },
+    { value: 'unklar', label: 'Ich bin mir noch nicht sicher' },
     { value: 'sonstiges', label: 'Anderer Untergrund (bitte unten beschreiben)' },
   ],
 

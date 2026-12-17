@@ -1,3 +1,4 @@
+import {legacySite} from './legacy20.mjs'
 import assert from 'node:assert/strict'
 import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
@@ -131,6 +132,8 @@ export async function fixture(t) {
     surface:'rasen',notes:'',termsAccepted:true,privacyAccepted:true}
   const order={key:randomUUID(),selection:{slug:'mini-zirkus',fulfilment:'pickup',date:day(30),
     endDate:day(30),extras:[]},values,totalCents:16900,paymentMethod:'direct'}
+  const legacyRequest=async req=>(await legacySite()).fetch(req,env)
+  const legacyBook=data=>legacyRequest(new Request(origin+'/api/bestellen',{method:'POST',headers:{Origin:origin},body:JSON.stringify(data)}))
   const book=data=>call('/api/bestellen',data)
   const status=async (data=order)=>{
     const response=await call('/api/mollie/status?vorgang='+data.key)
@@ -159,7 +162,7 @@ export async function fixture(t) {
     assert.equal(new Set(mails.map(m=>m.messageId)).size,2)
     assert.deepEqual(await queue(),[])
   }
-  return {request:req=>site.fetch(req,env),call,book,order,dates,env,restart,status,webhook,orders,queue,checkPaid,events,payments,posts,mails,attempts,faults}
+  return {legacyBook,legacyRequest,request:req=>site.fetch(req,env),call,book,order,dates,env,restart,status,webhook,orders,queue,checkPaid,events,payments,posts,mails,attempts,faults}
 }
 
 export async function reviewFixture(t) {
@@ -175,13 +178,15 @@ export async function reviewFixture(t) {
   }
   f.env.reviewCalendar=async(_env,o,e)=>{if(f.faults.reminder) throw Error('Kalender'); reminders.set(o.reference+e.id,e)}
   f.order.paymentMethod='reserve'
-  const post=(route,data,key)=>f.request(new Request(origin+'/api/'+route,{
+  const post=(route,data,key,request=f.request)=>request(new Request(origin+'/api/'+route,{
     method:'POST',headers:{Origin:origin,'Content-Type':'application/json',...(key?{'X-Review-Key':key}:{})},body:JSON.stringify(data)
   }))
   const admin=(action='list',reference,key=adminKey,extra={})=>post('review',{action,reference,...extra},key)
+  const legacyAdmin=(action='list',reference,key=adminKey,extra={})=>post('review',{action,reference,...extra},key,f.legacyRequest)
+  const legacyInvite=(action,token)=>post('invite',{action,token},undefined,f.legacyRequest)
   const invite=(action,token)=>post('invite',{action,token})
   const tick=()=>f.request(new Request(origin+'/api/review-tick',{method:'POST'}))
   f.env.reviewTick=true
   const token=()=>f.mails.findLast(m=>m.text.includes('/api/einladung#'))?.text.match(/einladung#([^\s]+)/)?.[1]
-  return {...f,adminKey,viewerKey,admin,invite,tick,token,reminders}
+  return {...f,legacyAdmin,legacyInvite,adminKey,viewerKey,admin,invite,tick,token,reminders}
 }

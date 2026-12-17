@@ -107,7 +107,7 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
       clock:c.workerClock?structuredClone(c.workerClock):newClock(c.slot,at),weekends:{},accessories:'open',kit:false,lines:[],notices:[]}:structuredClone(previous)
     if(create && c.r02) {
       o.source=c.source??'phone'
-      if(o.source==='online' && c.wish) {
+      if((o.source==='online' || o.source==='inquiry') && c.wish) {
         o.wish=c.wish
         o.delivery=c.wish.delivery
         o.pendingPlan=!o.slot
@@ -133,7 +133,8 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
         o.noise=c.noise
       }
       if (c.surface!==undefined) {
-        check(['rasen','hartflaeche','sonstiges'].includes(c.surface) &&
+        check((['rasen','hartflaeche','sonstiges'].includes(c.surface) ||
+          o.source==='inquiry' && ['halle','unklar'].includes(c.surface)) &&
           (!o.surface || o.surface===c.surface),'Untergrund erneut prüfen.')
         o.surface=c.surface
         if (o.surface!=='rasen') o.safety={surface:o.surface,verified:false}
@@ -154,6 +155,13 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
         if(o.mats==null) o.accessories='kit'
       }
       assign(o,getCap(o),config,c.kit===true)
+      if (create && o.source==='inquiry') {
+        check(c.verified===true && text(c.inquiryRef) && text(c.site) && text(c.reason) && text(c.alternative),
+          'Eignungsnachweis zur Anfrage fehlt.')
+        o.inquiryRef=c.inquiryRef
+        o.safety={surface:o.surface,verified:true,site:c.site,model:o.model,by:actor,
+          reason:c.reason,alternative:c.alternative,at}
+      }
       if (o.fan) delete o.proposal
     } else if (action==='plan') {
       check(o.source==='online' && o.wish && c.slot && text(c.reason),

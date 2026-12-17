@@ -1,3 +1,4 @@
+import {legacyModule} from './legacy20.mjs'
 // #55 · packaged POST /api/bestellen through openDesk, no adapter shortcut.
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -61,10 +62,14 @@ for(const model of ['M','P','C']) for(const delivery of [false,true]) {
   })
 }
 
-test('A04 · Eigenabsicherung lenkt Sofortzahlung in Prüfung und verhindert vorzeitige Bestätigung',async t=>{
-  const {run,rows}=setup(t)
+test('A04 · alte Eigenabsicherung bleibt geschützt, neuer Direktwunsch erfordert Neuauswahl',async t=>{
+  const {run,rows,path}=setup(t)
   const payload=await sample('P',slot,[],{surface:'hartflaeche',paymentMethod:'direct'})
-  const {order}=await run({action:'online',payload,slot})
+  await run({action:'online',payload,slot},'RESELECT')
+  assert.deepEqual(rows('test/orders/'),[])
+  const old=(await legacyModule('disposition/desk')).openDesk(path,{now:()=>received})
+  const {order}=await old.run({action:'online',payload,slot})
+  old.close()
   const {ref,version}=order
   assert.equal(order.safety.verified,false)
   assert.equal(rows('dev/payment/').length,0)
@@ -79,7 +84,7 @@ test('A04 · Eigenabsicherung lenkt Sofortzahlung in Prüfung und verhindert vor
 test('Ungeklärter Ballast bei Set 2 stoppt Auftrag, Bestandsbindung und Folgeaufträge',async t=>{
   const {run,rows,calendar}=setup(t)
   const payload=await sample('M',slot,['safety-set-2'],{surface:'hartflaeche'})
-  await run({action:'online',payload,slot},'BOM')
+  await run({action:'online',payload,slot},'RESELECT')
   assert.deepEqual(await calendar(slot),[])
   for(const key of ['test/orders/','test/holds/','dev/']) assert.deepEqual(rows(key),[])
 })

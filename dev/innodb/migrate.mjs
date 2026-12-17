@@ -130,9 +130,26 @@ function validate(data) {
     receipts.set('test/orders/'+createHash('sha256').update(id).digest('hex'),receipt.reference)
   }
   check(!pending.size,'Eingangsbeleg fehlt.')
-  const objects=new Set(data.booking_objects.map(([key])=>key))
+  const converted=new Set([...orders.keys()].filter(ref=>orders.get(ref).source==='inquiry'))
+  const objects=new Map(data.booking_objects.map(([key,body])=>[key,body]))
+  const requests=new Set()
   for(const [key,body] of data.booking_objects) {
     check(['test/','dev/','google-events/TEST-','submission-lock/test/','terms/'].some(prefix=>key.startsWith(prefix)),'Nur synthetische DEV-Objekte übernehmen.')
+    if(key.startsWith('test/inquiries/')) {
+      const o=JSON.parse(body),id=key.slice('test/inquiries/'.length)
+      const route=objects.get('test/routes/'+id)
+      check(/^[0-9a-f]{64}$/.test(id) && o.test===true && o.reference?.startsWith('TEST-') &&
+        !requests.has(o.reference) && !orders.has(o.reference) && !objects.has('test/orders/'+id) &&
+        route && JSON.parse(route).kind==='inquiry' &&
+        ['open','declined','converted'].includes(o.status) && o.version===(o.status==='open'?1:2) &&
+        ['customer','operator'].every(role=>objects.has('dev/mail/'+o.reference+'/'+role)),
+        'Anfrage oder Eingangsbelege unvollständig.')
+      requests.add(o.reference)
+      if(o.status==='converted') {
+        check(converted.delete(o.orderRef) && orders.get(o.orderRef).inquiryRef===o.reference,
+          'Übernommene Anfrage ohne zugehörige Vormerkung.')
+      } else check(!o.orderRef,'Unerwartete Vormerkung zur Anfrage.')
+    }
     if(key.startsWith('test/orders/')) {
       const o=JSON.parse(body)
       const order=orders.get(o.reference)
@@ -144,6 +161,7 @@ function validate(data) {
     }
   }
   check(!receipts.size,'Onlineauftrag fehlt.')
+  check(!converted.size,'Ursprungsanfrage fehlt.')
 }
 
 export async function importFixture(c,path) {

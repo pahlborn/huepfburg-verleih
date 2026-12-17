@@ -24,6 +24,7 @@ export interface BookingFormValues {
   city: string
   timeSlot: string
   surface: string
+  anchoringUnclear?: boolean
   notes: string
   termsAccepted: boolean
   privacyAccepted: boolean
@@ -93,4 +94,15 @@ export function validateBookingForm(values: BookingFormValues, fulfilment?: stri
   if (!values.privacyAccepted) errors.privacyAccepted = 'Bitte bestätigen Sie die Datenschutzerklärung.'
 
   return errors
+}
+
+// Both form and server classify the actual selection. No price or availability
+// guarantee follows from this decision. Invalid inputs still need validation.
+export function requiresInquiry(
+  values: Pick<BookingFormValues, 'surface' | 'anchoringUnclear'>,
+  extras: readonly string[],
+): boolean {
+  return values.surface !== 'rasen' ||
+    (values.anchoringUnclear !== undefined && values.anchoringUnclear !== false) ||
+    !(extras.length === 0 || (extras.length === 1 && extras[0] === 'safety-set-1'))
 }
