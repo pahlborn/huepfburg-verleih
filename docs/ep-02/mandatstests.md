@@ -16,6 +16,20 @@ Der Katalog ergänzt den [Entwurf #28](https://github.com/pahlborn/huepfburg-ver
 | PK-14/23 | A beenden und Einzug über A versuchen | Widerruf 204, Einzug 422, B blieb gültig. Barvermerk und Quittung offen. |
 | PK-24 | Über B später einziehen, anschließend B beenden | Testzahlung bezahlt, Zuordnung bestätigt, danach keine Mandate gelistet. Integrierte Übergabe offen. |
 
+## Rechnungslinks M22 und M23
+
+**16.12.2026 · 18:56–19:00 MEZ · Atlas1-F** · Grundlage war der [Testkatalog ea8f8e3](https://github.com/pahlborn/huepfburg-verleih/blob/ea8f8e3ac0ec10238e767bbea4d954a759cde173/docs/ep-02/mandatstests.md). Separater Test mit synthetischen Rechnungen, Mollie Payment Links API und Pay by Bank im Testmodus. Alle drei bestätigten Zahlungen waren Einmalzahlungen ohne Mandat. Die Zuordnung wurde über die Zahlungsliste des jeweiligen Links und den Einzelabruf der Zahlung geprüft.
+
+| Fall | Beobachtung im Mollie-Testmodus |
+|---|---|
+| M22 · A · 35 € | Zwei gleichzeitige Aufrufe ergaben einen offenen Vorgang und eine Fehlermeldung im zweiten Tab. Erst nach Bestätigung meldete die API einmal `paid`. Beim erneuten Öffnen erschien der Bezahlt-Hinweis. B blieb unverändert. |
+| M23 · B · 60 € | Der ursprüngliche Link lief ohne Zahlung ab. Mollie sperrte ihn. Nach lokal angenommener Teilzahlung von 20 € wurde für dieselbe Rechnungsreferenz ein neuer Link über 40 € erstellt. Nach Auswahl von „Failed“ blieb der API-Status `open`. Erneutes Öffnen und anschließender Erfolg behielten dieselbe Zahlungs-ID. Danach erschien der Bezahlt-Hinweis. |
+| M23 · C · 12 € | Die API meldete `pending`. Beim erneuten Öffnen blieb die Zahlungs-ID gleich. Der im Simulator nachgestellte späte Erfolg ergab genau einmal `paid`. |
+
+**Folgerung für SM-M10 und SM-M11.** Bei parallelen Klicks den Status erneut abrufen. Bei `open` keinen Ersatz erzeugen. Bei `pending` oder unklarem Status weitere Zahlungsstarts sperren und den Anbieterstatus abgleichen. Ersatz erst nach sicherer Entwertung, Ausschluss offener Vorgänge und Prüfung des Restbetrags. Bei Saldo null keinen neuen Link anbieten.
+
+**Nur lokal simuliert** wurden Versandfehler und Wiederzustellung, doppelte Statusmeldungen in wechselnder Reihenfolge, falsche Referenz, falscher Betrag oder falsche Währung, Salden und Mehrzahlung. Die integrierte Abnahme von M22/M23 und SM-M10/11 bleibt offen. Sie umfasst insbesondere Rechnungsversand, echte Webhooks und Rückkehr, dauerhafte einmalige Verbuchung, parallele Aufrufe und Ersatz nach endgültigem Fehlschlag.
+
 ## Abnahmekatalog
 
 Priorisierungsvorschlag für [#57](https://github.com/pahlborn/huepfburg-verleih/issues/57) – M11 und M16 mittel, übrige Fälle hoch. Bei allen Rechnungsfällen auch mit einem technisch gültigen Mandat prüfen. Erwartet werden null Mandatseinzüge und eine aktive Zahlungsbestätigung durch den Kunden über einen eigenen Link pro Rechnung. M17-R in #57 bleibt als rechtliche Prüfung von Anspruch, Höhe und Zustimmung offen.
