@@ -61,6 +61,8 @@ async function call(command,writing=false){
 async function load(date,ref,notice=''){
   const id=++sequence
   main.inert=true
+  const toolbar=document.querySelector('header .actions')
+  for(const button of toolbar.querySelectorAll('button'))button.disabled=true
   try{
     const base=date||dayOf(Date.now())
     const first=shift(base,-((new Date(base+'T12:00Z').getUTCDay()+6)%7))
@@ -84,7 +86,12 @@ async function load(date,ref,notice=''){
     dialog.close()
     main.innerHTML=`<section class="panel"><h1>Disposition</h1><p role="alert">${esc(notice)} ${esc(e.message)}</p>
       <button data-reload>Erneut laden</button></section>`
-  }finally{if(id===sequence)main.inert=false}
+   }finally{
+    if(id===sequence){
+      main.inert=false
+      for(const button of toolbar.querySelectorAll('button'))button.disabled=!state&&button.hasAttribute('data-times')
+    }
+  }
 }
 function back(){if(!order)return close();details();dialog.querySelector('[data-do="'+lastAction+'"]')?.focus()}
 function api(){return {rights:state.rights,show,error,back,save,preview:async cmd=>
@@ -106,8 +113,8 @@ async function save(input,retry=false){
     if(!result.order&&!result.block)throw Object.assign(Error(),{code:'UNKNOWN'})
     unresolved=null;sessionStorage.removeItem(pendingKey)
     const conflicts=result.block?.conflicts
-    const note=cmd.action==='plan'?'Zeitplan gespeichert. Die Buchung ist noch nicht bestätigt.':conflicts?.length?'Sperre gespeichert. Konflikt mit '+conflicts.join(', '):
-      retry?'Stand abgeglichen.':'Gespeichert.'
+    const note=retry?'Stand abgeglichen.':cmd.action==='plan'?'Zeitplan gespeichert. Die Buchung ist noch nicht bestätigt.':conflicts?.length?'Sperre gespeichert. Konflikt mit '+conflicts.join(', '):
+      'Gespeichert.'
     const next=result.order
     dialog.inert=false
     await load(next?(next.slot?dayOf(next.slot.party):next.wish?.date??day):cmd.from?dayOf(cmd.from):day,next?.ref,note)
@@ -133,7 +140,7 @@ function requested(o){
     (o.status==='held'?'<br>Vor der Bestätigung mit dem Kundenwunsch abgleichen.':'')+'</p>':'')+surface
   return `${wishInfo(w)}${surface}
     ${s?`<p><b>${o.status==='booked'?'Bestätigter Termin':'Zeitplan'}</b> · ${planned}<br>${s.collection?'Abholung beim Kunden':'Rückgabe'} · ${stamp(s.end)}${s.collection?' bis '+stamp(s.end+7200000):''}
-      ${o.status==='held'?'<br>Termin abgestimmt. Die Buchung ist noch nicht bestätigt.':''}</p>`:
+      ${o.status==='held'?'<br>Vor der Bestätigung mit dem Kundenwunsch abgleichen. Die Buchung ist noch nicht bestätigt.':''}</p>`:
       o.status==='held'?'<p class="notice"><strong>Termin offen</strong> · Bitte beide Übergaben abstimmen. Das Material ist vorläufig vorgemerkt. Eine Zusage steht aus.</p>':'<p>Kein Termin vereinbart.</p>'}`
 }
 function details(note=''){

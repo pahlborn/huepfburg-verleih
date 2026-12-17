@@ -41,7 +41,7 @@ def process(args, env):
 
 @contextmanager
 def database(engine, folder):
-    env = dict(os.environ, HB_MATS='12')
+    env = dict(os.environ, HB_MATS='12', HB_DEV_OFFERS=str(folder / 'offers.json'))
     env.pop('HB_DEV_SOCKET', None)
     if engine == 'innodb':
         with process(['dev/innodb/local.mjs'], env) as stream:
@@ -77,6 +77,19 @@ def act(locator, mobile):
         locator.press('Space' if locator.get_attribute('type') == 'checkbox' else 'Enter')
 
 
+def configure(browser, url):
+    page = browser.new_page(timezone_id='Europe/Berlin')
+    page.goto(url)
+    expect(page.locator('.calendar')).to_be_visible()
+    act(page.locator('[data-times]'), False)
+    dialog = page.locator('dialog[open]')
+    for key, value in dict(pickup='09:00', back='19:00', delivery='09:00', collection='17:00').items():
+        dialog.locator(f'[name={key}]').fill(value)
+    act(dialog.locator('form button.primary'), False)
+    expect(dialog.locator('[role=status]')).to_contain_text('Gespeichert')
+    page.close()
+
+
 def customer(page, origin, day, slug, mobile, wish):
     page.clock.set_fixed_time(datetime.fromisoformat(NOW))
     page.goto(f'{origin}/huepfburgen/{slug}/?datum={day}#buchung')
@@ -90,7 +103,14 @@ def customer(page, origin, day, slug, mobile, wish):
     page.locator('[name=timeSlot]').select_option('vormittag')
     page.locator('[name=surface]').select_option('rasen')
     for key, value in wish.items():
-        page.locator(f'input[name=wish-{key}]').fill(value)
+        field = page.locator(f'input[name=wish-{key}]')
+        if slug == 'partyburg' and key != 'party':
+            offered = field.locator('..').get_by_role('button', name=value)
+            act(offered, mobile)
+            expect(offered).to_have_attribute('aria-pressed', 'true')
+        else:
+            field.fill(value)
+        expect(field).to_have_value(value)
     for field in ['termsAccepted', 'privacyAccepted']:
         page.locator('#field-' + field).check()
     submit = page.locator('aside button[type=submit]')
@@ -104,7 +124,13 @@ def customer(page, origin, day, slug, mobile, wish):
     assert req['selection']['date'] == day and req['selection']['extras'] == ['safety-set-1']
     assert all(req['wish'][k] == v for k, v in wish.items())
     ref = result.json()['reference']
-    expect(page.locator('#bestaetigt').locator('..')).to_contain_text(ref)
+    receipt = page.locator('#bestaetigt').locator('..')
+    expect(receipt).to_contain_text(ref)
+    expect(receipt).to_contain_text('keine Buchungsbestätigung')
+    for key, value in wish.items():
+        expect(receipt).to_contain_text(value)
+        if mobile and key != 'party':
+            expect(receipt).to_contain_text(value+'–'+str(int(value[:2])+2)+value[2:])
     return ref
 
 
@@ -345,6 +371,7 @@ def run(engine):
         print(engine, browser.version, subprocess.check_output([NODE, '-v'], text=True).strip(), flush=True)
         cases = []
         with server(db) as (url, shop):
+            configure(browser, url)
             for i, (model, slug) in enumerate(zip('MPC', ['mini-zirkus', 'partyburg', 'clown-standard'])):
                 for delivery in (False, True):
                     day = '2027-06-' + str(10 + 7*i + int(delivery))
