@@ -99,7 +99,7 @@ const account=JSON.stringify({client_email:'sentinel@example.invalid',private_ke
 // adapter and the entire order path are exercised by the built booking Worker.
 function customer(t,f,{loseCalendarReply=false}={}) {
   t.mock.timers.enable({apis:['Date'],now:received})
-  const events=[],payments=[],calls=[]
+  const events=[],payments=[],calls=[],mails=[],faults={}
   t.mock.method(globalThis,'fetch',async (target,init={})=>{
     const url=new URL(target)
     if(url.href==='https://oauth2.googleapis.com/token') return Response.json({access_token:'dummy',expires_in:3600})
@@ -122,7 +122,8 @@ function customer(t,f,{loseCalendarReply=false}={}) {
         }
         return Response.json(event)
       }
-      return Response.json({accessRole:'writer',items:events})
+      if(faults.calendarRead) return new Response(null,{status:503})
+      return Response.json({accessRole:'writer',items:faults.stale?[]:events})
     }
     if(url.href==='https://api.mollie.com/v2/payments' && init.method==='POST'){
       const body=JSON.parse(init.body)
@@ -136,7 +137,7 @@ function customer(t,f,{loseCalendarReply=false}={}) {
   function environment(adapter) {
     return {GOOGLE_TEST_CALENDAR_ID:'synthetic-only@group.calendar.google.com',
       GOOGLE_CALENDAR_SERVICE_ACCOUNT:account,PUBLIC_ORIGIN:origin,ORDER_RECIPIENT:'team@example.invalid',
-      MOLLIE_TEST_KEY:'test_dummy',BUCKET:bookingStore(f.db),sendBookingMail:async()=> 'angenommen',
+      MOLLIE_TEST_KEY:'test_dummy',BUCKET:bookingStore(f.db),sendBookingMail:async id=>{mails.push(id);return 'angenommen'},
       releaseReservation:adapter.releaseReservation,
       beforeReservation:async(...args)=>{
         const result=await adapter.beforeReservation(...args)
@@ -155,7 +156,7 @@ function customer(t,f,{loseCalendarReply=false}={}) {
     }),environment(adapter))
     return {status:response.status,body:await response.json()}
   }
-  return {events,payments,calls,book,webhook}
+  return {events,payments,calls,book,webhook,mails,faults}
 }
 
 const phone={action:'reserve',ref:'P22',model:'P',slot,key:'phone22',kit:true,mats:6,reason:'TEST'}
@@ -382,4 +383,36 @@ test('22 · Burg ohne Set, Terminplanung und geschützte Umbuchung auf demselben
   assert.equal(claim.entries.length,1)
   assert.equal(claim.entries[0].reference,ref)
   assert.equal(claim.entries[0].date,new Date(moved.party).toISOString().slice(0,10))
+})
+
+test('PK04-R04 · Fremdtermin sperrt vor dem InnoDB-Aufruf bis zur bestätigten Absage',async t=>{
+  const f=await setup(t),a=await f.open(),web=customer(t,f)
+  const payload=await sample('P',slot,[],{paymentMethod:'direct'})
+  const prior=await snapshot(f.db)
+  web.faults.calendarRead=true
+  assert.equal((await web.book(a,payload)).status,503)
+  web.faults.calendarRead=false
+  const row=(await snapshot(f.db)).booking_objects.find(r=>String(r.object_key).startsWith('test/orders/'))
+  const {reference}=JSON.parse(row.body)
+  const manual={id:'manual',description:reference,summary:'[PARTY] RESERVIERT · Test',
+    start:{date:payload.selection.date},end:{date:'2027-06-11'}}
+  web.events.push(structuredClone(manual))
+  assert.equal((await web.book(a,payload)).status,409)
+  const b=await f.restart()
+  web.faults.stale=true
+  const next=await sample('P',slot,[],{paymentMethod:'reserve'})
+  assert.equal((await web.book(b,next)).status,409)
+  assert.deepEqual(web.events,[manual])
+  assert.equal(web.calls.length+web.payments.length+web.mails.length,0)
+  const after=await snapshot(f.db)
+  for(const table of tables.filter(name=>name!=='booking_objects')) assert.deepEqual(after[table],prior[table],table)
+  assert.ok(after.booking_objects.every(row=>!/(google-events|holds|checkout|payment|mail)\//.test(String(row.object_key))))
+  assert.equal((await stock(b)).summary.P.free,1)
+  web.events[0].status='cancelled'
+  assert.equal((await web.book(b,next)).status,200)
+  assert.equal((await web.book(b,next)).status,200)
+  assert.equal(web.calls.length,1)
+  assert.equal(web.events.length,2)
+  assert.deepEqual(web.events[0],{...manual,status:'cancelled'})
+  assert.equal((await snapshot(f.db)).dis_orders.length,1)
 })
