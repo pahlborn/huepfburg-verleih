@@ -22,6 +22,15 @@ for(const file of fs.readdirSync(root,{recursive:true})){
   // Next emits URL-encoded paths for chunks in dynamic route folders such as [slug].
   assets['/'+file.split('/').map(encodeURIComponent).join('/')] = asset
 }
+// Include only the reviewed file identity in an explicitly requested preview package.
+if (process.env.HB_GUIDE_PREVIEW === '1' && process.env.GITHUB_PAGES !== '1') {
+  const guide = fs.readFileSync('docs/hb-dok-002/HB-DOK-002-R09-Web.html')
+  const id = createHash('sha256').update(guide).digest('hex')
+  if (id !== '6499583531f534019ab08ad314156c51c40f6dbcab5e97a7a5eb84ab225a3812')
+    throw Error('Bitte die R09-Lesefassung für die Vorschau prüfen.')
+  blobs[id] = gzipSync(guide, {level:9}).toString('base64')
+  assets['/anleitungen/index.html'] = [id, types.html]
+}
 const termsHtml=fs.readFileSync(root+'/mietbedingungen/index.html','utf8').split('<main')[1].split('</main>')[0]
 const terms=termsHtml.slice(termsHtml.indexOf('>')+1).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<!--.*?-->/gs,'').replace(/<\/(?:p|li|h[1-6]|section)>/g,'\n').replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#x27;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').trim()
 if(!terms.includes('Mietvertrag'))throw Error('Mietbedingungen fehlen')
