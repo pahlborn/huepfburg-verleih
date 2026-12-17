@@ -5,7 +5,7 @@ import {catalog,pack} from '../lager/catalog.mjs'
 import {withCurrentBom,currentBomVersion} from '../lager/current-bom.mjs'
 import {requireThat as check} from './capacity.mjs'
 
-const models=new Map([['mini-zirkus','M'],['partyburg','P'],['clown-standard','C']])
+export const models=new Map([['mini-zirkus','M'],['partyburg','P'],['clown-standard','C']])
 const known=new Map([['safety-set-1','S1'],['safety-set-2','S2'],['schallschutz','noise']])
 
 export function onlineCommand(order,plan,times) {

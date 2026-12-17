@@ -1,12 +1,13 @@
 import {createHash} from 'node:crypto'
 import {ledger} from './ledger.mjs'
-import {submit,entryClock} from './online.mjs'
-import {onlineCommand} from './booking.mjs'
+import {submit,entryClock,lastBookable} from './online.mjs'
+import {midnight} from '../lager/berlin.mjs'
+import {onlineCommand,models} from './booking.mjs'
 import {stock} from './stock.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import {setTimeout as wait} from 'node:timers/promises'
 import {openDispatch} from './service.mjs'
-import {requireThat as check,overlap,interval} from './capacity.mjs'
+import {requireThat as check,overlap,interval,active,day} from './capacity.mjs'
 
 const revision='R02'
 function decorate(o) {
@@ -55,6 +56,30 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
   async function handle(c) {
     check(rights.includes('read'),'Keine Berechtigung.','DENIED')
     const {action,from,to}=c
+    if(action==='availability') {
+      const model=models.get(c.slug)
+      check(model,'Burg prüfen.')
+      // Day rental. The final request still checks exact times and all material.
+      const last=lastBookable(at),spans=[],winter=[],days=[]
+      for(const {body} of db.prepare('SELECT body FROM dis_orders ORDER BY ref').all()) {
+        const o=JSON.parse(body)
+        if(active(o) && o.model===model) spans.push(interval(o))
+      }
+      for(const {body} of db.prepare('SELECT body FROM dis_blocks ORDER BY ref').all()) {
+        const b=JSON.parse(body)
+        if(b.type==='full') spans.push({from:b.from,to:b.to,winter:b.reason==='Hüpfburg-Winterferien'})
+      }
+      for(let date=day(at),from=midnight(date);date<=last;) {
+        const next=new Date(Date.parse(date)+86400000).toISOString().slice(0,10)
+        const to=midnight(next)
+        const busy=spans.filter(s=>overlap(from,to,s.from,s.to))
+        if(busy.length) days.push(date)
+        if(busy.some(s=>s.winter)) winter.push(date)
+        date=next
+        from=to
+      }
+      return {days,winter}
+    }
     if(action==='calendar') {
       check(Number.isSafeInteger(from)&&Number.isSafeInteger(to)&&from<to,'Zeitraum prüfen.')
       const orders=dispatch.run({action:'list'}).filter(o=>{
@@ -78,6 +103,7 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
         check(saved.digest===digest,'Abweichende Wiederholung.','KEY')
         receipt=JSON.parse(saved.body)
       } else {
+        if(payload.wish?.start!==undefined) check(typeof payload.wish.start==="string" && /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(payload.wish.start),"Wunschzeit prüfen.")
         const result=await submit(db,payload,worker=>{
           const command=onlineCommand(worker,slot,payload.wish)
           dispatch.run({...command,r02:true,source:'online',workerClock:entryClock(worker,at,slot)})

@@ -29,6 +29,10 @@ function load(now,fetch) {
   return context
 }
 
+export function lastBookable(now) {
+  return load(now).load('@/lib/booking-rules').latestBookableDate(day(now))
+}
+
 export async function sample(model,slot,extras=['safety-set-1'],options={}) {
   const {load:lib}=load(Date.now())
   const slug={M:'mini-zirkus',P:'partyburg',C:'clown-standard'}[model]
@@ -110,7 +114,7 @@ export async function submit(db,payload,accept,now) {
     private_key:generateKeyPairSync('rsa',{modulusLength:2048}).privateKey.export({type:'pkcs8',format:'pem'})})
   const env={GOOGLE_TEST_CALENDAR_ID:calendar,GOOGLE_CALENDAR_SERVICE_ACCOUNT:credentials,
     PUBLIC_ORIGIN:origin,ORDER_RECIPIENT:'team@example.invalid',MOLLIE_TEST_KEY:'test_dummy',BUCKET:bucket(db),
-    REVIEW:{clock:reviewTimes,trustedEmail:'trusted@example.invalid'},
+    REVIEW:{clock:{...reviewTimes,wishStart:payload.wish?.start},trustedEmail:'trusted@example.invalid'},
     async sendBookingMail(id,{subject}) {
       save(db,'dev/mail/'+id,{subject})
       return 'zum Versand angenommen'
