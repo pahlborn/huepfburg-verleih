@@ -131,4 +131,6 @@ do
 done
 ```
 
+Für den Bestandsvergleich in `argus_test.py` benötigst du zusätzlich den gebauten Vorgänger aus #64 und #65 (Baum `60faa8a4901fbbc43e1514f9a7e32d5192deec18`). Setze `HB_LEGACY_SOURCE` auf dessen Projektstamm und `HB_LEGACY_PACKAGE` auf dessen installiertes Paket. Führe `python dev/kalender/argus_test.py` im aktuellen Stand aus. Die Probe prüft den Nachmittagswunsch auf Rasen im aktuellen Dienst und öffnet eine im Vorgänger erzeugte Hartflächenvormerkung im neuen Kalender.
+
 Die [Schnittstellenbeispiele](../disposition/examples20.mjs) zeigen Anfrage, Ablehnung, Übernahme und Zwischenbelegung. Die [Formularprüfung](ablauf21_test.py) vergleicht die unterschiedlichen Kundenwege je Referenz. Die [Dispositionsprüfung](dispo21_test.py) umfasst unter anderem die Übernahme nach Antwortverlust, Neustart und Auswertung. Der bisherige Ablauf `ablauf19_test.py` prüft sechs Formularwege mit Tastatur und Touch bis zur Freigabe und vergleicht die Datenbank vor und nach den Übergaben. Die ältere Datei `online_test.py` bleibt ein gesonderter Kompatibilitätstest mit vorgegebenem Plan. Sie dient nicht als Abnahmenachweis für die neue Zeitwahl.
