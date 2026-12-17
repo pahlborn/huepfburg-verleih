@@ -71,6 +71,8 @@ def probe(browser, db):
         held[0].abort()
         expect(dialog.locator('[role=alert]').filter(has_text='gespeichert')).to_be_visible()
         expect(dialog.locator('h2')).to_have_text('Zeitplan gespeichert.')
+        page.keyboard.press('Escape')
+        page.keyboard.press('Escape')
         expect(dialog.locator('[data-load-saved]')).to_be_focused()
         assert [c['action'] for c in calls] == ['plan', 'calendar']
         page.keyboard.press('Enter')

@@ -43,6 +43,10 @@ function close(){
   hash()
   focusOrigin()
 }
+// Repeated Escape can force a native close even after a cancelled close request.
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&dialog.open&&(busy||refresh||unresolved))e.preventDefault()
+},true)
 dialog.oncancel=e=>{e.preventDefault();close()}
 async function call(command,writing=false){
   let reply
