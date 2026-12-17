@@ -1,4 +1,5 @@
 import {esc,dayOf,stamp,clock,models,shift} from './common.mjs'
+import {siteConfig} from '../../lib/site-config.ts'
 
 // Kalenderprojektion der Dienstsicht. Leere Felder sind keine Verfügbarkeitszusage.
 const weekdays=['Mo','Di','Mi','Do','Fr','Sa','So']
@@ -11,6 +12,20 @@ const rentalEnd=s=>windowEnd(s)+(s.collection?0:1)
 const interval=(from,to)=>dayOf(from)===dayOf(to)?clock(from)+'–'+clock(to):stamp(from)+' – '+stamp(to)
 const blockName=b=>b.type==='full'?'Vollsperre':'Übergabesperre'
 const active=o=>['held','booked'].includes(o.status)
+const pending=o=>active(o)&&!o.slot&&o.pendingPlan
+const deadline=o=>o.dueAt??o.clock?.dueAt
+const firstDay=o=>o.slot?dayOf(o.slot.start):o.wish.timeSlot==='vortag'?shift(o.wish.date,-1):o.wish.date
+function onDay(o,date){
+  const s=o.slot
+  return s?inDay(s.pack,Math.max(s.ready,rentalEnd(s)),date):
+    firstDay(o)<=date && date<=(o.wish.endDate||o.wish.date)
+}
+function requested(o){
+  const w=o.wish
+  const date=full(w.date)+(w.endDate&&w.endDate!==w.date?' – '+full(w.endDate):'')
+  const time=siteConfig.timeSlots.find(x=>x.value===w.timeSlot)?.label
+  return esc([date,w.delivery?'Lieferung':'Selbstabholung',time].filter(Boolean).join(' · '))
+}
 const model=o=>esc(models[o.model]??o.model)
 const ref=o=>esc(o.ref)
 const source=o=>({online:'Online',phone:'Telefon',owner:'Intern'})[o.source]||''
@@ -23,6 +38,7 @@ function status(o,now){
   if(!active(o)) return ['block',state(o)]
   if(o.conflict) return ['gap','Konflikt']
   if(o.mat?.missing || o.missingFan) return ['gap','Engpass']
+  if(pending(o)) return ['unplanned','Termin offen']
   if(o.lines.some(l=>l.toReturn)) return ['late',now>windowEnd(o.slot)?'Überfällig':'Rückgabe offen']
   if(o.lines.some(l=>l.toCheck)) return ['buffer','Kontrolle offen']
   if(o.lines.some(l=>l.toRelease)) return ['buffer','Freigabe offen']
@@ -31,6 +47,12 @@ function status(o,now){
 function tile(o,date,now){
   const s=o.slot
   const [tone,label]=status(o,now)
+  if(pending(o)){
+    const hint=date<o.wish.date?'Vortag':source(o)
+    return `<button class="slot unplanned ${tone==='gap'?'gap':''}" data-open="${ref(o)}"
+      aria-label="${caption(o)} · ${full(date)} · Termin offen · Wunsch ${requested(o)}${tone==='gap'?' · '+label:''}">
+      <b>Termin offen</b><small>${ref(o)}</small><small>${hint}${tone==='gap'?' · '+label:''}</small></button>`
+  }
   const buffer=!inDay(s.start,rentalEnd(s),date)
   const from=dayOf(s.start)===date?clock(s.start):'…'
   const to=dayOf(windowEnd(s))===date?clock(windowEnd(s)):'…'
@@ -50,7 +72,7 @@ function calendar(dates,day,orders,blocks,canPlan,now){
         `<button class="slot block" data-block="${ref(b)}" aria-label="${blockName(b)} · ${full(date)} · ${ref(b)}">
         <b>${blockName(b).replace('Übergabesperre','Übergabe&shy;sperre')}</b>
         <small>${interval(b.from,b.to)}</small></button>`).join('')
-      const reserved=orders.filter(o=>o.model===id&&active(o)&&inDay(o.slot.pack,Math.max(o.slot.ready,rentalEnd(o.slot)),date))
+      const reserved=orders.filter(o=>o.model===id&&active(o)&&onDay(o,date))
         .map(o=>tile(o,date,now)).join('')
       const empty=canPlan?`<button class="slot free" data-new="${id}" data-date="${date}"
         aria-label="${esc(name)} · ${full(date)} · Telefonanfrage">+</button>`:'<small>–</small>'
@@ -72,6 +94,7 @@ function agenda(day,orders,blocks){
   for(const b of blocks) add(b.from,b.to,blockName(b),esc(b.reason),'<button data-block="'+ref(b)+'">Öffnen</button>')
   for(const o of orders.filter(active)){
     const s=o.slot
+    if(!s)continue
     const put=(at,to,what)=>add(at,to,what,caption(o)+' · '+names[o.status],action(o,'Öffnen'))
     if(s.pack<s.start) put(s.pack,s.start,'Vorbereitung')
     put(s.start,s.delivery?s.start+7200000:null,s.delivery?'Lieferung':'Selbstabholung')
@@ -79,13 +102,16 @@ function agenda(day,orders,blocks){
     put(s.end,s.collection?windowEnd(s):null,s.collection?'Abholung beim Kunden':'Rückgabe')
     if(s.ready>windowEnd(s)) put(windowEnd(s),s.ready,'Puffer · Nachbereitung')
   }
-  return events.sort((a,b)=>a.at-b.at).map(e=>e.html).join('')||'<p>Für diesen Tag liegen keine Einträge vor.</p>'
+  return events.sort((a,b)=>a.at-b.at).map(e=>e.html).join('')||'<p>Für diesen Tag sind keine Zeiten eingetragen.</p>'
 }
 function listing(orders,now){
   return orders.map(o=>{
     const [tone,label]=status(o,now)
+    const description=o.slot?stamp(o.slot.start)+' · '+state(o):'Wunsch · '+requested(o)
+    const due=pending(o)&&deadline(o)
     return `<button class="order-link" data-open="${ref(o)}"><span>${caption(o)}
-      <small>${stamp(o.slot.start)} · ${state(o)}</small></span>
+      <small>${description}</small>
+      ${due?`<small class="review-due">Prüffrist · ${stamp(due)}</small>`:''}</span>
       <span class="badge ${tone}">${label}</span></button>`
   }).join('')
 }
@@ -93,7 +119,9 @@ export function plan({day,orders,blocks,rights,now}){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(day)) day=dayOf(now)
   const index=(new Date(day+'T12:00Z').getUTCDay()+6)%7
   const dates=weekdays.map((_,i)=>shift(day,i-index))
-  const sorted=[...orders].sort((a,b)=>a.slot.start-b.slot.start)
+  const sorted=[...orders].sort((a,b)=>firstDay(a).localeCompare(firstDay(b))||
+    (a.slot&&b.slot?a.slot.start-b.slot.start:Number(!!a.slot)-Number(!!b.slot)))
+  const waiting=sorted.filter(pending).sort((a,b)=>deadline(a)-deadline(b))
   const canPlan=rights.includes('plan')
   const issues=sorted.filter(o=>['gap','late','buffer'].includes(status(o,now)[0]))
   const controls=canPlan?`<button class="primary" data-new="P" data-date="${day}">Telefonanfrage</button>
@@ -108,9 +136,12 @@ export function plan({day,orders,blocks,rights,now}){
       <label><input type="date" data-jump aria-label="Datum wählen" value="${day}"></label></div></div>
       ${calendar(dates,day,sorted,blocks,canPlan,now)}
       ${canPlan?'<small>Mit + eine Telefonanfrage starten. Die Vorschau prüft die Verfügbarkeit.</small>':''}
-      <div class="legend">${Object.entries({hold:'Vorgemerkt',booked:'Gebucht',block:'Gesperrt',gap:'Engpass oder Konflikt',
+      <div class="legend">${Object.entries({...(waiting.length?{unplanned:'Termin offen'}:{}),hold:'Vorgemerkt',booked:'Gebucht',block:'Gesperrt',gap:'Engpass oder Konflikt',
       late:'Rückgabe offen',buffer:'Puffer oder Prüfung'}).map(([tone,title])=>'<span class="'+tone+'">'+title+'</span>').join('')}</div>
     </section>
+    ${waiting.length?`<section class="panel open-dates"><h2>Offene Termine · ${waiting.length}</h2>
+      <p class="muted">Bei diesen Anfragen für die Woche sind die Zeiten noch nicht abgestimmt.</p>
+      ${listing(waiting,now)}</section>`:''}
     ${issues.length?`<details class="panel"><summary>Offene Punkte · ${issues.length}</summary>${listing(issues,now)}</details>`:''}
     <section class="panel day-list"><div class="row"><h2>Tagesablauf · ${weekdays[index]}, ${short(day)}</h2>
       <div class="actions">${move(shift(day,-1),'‹','Voriger Tag')}${move(shift(day,1),'›','Nächster Tag')}</div></div>

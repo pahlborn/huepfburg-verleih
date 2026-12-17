@@ -23,14 +23,15 @@ interface DateFilterProps {
 export function DateFilter({ today, defaultDate, defaultEndDate, anchorId, className }: DateFilterProps) {
   const [from, setFrom] = useState<string>(defaultDate ?? '')
   const [to, setTo] = useState<string>(defaultEndDate || defaultDate || '')
-  const [data,setData] = useState<{calendars:Set<string>[], winter:Set<string>} | null>(null)
+  const [data,setData] = useState<{calendars:Set<string>[], winter:Set<string>, requestOnly:boolean} | null>(null)
   const [error,setError] = useState(false)
   const [currentDay,setCurrentDay] = useState(today)
   useEffect(() => {
     let active = true
     setCurrentDay(todayISO())
     Promise.all(castles.map(castle => getCalendar(castle.slug))).then(results => {
-      if (active) setData({calendars:results.map(r => new Set(r.days)), winter:new Set(results[0]?.winter)})
+      if (active) setData({calendars:results.map(r => new Set(r.days)), winter:new Set(results[0]?.winter),
+        requestOnly:results.some(r => !!r.offers)})
     }).catch(() => { if (active) setError(true) })
     return () => {active = false}
   }, [])
@@ -44,7 +45,7 @@ export function DateFilter({ today, defaultDate, defaultEndDate, anchorId, class
     >
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-2 font-heading text-lg font-semibold">Wann brauchen Sie die Hüpfburg?</legend>
-        {data ? <RentalDates today={currentDay} calendars={data.calendars} winter={data.winter} from={from} to={to} change={(start,end) => {setFrom(start);setTo(end)}} /> :
+        {data ? <RentalDates today={currentDay} calendars={data.calendars} winter={data.winter} requestOnly={data.requestOnly} from={from} to={to} change={(start,end) => {setFrom(start);setTo(end)}} /> :
           <p role="status">{error ? 'Der Kalender ist gerade nicht erreichbar. Bitte laden Sie die Seite erneut.' : 'Freie Termine werden geladen …'}</p>}
         <input type="hidden" name="datum" value={from}/>
         {to && <input type="hidden" name="bis" value={to}/>}
@@ -54,7 +55,7 @@ export function DateFilter({ today, defaultDate, defaultEndDate, anchorId, class
         className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-primary px-6 font-heading text-base font-medium whitespace-nowrap text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-60"
       >
         <CalendarSearch className="size-5" aria-hidden="true" />
-        Freie Burgen anzeigen
+        {data?.requestOnly ? 'Burgen anzeigen' : 'Freie Burgen anzeigen'}
       </button>
     </form>
   )

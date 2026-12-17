@@ -69,3 +69,11 @@
   .summary dd+dt {margin-top:5px}
 }
 .calendar td>small:only-child {display:grid;place-items:center;min-height:70px;background:#f6f8f7;border-radius:10px}
+.unplanned:not(.gap) {--fg:#533b87;--bg:#f1edfc;--dot:#7655b8}
+.calendar .slot.unplanned {border:1px dashed var(--dot)}
+.open-dates .order-link:first-of-type {margin-top:10px;border-top:1px solid var(--line)}
+.order-link .review-due {font-weight:650;color:var(--ink);margin-top:4px}
+@media (max-width:620px) {
+  .open-dates .order-link {flex-direction:column-reverse;align-items:flex-start}
+  .open-dates .badge {max-width:100%}
+}

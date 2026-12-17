@@ -1,4 +1,4 @@
-// HB-DEV-017 · LEXA · Disposition für Vermieter
+// HB-DEV-019 · LEXA · Disposition für Vermieter
 export const help = `
 <p>Hier arbeitest du mit lokalen Testdaten. Gespeicherte Änderungen bleiben nach dem Neustart erhalten. Im Lesemodus kannst du nur nachsehen.</p>
 <h3>Termin prüfen</h3>
@@ -7,14 +7,19 @@ export const help = `
 <p>Eine Vollsperre verhindert neue Mieten im gesperrten Zeitraum. Eine Übergabesperre lässt laufende Mieten zu, wenn alle Übergaben außerhalb liegen. Prüfe Konflikte mit bestehenden Buchungen einzeln.</p>
 <h3>Anfrage bearbeiten</h3>
 <p>Am Telefon kannst du zuerst nur die Burg vormerken. Ergänze das Zubehör später unter derselben Referenz. Öffne eine Onlineanfrage direkt im Kalender. Eine Vorschau hält nichts frei. Eine Vormerkung ist noch keine Zusage.</p>
+<p><strong>Termin offen</strong> bedeutet, dass die Übergaben noch nicht vereinbart sind. Unter <strong>Termin abstimmen</strong> trägst du nach Rücksprache beide Übergaben, Packbeginn, Feierbeginn und Einsatzbereitschaft ein. Prüfe Abweichungen für Hin- und Rückweg einzeln. Der gespeicherte Zeitplan allein bestätigt die Buchung noch nicht. Erst <strong>Buchung bestätigen</strong> schließt die Prüfung ab.</p>
 <p>Sind von sechs benötigten Matten vier vorgemerkt, fehlen noch zwei. Ein Ersatzgerät ist erst nach erneuter Prüfung und Bestätigung für den Einsatz reserviert.</p>
 <h3>Material übergeben</h3>
 <p>Öffne <strong>Ausgabe</strong> oder <strong>Rückgabe</strong>. Nutze <strong>Alle auswählen</strong> oder markiere einzelne Artikel. Ändere die Menge nur für Teilmengen. Bestätige die Auswahl einmal. Abbrechen ändert nichts.</p>
 <p>Von vier ausgegebenen Matten kommen drei zurück? Eine bleibt draußen. Kontrolliere die drei zurückgegebenen Matten und gib sie erst danach wieder frei.</p>
+<h3>Nach dem Speichern</h3>
+<p>Die Bestätigung erscheint sofort. Während der Kalender aktualisiert wird, kannst du noch nichts ändern. Falls die Anzeige nicht aktualisiert werden kann, wähle <strong>Stand neu laden</strong>. Die gespeicherte Änderung wird dabei nicht erneut ausgeführt.</p>
 <h3>Wenn die Bestätigung fehlt</h3>
 <p>Überprüfe die Referenz. Mit <strong>Stand abgleichen</strong> sendest du denselben Auftrag erneut. Falls er noch nicht gespeichert war, wird er jetzt ausgeführt.</p>`
 
 const errors = new Map([
+  ['BUSY', 'Der Speicher ist gerade belegt. Bitte versuche es erneut.'],
+  ['BOM', 'Die erforderliche Ausstattung ist noch ungeklärt. Es wurde kein Material gebunden.'],
   ['NETWORK', 'Die Daten konnten nicht geladen werden. Prüfe die Verbindung zum lokalen Dienst und lade die Daten erneut.'],
   ['UNKNOWN', 'Speicherung ungewiss. Prüfe die Referenz. Lege keinen neuen Vorgang an.'],
   ['VERSION', 'Der Stand hat sich geändert. Lade die Daten neu und prüfe deine Auswahl.'],
