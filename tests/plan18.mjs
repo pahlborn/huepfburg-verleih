@@ -93,8 +93,11 @@ for(const model of ['M','P','C']) for(const delivery of [false,true]) {
     setTime(slot.ready)
     await run({action:'check',ref,version:5,key:'clean',all:true,reason:'Kontrolle'})
     assert.equal((await stock(slot.ready,slot.ready+hour))[model].free,0)
+    const query={action:"availability",slug:payload.selection.slug}
+    assert.ok((await run(query)).days.includes("2027-06-11"))
     await run({action:'release',ref,version:6,key:'ready',all:true})
     assert.equal((await stock(slot.ready,slot.ready+hour))[model].free,1)
+    assert.ok(!(await run(query)).days.includes("2027-06-11"))
   })
 }
 

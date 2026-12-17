@@ -57,7 +57,7 @@ export async function startLocal() {
   let socket=join(dir,'dev.sock')
   const network=[]
   const init=join(dir,'init.sql')
-  const args=['--no-defaults','--basedir='+base,'--datadir='+join(dir,'data')]
+  const args=['--no-defaults','--basedir='+base,'--tmpdir='+dir,'--datadir='+join(dir,'data')]
   let server,done,closed=false
 
   async function stop(){

@@ -63,7 +63,10 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
       const last=lastBookable(at),spans=[],winter=[],days=[]
       for(const {body} of db.prepare('SELECT body FROM dis_orders ORDER BY ref').all()) {
         const o=JSON.parse(body)
-        if(active(o) && o.model===model) spans.push(interval(o))
+        if(!active(o) || o.model!==model) continue
+        const {from,to}=interval(o)
+        const overdue=at>=to && o.lines.some(l=>l.id===model && l.issued>l.cleared)
+        spans.push({from,to:overdue?Infinity:to})
       }
       for(const {body} of db.prepare('SELECT body FROM dis_blocks ORDER BY ref').all()) {
         const b=JSON.parse(body)
