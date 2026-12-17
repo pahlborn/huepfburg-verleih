@@ -1,7 +1,8 @@
 'use client'
 
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { getCalendar } from '@/lib/availability'
+import { TimeWishes, type Wishes } from './time-wishes'
+import { getCalendar, type TimeOffers } from '@/lib/availability'
 import { RentalDates } from './rental-dates'
 import { BookingForm } from '@/components/booking/booking-form'
 import { FormField } from '@/components/booking/form-field'
@@ -40,6 +41,7 @@ const textareaClass =
   'min-h-24 w-full rounded-lg border border-input bg-white px-3 py-2 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20'
 
 interface BookingPanelProps {
+  offers?: TimeOffers
   directAvailable?: boolean
   mode: 'test' | 'live'
   castle: Castle
@@ -64,7 +66,7 @@ function Step({ number, title, children }: { number: number; title: string; chil
   )
 }
 
-export function BookingPanel({ directAvailable, winter, mode, castle, bookedDates, today, initialDate, initialEndDate }: BookingPanelProps) {
+export function BookingPanel({ offers, directAvailable, winter, mode, castle, bookedDates, today, initialDate, initialEndDate }: BookingPanelProps) {
   const [preferredPayment, setPaymentMethod] = useState<'reserve'|'direct'>('reserve')
   const [values, setValues] = useState<BookingFormValues>(emptyBookingForm)
   const [errors, setErrors] = useState<BookingFormErrors>({})
@@ -140,7 +142,9 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
     if (errors[key]) setErrors((current) => ({ ...current, [key]: undefined }))
   }
 
-  const payload = JSON.stringify({selection,values,paymentMethod,totalCents:price?.status === 'ok' ? price.totalCents : null})
+  const [wish,setWish] = useState<Wishes>({})
+  const timing = offers && {offers, value:wish, delivery:fulfilment==='delivery', previous:values.timeSlot==='vortag', date, end:endDate||date}
+  const payload = JSON.stringify({selection,values,paymentMethod,...(offers && Object.keys(wish).length ? {wish}:{}),totalCents:price?.status === 'ok' ? price.totalCents : null})
   const confirmed = reviewed === payload
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -212,11 +216,23 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
   if (receipt) return (
     <section className="space-y-5 rounded-3xl bg-secondary p-6">
       <h3 id="bestaetigt" tabIndex={-1} className="font-heading text-2xl font-semibold">Vielen Dank für Ihre {ownSafety ? 'Anfrage' : 'Reservierung'}</h3>
-      <p>{castle.name} · {selection?.date} bis {selection?.endDate}</p>
+      <p>{castle.name} · {selection && formatRange(selection.date, selection.endDate)}</p>
       <p className="break-all">{ownSafety ? 'Anfragenummer' : 'Reservierungsnummer'} {receipt.reference}</p>
-      <p>Wir prüfen Ihre Angaben und melden uns mit unserer Entscheidung. Dies ist noch keine Buchungsbestätigung.</p>
-      {ownSafety && receipt.callRequested && (
-        <p>Bitte rufen Sie uns direkt{receipt.callPhone && ` unter ${receipt.callPhone}`} an, damit wir Ihre Lösung rechtzeitig besprechen können. Die Freigabe erfolgt erst nach unserer Prüfung.</p>
+      <p>Wir prüfen Ihre Angaben. Dies ist noch keine Buchungsbestätigung.</p>
+      <p>
+        <strong>Ihre Wunschzeit für die {fulfilment === 'delivery' ? 'Lieferung' : 'Selbstabholung'}</strong>
+        <br />{siteConfig.timeSlots.find(slot => slot.value === values.timeSlot)?.label}
+        <br />{fulfilment === 'delivery'
+          ? 'Die Zeitfenster für Lieferung und Abholung stimmen wir noch mit Ihnen ab.'
+          : 'Die Uhrzeiten für Abholung und Rückgabe stimmen wir noch mit Ihnen ab.'}
+      </p>
+      {timing && <TimeWishes {...timing} />}
+      {receipt.callRequested && (
+        <p><strong>Bitte rufen Sie uns direkt{receipt.callPhone && ` unter ${receipt.callPhone}`} an.</strong>{' '}
+          {ownSafety
+            ? 'Wir besprechen mit Ihnen, wie Sie die Hüpfburg absichern. Die Freigabe erfolgt erst nach unserer Prüfung.'
+            : 'Wir klären mit Ihnen, ob Ihr Wunschtermin möglich ist.'}
+        </p>
       )}
       <p>Eingangsbestätigung per E-Mail: {receipt.mail}.</p>
 
@@ -226,10 +242,10 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
     <form noValidate onSubmit={handleSubmit} className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-x-12">
       <fieldset disabled={locked} className="flex min-w-0 flex-col gap-10">
         <Step number={1} title="Zeitraum wählen">
-          <RentalDates today={today} from={date || ''} to={endDate || ''} calendars={[booked]} winter={new Set(calendar.winter)} castleName={castle.name}
+          <RentalDates today={today} from={date || ''} to={endDate || ''} calendars={[booked]} winter={new Set(calendar.winter)} castleName={castle.name} requestOnly={!!offers}
             change={(start,end) => { setNotice(''); setDate(start); setEndDate(end || undefined) }} />
           <div aria-live="polite" className="space-y-2 text-sm">
-            {date && rangeOK && <p className="rounded-xl bg-secondary p-3 font-semibold">{castle.name} ist frei · {formatRange(date, endDate || date)}</p>}
+            {date && rangeOK && <p className="rounded-xl bg-secondary p-3 font-semibold">{castle.name} {offers ? 'anfragen' : 'ist frei'} · {formatRange(date, endDate || date)}</p>}
             {date && !rangeOK && <p className="text-destructive">{rangeStatus === 'booked' ? 'Die Burg ist in diesem Zeitraum bereits belegt.' : rangeStatus === 'end-before-start' ? 'Das Mietende liegt vor dem Mietbeginn.' : rangeStatus === 'too-long' ? 'Diesen Zeitraum können Sie direkt bei uns anfragen.' : 'Bitte wählen Sie einen Termin innerhalb des buchbaren Zeitraums.'}</p>}
             {!date && endDate && <p>Bitte wählen Sie auch den Mietbeginn.</p>}
             <p>Sie möchten länger mieten oder haben eine Frage? <Link href="/kontakt#anfrage" className="underline">Zum Kontaktformular</Link></p>
@@ -323,7 +339,7 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
               name="fulfilment"
               value="pickup"
               checked={fulfilment === 'pickup'}
-              onChange={(value) => setFulfilment(value as Fulfilment)}
+              onChange={(value) => { setWish({}); setFulfilment(value as Fulfilment) }}
               title="Selbstabholung"
               description="Ohne Lieferpauschale. Sie holen die Burg ab und bauen sie nach Anleitung auf."
             />
@@ -331,7 +347,7 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
               name="fulfilment"
               value="delivery"
               checked={fulfilment === 'delivery'}
-              onChange={(value) => setFulfilment(value as Fulfilment)}
+              onChange={(value) => { setWish({}); setFulfilment(value as Fulfilment) }}
               title="Lieferung mit Aufbau und Abbau"
               description="Wir liefern, bauen auf und wieder ab. Kostenerstattung nach Zone, Termin nach Absprache."
             />
@@ -379,6 +395,7 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
               </NativeSelect>
             )}
           </FormField>
+          {timing && <TimeWishes {...timing} onChange={next=>{setWish(next);setReviewed('')}} />}
           {fulfilment === 'delivery' ? (
             <p className="text-sm text-muted-foreground">
               Hinweis zur Lieferung: Bitte halten Sie {siteConfig.rentalTerms.deliveryHelpers === 1 ? 'eine erwachsene Person' : `${siteConfig.rentalTerms.deliveryHelpers} erwachsene Personen`} bereit,
@@ -486,6 +503,7 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
             {values.separateBilling && <p><strong>Rechnung an</strong><br />{values.recipient}, {values.street}, {values.postalCode} {values.city}{values.billingEmail && <><br />{values.billingEmail}</>}{values.billingPhone && <><br />{values.billingPhone}</>}</p>}
             {fulfilment === 'delivery' && values.otherDelivery && <p><strong>Lieferort</strong><br />{values.venueStreet}, {values.venuePostal} {values.venueCity}</p>}
             <p>{siteConfig.timeSlots.find(slot => slot.value === values.timeSlot)?.label} · {siteConfig.surfaces.find(surface => surface.value === values.surface)?.label}</p>
+            {timing && <TimeWishes {...timing} />}
             {values.notes && <p>{values.notes}</p>}
           </div>}
           <div aria-live="polite">
@@ -514,7 +532,7 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
           )}
           <button type="submit" disabled={!selection || busy || price?.status !== 'ok' || price.totalCents == null}
             className="min-h-12 w-full rounded-full bg-primary px-4 py-3 font-heading font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
-            {busy ? (ownSafety ? 'Anfrage wird gespeichert …' : 'Buchung wird gespeichert …') : unresolved ? 'Denselben Vorgang erneut aufrufen' : ownSafety ? (confirmed ? 'Anfrage senden' : 'Anfrage prüfen') : !confirmed ? 'Buchung prüfen' : paymentMethod === 'direct' ? 'Verbindlich buchen und Testzahlung starten' : mode === 'test' ? 'Testbuchung abschließen' : 'Zahlungspflichtig bestellen'}
+            {busy ? (ownSafety || offers ? 'Anfrage wird gespeichert …' : 'Buchung wird gespeichert …') : unresolved ? 'Denselben Vorgang erneut aufrufen' : ownSafety || offers ? (confirmed ? 'Anfrage senden' : 'Anfrage prüfen') : !confirmed ? 'Buchung prüfen' : paymentMethod === 'direct' ? 'Verbindlich buchen und Testzahlung starten' : mode === 'test' ? 'Testbuchung abschließen' : 'Zahlungspflichtig bestellen'}
           </button>
         </div>
       </aside>

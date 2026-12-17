@@ -1,5 +1,4 @@
-// #55 · regression evidence for #36 TEL-01. Run with the extracted customer
-// package as argv[2]. The two discrepancies are observations, not approvals.
+// #63 · TEL-01. Run with the extracted customer package as argv[2].
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
@@ -12,7 +11,7 @@ for(const [surface,timeSlot,call] of [
   ['rasen','absprache',true],
   ['rasen','vormittag',false],
   ['hartflaeche','vormittag',true],
-]) test('TEL-01 · Ist-Beleg '+surface+' / '+timeSlot,async t=>{
+]) test('TEL-01 · Anrufhinweis und Folgemail '+surface+' / '+timeSlot,async t=>{
   const own=surface==='hartflaeche'
   const f=await reviewFixture(t)
   f.env.REVIEW.clock={preparationHours:2,handoverHour:10,durationHours:24}
@@ -72,15 +71,23 @@ for(const [surface,timeSlot,call] of [
   assert.equal(receipt.callRequested,call)
   const sent=()=>f.mails.filter(m=>m.to.address===o.v.email)
   assert.equal(sent().filter(m=>m.text.includes('Bitte rufen Sie uns')).length,Number(call))
-  const shown=body.includes('Bitte rufen Sie uns')
-  if(call && !shown) t.diagnostic('TEL-01 · Vorbefund: Anrufbitte in Mail und Antwort, fehlt im Browser.')
-  assert.equal(shown,own)
+  assert.equal(body.includes('Bitte rufen Sie uns'),call)
+  assert.doesNotMatch(body,/undefined|null|unter  an/)
+  assert.match(body,/noch keine Buchungsbestätigung/)
+  assert.match(body,timeSlot==='absprache'?/Nach telefonischer Absprache/:/Vormittag/)
+  const timing='Die Uhrzeiten für Abholung und Rückgabe stimmen wir noch mit Ihnen ab.'
+  assert.ok(body.includes(timing))
+  assert.ok(sent().some(m=>m.text.includes(timing)))
+  const count=sent().length
   now+=86400000
   assert.equal(o.review.clock.dueAt,now)
   await f.tick()
   await f.tick()
-  assert.equal(sent().filter(m=>m.text.includes('Sie müssen nichts weiter tun')).length,1)
-  if(call) t.diagnostic('TEL-01 · Vorbefund: Verzögerungsmail nach 24 h widerspricht offener Anrufbitte.')
+  const delayed=sent().slice(count)
+  assert.equal(delayed.length,1)
+  assert.equal(delayed[0].text.includes('Sie müssen nichts weiter tun'),!call)
+  assert.equal(delayed[0].text.includes('Bitte rufen Sie uns'),call)
+  assert.equal(delayed[0].text.includes('nicht erneut anrufen'),call)
   assert.equal(f.orders()[0].review.phase,'pending')
   assert.deepEqual(f.events.map(e=>e.extendedProperties.private.reservation),[receipt.reference])
   assert.equal(f.posts.length,0)

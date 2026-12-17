@@ -31,6 +31,8 @@ with sync_playwright() as pw:
     return route.abort()
    p.route('**/*',respond)
    p.goto(origin+'/huepfburgen/mini-zirkus/?datum=2027-06-10#buchung')
+   cta=p.locator('[data-availability-cta]')
+   assert cta.count()==1 and cta.is_visible()==(width==360)
    for k,v in dict(firstName='Test',lastName='Beispiel',deliveryStreet='Testweg 1',deliveryCity='Haimhausen',addressPostal='85778',email='test@example.invalid',phone='000000000').items():p.locator('#field-'+k).fill(v)
    p.locator('[name=timeSlot]').select_option(time)
    p.locator('[name=surface]').select_option(surface)
@@ -47,7 +49,14 @@ with sync_playwright() as pw:
    info=log[0]
    shown='Bitte rufen Sie uns' in receipt
    assert info['json']['reference'] in receipt
-   print(width,surface,time,own,'short',info['short'],'callRequested',info['json']['callRequested'],'UI',shown,'callMail',info['callMail'],'delay',info['delay'],flush=True)
+   expected=surface=='sonstiges' or time=='absprache' or own
+   assert expected==info['short']==info['json']['callRequested']==shown==info['callMail']==info['delayCall'],info
+   assert ('Bitte rufen Sie uns direkt unter 0000 an' in receipt)==expected
+   assert 'stimmen wir noch mit Ihnen ab.' in receipt
+   assert not cta.is_visible()
+   assert 'Eingangsbestätigung per E-Mail' in receipt
+   assert p.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+   print(width,surface,time,own,'Anruf bei Eingang und Verlängerung',expected,flush=True)
    p.locator('#bestaetigt').locator('..').screenshot(path=Path(os.environ['V'])/f'{width}-{surface}-{time}-{own}.png')
    p.close()
  b.close()

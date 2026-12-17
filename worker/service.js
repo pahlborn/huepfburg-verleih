@@ -83,6 +83,9 @@ async function receipt(env, order) {
   const customerText = [
     'Guten Tag ' + v.firstName + ' ' + v.lastName + ',',
     'Ihre Reservierung ist bei uns eingegangen. Wir prüfen Ihre Angaben und melden uns mit unserer Entscheidung. Dies ist noch keine Buchungsbestätigung.',
+    s.fulfilment === 'delivery'
+      ? 'Die Zeitfenster für Lieferung und Abholung stimmen wir noch mit Ihnen ab.'
+      : 'Die Uhrzeiten für Abholung und Rückgabe stimmen wir noch mit Ihnen ab.',
     summary, 'Freundliche Grüße aus Haimhausen', siteConfig.name,
   ].join('\n\n')
   const operatorText = [

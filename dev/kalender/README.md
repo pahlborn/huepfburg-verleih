@@ -1,12 +1,24 @@
 # Dispositionskalender für Vermieter
 
-[HB-DEV-017 · EP-03](https://github.com/pahlborn/huepfburg-verleih/issues/56) · R01 · 16.12.2026 · Lokale Entwicklungsversion
+[HB-DEV-019 · EP-03](https://github.com/pahlborn/huepfburg-verleih/issues/63) · R01 · 17.12.2026 · Lokale Entwicklungsversion
 
 Verwende ausschließlich erfundene Daten. Kalender und Lager arbeiten mit demselben lokalen Bestand. Gespeicherte Änderungen bleiben nach dem Neustart erhalten. Es gibt keinen externen Versand, keine Zahlungen und keinen Abgleich mit dem Google-Kalender.
 
-**Gemeinsamer Entwicklungsstand** · Schon zum Start brauchst du den [Partnerstand HB-DEV-016 aus PR #59](https://github.com/pahlborn/huepfburg-verleih/pull/59) im selben Projektverzeichnis. Der Kalender lädt den gemeinsamen Dienst [D01 R02](../../docs/ep-03/hb-dev-016/D01-R02.md) aus `dev/disposition/desk.mjs`. Fehlt er, startet der Kalender nicht. Für den Onlineweg im gemeinsamen Projektstamm zuerst `pnpm install --frozen-lockfile` und `pnpm run build:booking` ausführen. Die bestehende Kundenoberfläche bleibt separat. Der integrierte Browserlauf verbindet ihr Formular lokal mit dem Dienst und simuliert den externen Versand.
+## Kundenformular und Disposition gemeinsam starten
 
-## Starten
+Verwende den gemeinsamen Stand von [#64](https://github.com/pahlborn/huepfburg-verleih/pull/64) und [#65](https://github.com/pahlborn/huepfburg-verleih/pull/65). Baue das Kundenpaket vor der ersten Anfrage. Folge der [lokalen Einrichtung](../innodb/local.md) bis einschließlich `start_fixture`. Damit stehen in derselben Shell die private Instanz, `HB_DEV_SOCKET` und das Paket mit installierten Abhängigkeiten bereit. Die Instanz ist ein temporärer Prüfbestand. Vor dem Beenden bei Bedarf nach Anleitung exportieren.
+
+```sh
+export ESBUILD=/pfad/esbuild
+export HB_DEV_NOW=2027-05-01T10:00:00+02:00
+HB_DEV_CUSTOMER=1 LAGER_ROLE=owner node dev/kalender/server.mjs innodb 0
+```
+
+Der Dienst zeigt zwei lokale Adressen. Öffne die erste für die Disposition und die zweite in einem anderen Tab für das Kundenformular. Nutze für das Beispiel den 10. Juni 2027. Für eine andere Testzeit starte den Kalender mit geänderter Uhr und derselben laufenden Instanz erneut. Im Lesemodus (`LAGER_ROLE=read`) gibt es nur die erste Adresse. Die Kundenansicht hat keinen Zugriff auf die internen Aktionen.
+
+Unter **Übergabezeiten** kannst du für jede Richtung bis zu 48 reguläre Angebote eingeben. Abholung und Rückgabe am Lager erhalten einzelne Uhrzeiten, für beide Fahrten zum Kunden trägst du jeweils den Beginn eines Zweistundenfensters ein. Die Liste ist anfangs leer. Sie enthält keine Buchungen oder Verfügbarkeiten und liegt separat als lokale Einstellung bei der Testinstanz. Über `HB_DEV_OFFERS` kannst du einen eigenen Dateipfad für die Wiederverwendung angeben. Änderungen gelten für neu geladene Kundenformulare. Der Dienst liest die Belegung für den Kalender direkt aus dem gemeinsamen Bestand und prüft das Material beim Eingang erneut.
+
+## SQLite zum lokalen Vergleich
 
 Verwende Node.js 24 oder 26 und esbuild. Führe diesen Befehl im Projektstamm aus. Ersetze die Pfade durch den Speicherort von esbuild und die lokale Testdatenbank.
 
@@ -35,7 +47,12 @@ Die Pfeile am Wochenplan wechseln die Woche, die Pfeile am **Tagesablauf** den T
 
 ## Eine Anfrage bearbeiten
 
-**Online** · Öffne im Kalender die vorhandene Referenz. **Vorgemerkt · Online** bedeutet, dass die Anfrage eingegangen und die Entscheidung offen ist. Vergleiche Eingang und ursprüngliche Frist mit **Entscheiden bis**. Dort steht die aktuell geltende Prüffrist. Prüfe **Untergrund**, Material und beide Übergaben. Gleiche **Wunschzeit** und **Geplant** vor der Bestätigung ab. Beim Wunsch „Vormittag“ kann zum Beispiel die Lieferung von 09:00 bis 11:00 Uhr geplant sein.
+**Online** · Wähle im Kundenformular eine Burg und einen Mietzeitraum. Übernimm angebotene Zeiten oder gib eigene Wünsche für beide Übergaben und den Feierbeginn an. Leere Zeitangaben bleiben offen. Erst das Absenden legt die Anfrage mit eigener Referenz an.
+
+1. Öffne die Anfrage im Kalender unter **Termin offen**. Material ist für die angefragten Tage vorläufig vorgemerkt. Ein Zeitplan liegt noch nicht vor. Gleiche die Referenz, den Kundenwunsch und die ursprüngliche Prüffrist mit dem Eingang ab.
+2. Wähle **Termin abstimmen**. Trage nach Rücksprache Packbeginn, beide Übergaben, Feierbeginn und erneute Einsatzbereitschaft ein. Berücksichtige Rücktransport, Reinigung, Trocknung und Kontrolle. Dokumentiere die Absprache. Bei einer Abweichung kläre alle betroffenen Zeiten einzeln mit dem Kunden und bestätige erst dann die Zustimmung.
+3. Prüfe den Vorschlag über die Vorschau. Sie ändert keine Belegung. **Zeitplan speichern** übernimmt die Abstimmung. Bei einem Konflikt bleibt der bisherige Stand bestehen. Solange die Buchung offen ist, kannst du den Zeitplan erneut ändern.
+4. Prüfe Untergrund, Nachweise, Material, Logistik und Frist. Erst **Buchung bestätigen** bestätigt den Vorgang. Wunsch und bestätigter Plan bleiben getrennt sichtbar.
 
 **Eigenabsicherung** · Steht der Eignungsnachweis noch aus, wähle **Eigenabsicherung prüfen**. Dokumentiere Standort und Nachweis. Die Kundenangabe allein genügt nicht.
 
@@ -74,12 +91,29 @@ Bei der Rückgabe zählen die tatsächlich ausgegebenen Exemplare einschließlic
 
 ## Offene Rückfragen im Kundenweg
 
-[Vorbefund TEL-01](tel01/README.md) · Bei anderem Untergrund und bei Rasen mit „Nach telefonischer Absprache“ fehlt auf der Eingangsseite die Anrufbitte aus der lokalen E-Mail. Bei einer verkürzten Prüffrist von 24 Stunden kann die Verzögerungsmail trotz offener Rückfrage Entwarnung geben. Das wurde auch für Eigenabsicherung beobachtet. Für die Standardfrist von drei Tagen ist dieser zweite Befund nicht belegt. Prüfe offene Rückfragen im Vorgang, bevor du die Buchung bestätigst.
+Die Anrufbitte auf der Eingangsseite folgt dem Prüfstatus. Bei kurzfristiger Rückfrage enthält auch die Nachricht die Anrufbitte. Ist die Rückfrage bereits geklärt, braucht der Kunde nicht erneut anzurufen. Die [TEL-01-Prüfungen](tel01/README.md) unterscheiden die reguläre Dreitagesfrist von der verkürzten 24-Stunden-Probe.
 
 ## Wenn etwas schiefgeht
+
+Nach der Speicherbestätigung siehst du die Referenz, bis der Kalender aktualisiert ist. Scheitert das Nachladen, bleibt die Änderung gespeichert. **Stand neu laden** liest den aktuellen Stand. Erst danach kannst du weiterarbeiten.
 
 - **Stand geändert** · Lade den aktuellen Vorgang und prüfe deine Auswahl erneut. Eine andere Person kann zwischenzeitlich Artikel oder Mengen geändert haben.
 - **Speicherung ungewiss** · Lass den Dialog offen. Stelle die Verbindung wieder her und prüfe die Referenz. **Stand abgleichen** sendet denselben Auftrag erneut. War er noch nicht gespeichert, wird er jetzt ausgeführt. Lege dafür keinen neuen Vorgang an.
 - **Daten nicht geladen** · Prüfe, ob der lokale Dienst läuft. Aus einer fehlgeschlagenen Abfrage lässt sich keine Verfügbarkeit ableiten.
 
 Weitere Hinweise findest du in der [Lageranleitung](../../docs/ep-03/hb-dev-013/handbuch.md). Das frühere [Offline-Beispiel](../dispo/README.md) verwendet eigene Testfälle. Seine Eingaben werden nicht in den Kalender übernommen.
+
+## Gemeinsame Prüfung
+
+Im Projektstamm nach Build und Paketinstallation. Setze `HB_MARIADB_BASE`, `HB_DEV_PACKAGE`, `ESBUILD` und `CHROMIUM` wie oben beziehungsweise auf die lokalen Programmpfade. Die Python-Prüfungen benötigen Playwright. Jede startet eine eigene Instanz.
+
+```sh
+node dev/kalender/contract-test.mjs
+node dev/kalender/tel01/clock.mjs
+for test in offers19 plan19 retry19 ablauf19
+do
+  python "dev/kalender/${test}_test.py" innodb || exit 1
+done
+```
+
+Der Ablauf prüft sechs Formularwege mit Tastatur und Touch bis zur Freigabe und vergleicht die Datenbank vor und nach den Übergaben. Die ältere Datei `online_test.py` bleibt ein gesonderter Kompatibilitätstest mit vorgegebenem Plan. Sie dient nicht als Abnahmenachweis für die neue Zeitwahl.

@@ -1,15 +1,16 @@
+import {times} from './times.mjs'
 import {siteConfig} from '../../lib/site-config.ts'
 import {plan} from './plan.mjs'
 import {help,errorText} from './texte.mjs'
 import {esc,dayOf,stamp,shift,clock,models} from './common.mjs'
 import {instant,local,midnight} from '../lager/berlin.mjs'
-import {booking,block} from './termine.mjs'
+import {booking,block,schedule,wishInfo} from './termine.mjs'
 import {transfer,positions} from './transfer.mjs'
 
 const main=document.querySelector('main'), dialog=document.querySelector('dialog')
 const params=new URLSearchParams(location.hash.slice(1))
 const pendingKey='hb-disposition:'+location.host
-let lastAction,state,day,order,origin,busy=false,sequence=0,unresolved
+let lastAction,state,day,order,origin,busy=false,sequence=0,unresolved,refresh
 const can=right=>state.rights.includes(right)
 function show(title,html,focusSelector='h2'){
   dialog.innerHTML=`<div class="row"><h2 id="heading" tabindex="-1">${esc(title)}</h2>
@@ -28,19 +29,24 @@ function error(message){
 function focusOrigin(){
   const target=origin?.isConnected?origin:
     [...main.querySelectorAll('button')].find(e=>e.offsetWidth&&origin?.outerHTML===e.outerHTML)
-  ;(target||main.querySelector('[aria-pressed=true]')||main.querySelector('button'))?.focus()
+  const same=origin?.dataset.open&&[...main.querySelectorAll('[data-open]')].find(b=>b.offsetWidth&&b.dataset.open===origin.dataset.open)
+  ;(target||same||main.querySelector('[aria-pressed=true]')||main.querySelector('button'))?.focus()
 }
 function hash(){
   history.replaceState(null,'','#'+new URLSearchParams({day,...(order?{ref:order.ref}:{})}))
 }
 function close(){
-  if(busy||unresolved)return
+  if(busy||unresolved||refresh)return
   dialog.close()
   order=null
   if(!state)return load(day)
   hash()
   focusOrigin()
 }
+// Repeated Escape can force a native close even after a cancelled close request.
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&dialog.open&&(busy||refresh||unresolved))e.preventDefault()
+},true)
 dialog.oncancel=e=>{e.preventDefault();close()}
 async function call(command,writing=false){
   let reply
@@ -56,9 +62,23 @@ async function call(command,writing=false){
   }
   return reply
 }
+// The write is final. Retain only the read target, never a command to replay.
+function loading(){
+  const {notice,reference}=refresh
+  show(notice,`<p>Referenz · ${esc(reference)}</p>
+    <p role="status">Der Kalender wird aktualisiert …</p>`)
+  dialog.querySelector('[data-close]').disabled=true
+}
+function reloadSaved(){
+  const {date,ref,notice}=refresh
+  return load(date,ref,notice)
+}
 async function load(date,ref,notice=''){
   const id=++sequence
+  if(refresh)loading()
   main.inert=true
+  const toolbar=document.querySelector('header .actions')
+  for(const button of toolbar.querySelectorAll('button'))button.disabled=true
   try{
     const base=date||dayOf(Date.now())
     const first=shift(base,-((new Date(base+'T12:00Z').getUTCDay()+6)%7))
@@ -77,12 +97,25 @@ async function load(date,ref,notice=''){
       focusOrigin()
     }
     hash()
+    refresh=null
   }catch(e){
     if(id!==sequence)return
+    if(refresh){
+      show(refresh.notice,`<p>Referenz · ${esc(refresh.reference)}</p>
+        <p role="alert">Der aktuelle Stand konnte nicht geladen werden. Die Änderung ist gespeichert. Lade die Daten neu, bevor du weiterarbeitest.</p>
+        <button data-load-saved class="primary">Stand neu laden</button>`,'[data-load-saved]')
+      dialog.querySelector('[data-close]').disabled=true
+      return
+    }
     dialog.close()
     main.innerHTML=`<section class="panel"><h1>Disposition</h1><p role="alert">${esc(notice)} ${esc(e.message)}</p>
       <button data-reload>Erneut laden</button></section>`
-  }finally{if(id===sequence)main.inert=false}
+   }finally{
+    if(id===sequence){
+      main.inert=false
+      for(const button of toolbar.querySelectorAll('button'))button.disabled=!state&&button.hasAttribute('data-times')
+    }
+  }
 }
 function back(){if(!order)return close();details();dialog.querySelector('[data-do="'+lastAction+'"]')?.focus()}
 function api(){return {rights:state.rights,show,error,back,save,preview:async cmd=>
@@ -104,11 +137,13 @@ async function save(input,retry=false){
     if(!result.order&&!result.block)throw Object.assign(Error(),{code:'UNKNOWN'})
     unresolved=null;sessionStorage.removeItem(pendingKey)
     const conflicts=result.block?.conflicts
-    const note=conflicts?.length?'Sperre gespeichert. Konflikt mit '+conflicts.join(', '):
-      retry?'Stand abgeglichen.':'Gespeichert.'
+    const note=retry?'Stand abgeglichen.':cmd.action==='plan'?'Zeitplan gespeichert.':conflicts?.length?'Sperre gespeichert. Konflikt mit '+conflicts.join(', '):
+      'Gespeichert.'
     const next=result.order
     dialog.inert=false
-    await load(next?dayOf(next.slot.party):cmd.from?dayOf(cmd.from):day,next?.ref,note)
+    const date=next?(next.slot?dayOf(next.slot.party):next.wish?.date??day):cmd.from?dayOf(cmd.from):day
+    refresh={date,ref:next?.ref,notice:note,reference:next?.ref??result.block?.ref??cmd.ref}
+    await reloadSaved()
   }catch(e){
     dialog.inert=false
     if(e.code==='UNKNOWN')return uncertain(cmd)
@@ -121,24 +156,32 @@ async function save(input,retry=false){
 const names={held:'Vorgemerkt',booked:'Gebucht',cancelled:'Storniert',rejected:'Abgelehnt',declined:'Abgelehnt'}
 const btn=(a,t,primary=false)=>`<button data-do="${a}" class="${primary?'primary':''}">${t}</button>`
 function requested(o){
-  const wish=siteConfig.timeSlots.find(x=>x.value===o.timeSlot)?.label
+  const w=o.wish
+  const wish=siteConfig.timeSlots.find(x=>x.value===(w?.timeSlot??o.timeSlot))?.label
   const site=siteConfig.surfaces.find(x=>x.value===o.surface)?.label
-  const planned=stamp(o.slot.start)+(o.slot.delivery?' bis '+stamp(o.slot.start+7200000):'')
-  return (wish?'<p class="notice">Wunschzeit · '+esc(wish)+'<br>Geplant · '+planned+
-    (o.status==='held'?'<br>Vor der Bestätigung mit dem Kundenwunsch abgleichen.':'')+'</p>':'')+
-    (site?'<p>Untergrund · '+esc(site)+'</p>':'')
+  const s=o.slot
+  const planned=s?stamp(s.start)+(s.delivery?' bis '+stamp(s.start+7200000):''):''
+  const surface=site?'<p>Untergrund · '+esc(site)+'</p>':''
+  if(!w)return (wish?'<p class="notice">Wunschzeit · '+esc(wish)+'<br>Geplant · '+planned+
+    (o.status==='held'?'<br>Vor der Bestätigung mit dem Kundenwunsch abgleichen.':'')+'</p>':'')+surface
+  return `${wishInfo(w)}${surface}
+    ${s?`<p><b>${o.status==='booked'?'Bestätigter Termin':'Zeitplan'}</b> · ${planned}<br>${s.collection?'Abholung beim Kunden':'Rückgabe'} · ${stamp(s.end)}${s.collection?' bis '+stamp(s.end+7200000):''}
+      ${o.status==='held'?'<br>Vor der Bestätigung mit dem Kundenwunsch abgleichen. Die Buchung ist noch nicht bestätigt.':''}</p>`:
+      o.status==='held'?'<p class="notice"><strong>Termin offen</strong> · Bitte beide Übergaben abstimmen. Das Material ist vorläufig vorgemerkt. Eine Zusage steht aus.</p>':'<p>Kein Termin vereinbart.</p>'}`
 }
 function details(note=''){
   const o=order,s=o.slot,m=o.mat,held=o.status==='held',booked=o.status==='booked'
   const actions=[]
-  if(can('plan')&&held){
+  if(can('plan')&&held&&o.wish&&o.source==='online')actions.push(btn('plan',s?'Zeitplan ändern':'Termin abstimmen',!s))
+  if(can('plan')&&held&&!s)actions.push(btn('reject','Ablehnen'),btn('tick','Frist prüfen'))
+  if(can('plan')&&held&&s){
     actions.push(btn('edit','Zubehör bearbeiten',true))
     if(m)actions.push(btn('own','Eigene Matten'))
     if(o.missingFan)actions.push(o.proposal?btn('replace','Ersatz bestätigen'):btn('propose','Ersatz vorschlagen'))
     actions.push(btn('confirm','Buchung bestätigen'),btn('reject','Ablehnen'),btn('tick','Frist prüfen'))
   }
-  if(can('inspect')&&held&&o.safety&&!o.safety.verified)actions.push(btn('safety','Eigenabsicherung prüfen'))
-  if(can('inspect')&&held&&o.own&&!o.own.verified)actions.push(btn('verify','Eignung nachweisen'))
+  if(can('inspect')&&held&&s&&o.safety&&!o.safety.verified)actions.push(btn('safety','Eigenabsicherung prüfen'))
+  if(can('inspect')&&held&&s&&o.own&&!o.own.verified)actions.push(btn('verify','Eignung nachweisen'))
   if(booked&&can('handover'))actions.push(btn('issue','Ausgabe',true),btn('return','Rückgabe'))
   if(booked&&can('inspect')){
     if(o.lines.some(l=>l.toCheck))actions.push(btn('check','Kontrolle'))
@@ -152,16 +195,16 @@ function details(note=''){
     actions.push(btn('delay','Verzögerung'))
   }
   const time=(at,range)=>stamp(at)+(range?' bis '+stamp(at+7200000):'')
-  const rows=[
+  const rows=s?[
     ['Miettag',dayOf(s.party).split('-').reverse().join('.')+(dayOf(s.party)!==dayOf(s.end)?' bis '+dayOf(s.end).split('-').reverse().join('.'):'')],
     ['Belegung',stamp(s.pack)+' bis '+stamp(s.ready)],
     ['Packbeginn',stamp(s.pack)],[s.delivery?'Lieferung':'Selbstabholung',time(s.start,s.delivery)],
     ['Feierbeginn',stamp(s.party)],[s.collection?'Abholung beim Kunden':'Rückgabe',time(s.end,s.collection)],
-    ['Wieder einsatzbereit',stamp(s.ready)]]
+    ['Wieder einsatzbereit',stamp(s.ready)]]:[]
   show(models[o.model]+' · '+o.ref,`
     ${note?'<p class="notice" role="status">'+esc(note)+'</p>':''}
     <p><b>${esc(o.rejected?'Abgelehnt':names[o.status]||o.status)}</b> · ${o.source==='online'?'Online':o.source==='owner'?'Intern':'Telefon'} · Stand ${o.version}</p>
-    ${o.dueAt?'<p>Entscheiden bis '+stamp(o.dueAt)+' Uhr</p>':''}
+    ${held&&o.dueAt?'<p>Entscheiden bis '+stamp(o.dueAt)+' Uhr</p>':''}
     ${o.originalClock?'<small>Eingang · '+stamp(o.originalClock.receivedAt)+(o.originalClock.dueAt?' · Ursprüngliche Frist · '+stamp(o.originalClock.dueAt):'')+'</small>':''}
     ${requested(o)}
     ${o.safety?.verified?'<p>Nachweis · '+esc(o.safety.site)+' · '+esc(o.safety.reason)+'</p>':''}
@@ -179,6 +222,7 @@ function details(note=''){
 async function act(action){
   const o=order
   if(['issue','return','check','release'].includes(action))return transfer(o,action,api())
+  if(action==='plan')return schedule(o,api())
   if(action==='move')return booking(o.model,day,api(),o)
   if(action==='history'){
     try{
@@ -215,7 +259,7 @@ async function act(action){
     safety:requested(o)+site+reason,
     propose:`<label>Kompatibles Ersatzgerät<select name="part" required>${(o.alternatives??[]).map(p=>'<option>'+esc(p)+'</option>').join('')}</select></label>
       <p>Der Vorschlag hält kein Gerät frei. Erst die Bestätigung reserviert es für diesen Einsatz.</p>`,
-    delay:'<label>Wieder einsatzbereit ab<input name="ready" required type="datetime-local" value="'+local(o.slot.ready)+'"></label>'+reason,
+    delay:'<label>Wieder einsatzbereit ab<input name="ready" required type="datetime-local" value="'+(o.slot?local(o.slot.ready):'')+'"></label>'+reason,
     cancel:reason,reject:reason
   }
   show(labels[action],`<form class="stack">${forms[action]}<div class="actions"><button type="button" data-back>Abbrechen</button>
@@ -244,7 +288,7 @@ async function act(action){
     save(c)
   }
 }
-const labels={edit:'Zubehör bearbeiten',confirm:'Buchung bestätigen',cancel:'Stornieren',reject:'Ablehnen',
+const labels={plan:'Termin abstimmen',edit:'Zubehör bearbeiten',confirm:'Buchung bestätigen',cancel:'Stornieren',reject:'Ablehnen',
   verify:'Eignung nachweisen',own:'Eigene Matten',safety:'Eigenabsicherung prüfen',delay:'Verzögerung erfassen',
   propose:'Ersatz vorschlagen',replace:'Ersatz bestätigen',reserve:'Vormerkung',online:'Onlineanfrage',
   issue:'Ausgabe',return:'Rückgabe',check:'Kontrolle',release:'Freigabe',move:'Umbuchung',tick:'Fristprüfung'}
@@ -255,13 +299,15 @@ document.addEventListener('click',e=>{
   if(!b?.isConnected||busy||b.disabled)return
   const d=b.dataset
   if(!dialog.open)origin=b
+  if('loadSaved' in d&&refresh)return reloadSaved()
   if('retry' in d)return save(unresolved,true)
   if(unresolved)return
   if('close' in d)return close()
   if('back' in d)return back()
+  if('times' in d)return times(api())
   if('help' in d)return show('Hilfe zur Disposition',help)
   if('lager' in d && state){
-    location.href='/lager?'+new URLSearchParams({day,ref:order?.ref||'',from:order?.slot.pack??midnight(day),to:order?.slot.ready??midnight(shift(day,1))})
+    location.href='/lager?'+new URLSearchParams({day,ref:order?.ref||'',from:order?.slot?.pack??order?.hold?.from??midnight(day),to:order?.slot?.ready??order?.hold?.to??midnight(shift(day,1))})
     return
   }
   if('reload' in d)return load(day)
