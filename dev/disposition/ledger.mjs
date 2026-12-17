@@ -3,7 +3,7 @@
 import {syncOrder} from './online.mjs'
 
 export function ledger(db) {
-  db.exec(`CREATE TRIGGER IF NOT EXISTS protect_open_split BEFORE INSERT ON events
+  if(db.dialect!=='innodb') db.exec(`CREATE TRIGGER IF NOT EXISTS protect_open_split BEFORE INSERT ON events
       WHEN json_extract(NEW.body,'$.kind')='split'
       AND EXISTS (SELECT 1 FROM dis_orders o,json_each(o.body,'$.lines') l
         WHERE json_extract(l.value,'$.part')=json_extract(NEW.body,'$.part')
@@ -21,13 +21,14 @@ export function ledger(db) {
   return function project(o,action) {
     const {ref,version,source,model,status,rejected,slot,clock,originalClock,lines,notices}=o
     const event={ref,version,source,model,status,rejected,slot,receivedAt:clock.receivedAt,dueAt:o.dueAt}
+    if(o.wish) Object.assign(event,{wish:o.wish,pendingPlan:o.pendingPlan,hold:o.hold})
     const items=lines.map(({id,part,held,issued,returned,checked,cleared})=>({id,part,held,issued,returned,checked,cleared}))
     const record={...event,clock,originalClock,items,bom:o.bom,own:o.own,safety:o.safety}
     business.run(ref,version,JSON.stringify(record))
     calendar.run(ref,version,JSON.stringify(event))
     if(source==='online') syncOrder(db,ref,record)
     // The Worker's own receipt and initial reminders already exist for web orders.
-    if(action!=='online' && ['reserve','confirm','move','cancel','reject','delay','edit'].includes(action))
+    if(action!=='online' && ['reserve','plan','confirm','move','cancel','reject','delay','edit'].includes(action))
       mail.run(ref,String(version),JSON.stringify({action,...event}))
     for(const {id,kind,to,at,calendar:remind} of notices) {
       if(kind!=='entry') mail.run(ref,id,JSON.stringify({ref,kind,to,at}))

@@ -1,12 +1,13 @@
 import {DatabaseSync} from 'node:sqlite'
 import {isDeepStrictEqual} from 'node:util'
 import {openJournal} from '../lager-journal/journal.mjs'
-import {capacity,assign,shortage,active,positive,text,requireThat as check,day,overlap} from './capacity.mjs'
+import {capacity,assign,shortage,active,positive,text,interval,requireThat as check,day,overlap} from './capacity.mjs'
+import {appointment,provisional} from './plan.mjs'
 import {newClock,tick,checkMove,validateSlot} from './time.mjs'
 import {handover,presentLine} from './handover.mjs'
 
 const grants=new Map(Object.entries({
-  reserve:'plan',edit:'plan',confirm:'plan',move:'plan',delay:'plan',cancel:'plan',reject:'plan',tick:'plan',
+  reserve:'plan',plan:'plan',edit:'plan',confirm:'plan',move:'plan',delay:'plan',cancel:'plan',reject:'plan',tick:'plan',
   propose:'plan',replace:'plan',own:'plan',verify:'inspect',issue:'handover',return:'handover',
   check:'inspect',release:'inspect',block:'plan',unblock:'plan'
 }))
@@ -16,7 +17,8 @@ const standard={
   M:{bag:'bag-M',fan:'fan-2',alternatives:[]}
 }
 const encode=JSON.stringify
-function blocked(slot,blocks) {
+function blocked({slot,hold},blocks) {
+  if(!slot) return blocks.some(b=>b.type==='full' && overlap(hold.from,hold.to,b.from,b.to))
   const {start,end,delivery,collection}=slot
   return blocks.some(b=>b.type==='full'?overlap(start,end+(collection?7200000:1),b.from,b.to):
     overlap(start,start+(delivery?7200000:1),b.from,b.to) || overlap(end,end+(collection?7200000:1),b.from,b.to))
@@ -26,9 +28,9 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
   now=Date.now,equipment=standard}={}) {
   check(text(actor) && Array.isArray(rights),'Rolle prüfen.')
   const permissions=new Set(rights)
-  const db=path instanceof DatabaseSync?path:new DatabaseSync(path)
+  const db=path?.dialect==='innodb' || path instanceof DatabaseSync?path:new DatabaseSync(path)
   const journal=openJournal(db,{[actor]:['dispatch']})
-  db.exec(`CREATE TABLE IF NOT EXISTS dis_orders(ref TEXT PRIMARY KEY,body TEXT NOT NULL);
+  if(db.dialect!=='innodb') db.exec(`CREATE TABLE IF NOT EXISTS dis_orders(ref TEXT PRIMARY KEY,body TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS dis_keys(id TEXT PRIMARY KEY,actor TEXT,request TEXT,response TEXT);
     CREATE TABLE IF NOT EXISTS dis_log(seq INTEGER PRIMARY KEY,ref TEXT,at INTEGER,actor TEXT,request TEXT,before TEXT,after TEXT);
     CREATE TABLE IF NOT EXISTS dis_blocks(ref TEXT PRIMARY KEY,body TEXT NOT NULL);
@@ -57,8 +59,8 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     const getCap=o=>capacity(journal,orders,o,at)
     function view(o) {
       const cap=getCap(o)
-      const relevant=active(o) && (at<o.slot.ready || o.lines.some(l=>l.issued>l.cleared))
-      const conflict=relevant && (blocked(o.slot,blocks) || o.lines.some(l=>cap.free(l.id,l.part)<l.held))
+      const relevant=active(o) && (at<interval(o).to || o.lines.some(l=>l.issued>l.cleared))
+      const conflict=relevant && (blocked(o,blocks) || o.lines.some(l=>cap.free(l.id,l.part)<l.held))
       const canIssue=permissions.has('handover') && o.status==='booked' && !conflict &&
         at>=o.slot.start && at<o.slot.end && !blocks.some(b=>b.from<=at && at<b.to)
       const mat=o.mats==null?null:{
@@ -95,26 +97,33 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
       check(!restriction && ['full','handover'].includes(c.type) && Number.isSafeInteger(c.from) &&
         Number.isSafeInteger(c.to) && c.from<c.to,'Sperrzeit prüfen.')
       db.prepare('INSERT INTO dis_blocks VALUES (?,?)').run(ref,encode(c))
-      return record(null,c,{...c,conflicts:orders.filter(o=>active(o)&&blocked(o.slot,[c])).map(o=>o.ref)})
+      return record(null,c,{...c,conflicts:orders.filter(o=>active(o)&&blocked(o,[c])).map(o=>o.ref)})
     }
     const create=action==='reserve'
     check(create?!previous && !restriction && c.version===undefined:previous && previous.version===c.version,
       'Stand geändert. Bitte neu lesen und Auswahl prüfen.','VERSION')
     const o=create?{ref,version:0,status:'held',model:c.model,slot:c.slot,original:c.slot,
-      clock:newClock(c.slot,at),weekends:{},accessories:'open',kit:false,lines:[],notices:[]}:structuredClone(previous)
+      clock:c.workerClock?structuredClone(c.workerClock):newClock(c.slot,at),weekends:{},accessories:'open',kit:false,lines:[],notices:[]}:structuredClone(previous)
     if(create && c.r02) {
       o.source=c.source??'phone'
-      if(c.workerClock) o.clock=structuredClone(c.workerClock)
+      if(o.source==='online' && c.wish) {
+        o.wish=c.wish
+        o.delivery=c.wish.delivery
+        o.pendingPlan=!o.slot
+        if(o.pendingPlan) o.hold=provisional(o.wish)
+      }
       o.originalClock=structuredClone(o.clock)
     }
     check(Object.hasOwn(equipment,o.model) && active(o),'Modell oder Status prüfen.')
     check(at>=(o.updatedAt??at),'Zeit liegt vor der letzten Änderung.')
+    if(o.pendingPlan) check(create || ['plan','cancel','reject','tick'].includes(action),
+      'Bitte erst den Termin abstimmen und planen.','CONFLICT')
     const config=equipment[o.model]
     if (o.status==='held' && !['cancel','reject','confirm'].includes(action)) o.notices.push(...tick(o.clock,at))
-    if (['edit','confirm','own','verify','propose','replace','tick'].includes(action))
+    if (['plan','edit','confirm','own','verify','propose','replace','tick'].includes(action))
       check(o.status==='held','Nur für eine offene Vormerkung möglich.')
     if (create || action==='edit') {
-      check(at<o.slot.end,'Mietzeit bereits abgelaufen.')
+      check(at<(o.slot?.end??o.hold.to),'Mietzeit bereits abgelaufen.')
       check(create || c.slot===undefined && c.model===undefined,'Zum Terminwechsel bitte die Umbuchung verwenden.')
       if (!create || c.mats!=null) check(text(c.reason),'Bitte einen Grund angeben.')
       if (create && c.r02===true) o.r02=true
@@ -145,6 +154,16 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
       }
       assign(o,getCap(o),config,c.kit===true)
       if (o.fan) delete o.proposal
+    } else if (action==='plan') {
+      check(o.source==='online' && o.wish && c.slot && text(c.reason),
+        'Onlineanfrage, Termin und Grund prüfen.')
+      const slot=appointment(o.wish,c.slot,c.agreed)
+      check(slot.start>=at,'Übergabe liegt bereits in der Vergangenheit.')
+      o.pendingPlan=false
+      delete o.hold
+      o.slot=slot
+      o.original=structuredClone(slot)
+      o.clock.prepareAt=slot.pack
     } else if (action==='own') {
       check(positive(c.qty) && c.qty+o.mats<=o.need && text(c.site),'Eigenanteil und Standort prüfen.')
       o.own={qty:c.qty,site:c.site,model:o.model,verified:false}
@@ -194,8 +213,8 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
       check(text(c.reason) && !o.lines.some(l=>l.issued),'Storno erfordert Grund und einen Vorgang ohne Ausgabe.')
       o.status='cancelled'
     } else if (action!=='tick') handover(o,c,at,journal,actor,view(o).lines.some(l=>l.canIssue))
-    if (['reserve','edit','confirm','move','replace'].includes(action)) {
-      validateSlot(o.slot)
+    if (['reserve','plan','edit','confirm','move','replace'].includes(action)) {
+      if(o.slot) validateSlot(o.slot)
       getCap(o).checkTime(c.weekend)
       check(!view(o).conflict,'Termin oder Position inzwischen gesperrt oder belegt.','CONFLICT')
     }

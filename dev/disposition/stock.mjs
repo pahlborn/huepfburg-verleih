@@ -1,14 +1,15 @@
 // HB-DEV-016 · DEV stock projections on the same connection as dispatch.
 import {openJournal} from '../lager-journal/journal.mjs'
 import {execute} from '../lager-journal/service.mjs'
-import {active,day,requireThat as check} from './capacity.mjs'
+import {active,interval,day,requireThat as check} from './capacity.mjs'
 
 function commitments(db,at) {
   const bindings=[]
   for (const {body} of db.prepare('SELECT body FROM dis_orders ORDER BY ref').all()) {
     const order=JSON.parse(body)
     if (!active(order)) continue
-    const {ref,lines,slot:{pack,ready}}=order
+    const {ref,lines}=order
+    const {from:pack,to:ready}=interval(order)
     const items=lines.map(({id,part,held})=>({id,part,qty:held}))
     bindings.push({ref,from:pack,to:ready,items})
     // At the readiness boundary only actually issued, unreleased units
@@ -33,7 +34,7 @@ export function stock(db,input,rights,at) {
   // is never a replacement booking, even when opened from its details.
   const scenario={asOf,from,to,leadHours,checkHours,request:{ref:null,selection:request?.selection??{}},
     bindings:commitments(db,at)}
-  const {timeout}=db.prepare('PRAGMA busy_timeout').get()
+  const {timeout}=db.dialect==='innodb'?{}:db.prepare('PRAGMA busy_timeout').get()
   try {
     const journal=openJournal(db,{local:grants})
     return execute(journal,{...input,scenario})
@@ -48,6 +49,6 @@ export function stock(db,input,rights,at) {
     error.code??='INVALID'
     throw error
   } finally {
-    db.exec('PRAGMA busy_timeout='+timeout)
+    if(db.dialect!=='innodb') db.exec('PRAGMA busy_timeout='+timeout)
   }
 }
