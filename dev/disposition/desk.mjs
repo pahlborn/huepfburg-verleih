@@ -115,7 +115,8 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
         if(payload.wish?.start!==undefined) check(typeof payload.wish.start==="string" && /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(payload.wish.start),"Wunschzeit prüfen.")
         const result=await submit(db,payload,worker=>{
           const command=onlineCommand(worker,slot,payload.wish)
-          dispatch.run({...command,r02:true,source:'online',workerClock:entryClock(worker,at,slot)})
+          const held=dispatch.run({...command,r02:true,source:'online',workerClock:entryClock(worker,at,slot)})
+          if(worker.paymentMethod==='direct') check(!held.conflict,'Übergabe vor Direktzahlung klären.','CONFLICT')
         },at)
         receipt=result.receipt
         if(receipt.inquiry) {

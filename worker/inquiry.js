@@ -1,6 +1,6 @@
 // HB-DEV-020 · Local effects only. A route key distinguishes two independent
 // namespaces even for simultaneous requests. It never claims time or stock.
-const message='Ihre unverbindliche Anfrage ist eingegangen. Es erfolgt keine Zahlung. Der Termin bleibt für andere buchbar. Wir prüfen, ob der Aufbau möglich ist.'
+const message='Ihre unverbindliche Anfrage ist eingegangen. Es erfolgt keine Zahlung. Der Termin bleibt für andere frei buchbar. Wir prüfen, ob der Aufbau möglich ist.'
 function mail(subject,text) {
   const html=text.split('\n').map(line=>'<p>'+line.replaceAll('&','&amp;')
     .replaceAll('<','&lt;').replaceAll('>','&gt;')+'</p>').join('')
@@ -33,14 +33,15 @@ async function receive(bucket,owner,record) {
 async function receipt(bucket,record) {
   // Recover missing notices after interruption. Never repeat a delivery or
   // overwrite a later decision, and never invoke the booking mail transport.
-  const {reference,castle,s}=record
+  const {reference,castle,s,callRequested,callPhone}=record
+  const notice=message+(callRequested?' Bitte rufen Sie uns'+(callPhone?' unter '+callPhone:'')+' an.':'')
   const summary=[reference,castle,s.date+' bis '+s.endDate].join(' · ')
   await insert(bucket,'dev/mail/'+reference+'/customer',mail(
-    'Ihre unverbindliche Anfrage · '+reference,message+'\n'+summary))
+    'Ihre unverbindliche Anfrage · '+reference,notice+'\n'+summary))
   await insert(bucket,'dev/mail/'+reference+'/operator',mail(
     'Aufstellort prüfen · '+reference,
     summary+'\nUnverbindliche Anfrage ohne Terminbindung oder Zahlung. Bitte prüfen Sie die Angaben in der Disposition.'))
-  return {reference,test:true,inquiry:true,message}
+  return {reference,test:true,inquiry:true,message:notice,callRequested,...callPhone && {callPhone}}
 }
 
 module.exports={route,existing,receive,receipt}

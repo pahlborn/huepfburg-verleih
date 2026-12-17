@@ -100,4 +100,15 @@ function tickClock(c, now) {
   return events
 }
 
-module.exports = {createClock,tickClock,replanClock}
+// Feasibility always requires a personal decision. Use the same Berlin
+// calendar boundary but never initialize a review, timer or reminder.
+function inquiryCall(s,v,wish,config,now) {
+  const hour=new Map([['vormittag',8],['mittag',12],['nachmittag',15]]).get(v.timeSlot)
+    ?? config?.handoverHour ?? 10
+  const time=wish.start ?? String(hour).padStart(2,'0')+':00'
+  const wall=Date.parse(s.date+'T'+time+':00Z')-(v.timeSlot==='vortag'?24:0)*H
+  const callRequested=now>instant(wall-72*H)
+  return {callRequested,...callRequested && config?.phone && {callPhone:config.phone}}
+}
+
+module.exports = {createClock,tickClock,replanClock,inquiryCall}

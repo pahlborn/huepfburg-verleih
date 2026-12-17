@@ -237,10 +237,11 @@ async function api(request, env, termsText) {
   }
   if(!order && test && !await inquiry.route(env.BUCKET,owner,special?'inquiry':'order')) return changed()
   if(special) {
+    const receivedAt=Date.now()
     const result=await inquiry.receive(env.BUCKET,owner,{
       reference:'TEST-'+crypto.randomUUID().toUpperCase(),test:true,castle:castle.name,
       digest:inquiryDigest,s,v,price,wish,
-      receivedAt:Date.now(),status:'open',version:1})
+      receivedAt,...require('review-clock').inquiryCall(s,v,wish,env.REVIEW?.clock,receivedAt),status:'open',version:1})
     return result ? json(result) : changed()
   }
   if (!order) {
