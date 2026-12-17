@@ -120,10 +120,10 @@ async function load(date,ref,notice=''){
 function back(){if(!order)return close();details();dialog.querySelector('[data-do="'+lastAction+'"]')?.focus()}
 function api(){return {rights:state.rights,show,error,back,save,preview:async cmd=>
   (await call({...cmd,key:crypto.randomUUID(),preview:true})).order}}
-function uncertain(cmd){
+function uncertain(cmd,failed){
   unresolved=cmd
-  show('Bestätigung fehlt',`<p class="alert">${esc(errorText('UNKNOWN'))}</p>
-    <p>Referenz · ${esc(cmd.ref)}</p><p>Beim Abgleich wird derselbe Auftrag mit demselben Schlüssel erneut gesendet. Wurde er noch nicht gespeichert, wird er jetzt ausgeführt.</p>
+  show(failed?'Abgleich fehlgeschlagen':'Bestätigung fehlt',`<p class="alert">${esc(errorText('UNKNOWN'))}</p>
+    ${failed==='DENIED'?'<p>Dir fehlt die Berechtigung für den Abgleich. Lass den Vorgang unter dieser Referenz prüfen.</p>':''}<p>Referenz · ${esc(cmd.ref)}</p><p>Beim Abgleich wird derselbe Auftrag mit demselben Schlüssel erneut gesendet. Wurde er noch nicht gespeichert, wird er jetzt ausgeführt.</p>
     <button data-retry class="primary">Stand abgleichen</button>`)
   dialog.querySelector('[data-close]').disabled=true
 }
@@ -146,7 +146,8 @@ async function save(input,retry=false){
     await reloadSaved()
   }catch(e){
     dialog.inert=false
-    if(e.code==='UNKNOWN')return uncertain(cmd)
+    // A failed lookup cannot rule out the first write. Keep its exact command.
+    if(e.code==='UNKNOWN'||(retry&&['STORAGE','BUSY','NETWORK','DENIED'].includes(e.code)))return uncertain(cmd,retry&&e.code)
     unresolved=null;sessionStorage.removeItem(pendingKey)
     if(retry||['VERSION','KEY','DENIED'].includes(e.code)){
       show('Stand prüfen',`<p class="alert">${esc(e.message)}</p><button data-refresh>Stand neu laden</button>`)
