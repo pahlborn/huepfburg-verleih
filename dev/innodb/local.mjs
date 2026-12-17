@@ -12,7 +12,42 @@ import {pathToFileURL} from 'node:url'
 const database='hb_dev18'
 const root=realpathSync(tmpdir())
 
-export async function connection(socket=process.env.HB_DEV_SOCKET) {
+const connectBudget=3000
+const unavailable=()=>Object.assign(Error('Lokale Verbindung nicht hergestellt. Bitte den Stand erneut lesen.'),{code:'STORAGE'})
+
+// Only the driver dial may be repeated. Isolation checks and SQL are outside
+// this boundary. Never pass zero to mysql2 (it would disable the timer).
+async function connect(mysql,options,policy) {
+  if(!policy) return mysql.createConnection({...options,connectTimeout:connectBudget})
+  const deadline=Math.min(policy.deadline,performance.now()+connectBudget)
+  for(;;) {
+    const remaining=Math.floor(deadline-performance.now())
+    if(remaining<1) throw unavailable()
+    const connectTimeout=policy.retried ? remaining : Math.min(remaining,connectBudget/2)
+    let db
+    try {
+      db=await mysql.createConnection({...options,connectTimeout})
+    } catch(e) {
+      if(e.code!=='ETIMEDOUT' || e.syscall!=='connect') throw e
+      if(policy.retried) throw unavailable()
+      policy.retried=true
+      continue
+    }
+    if(performance.now()<=deadline) return db
+    db.destroy()
+    throw unavailable()
+  }
+}
+
+export function connection(socket=process.env.HB_DEV_SOCKET) {
+  return open(socket)
+}
+
+export function readConnection(socket=process.env.HB_DEV_SOCKET) {
+  return open(socket,{deadline:performance.now()+connectBudget,retried:false})
+}
+
+async function open(socket,policy) {
   // Only our private, disposable test instances. Never accept a hostname.
   const dir=dirname(socket||'.')
   if(dirname(dir)!==root || !/^hb18-[a-zA-Z0-9]{6}$/.test(basename(dir)) ||
@@ -34,7 +69,7 @@ export async function connection(socket=process.env.HB_DEV_SOCKET) {
     delete target.socketPath
     Object.assign(target,{host:'127.0.0.1',port})
   } else if(!stat.isSocket()) throw Error('Ungültiger DEV-Socket.')
-  const db=await mysql.createConnection({...target,user:database,database,password,charset:'utf8mb4',connectTimeout:3000})
+  const db=await connect(mysql,{...target,user:database,database,password,charset:'utf8mb4'},policy)
   try {
     const [[info]]=await db.query('SELECT @@skip_networking AS isolated, @@datadir AS folder')
     if(Boolean(info.isolated)!==!!target.socketPath || realpathSync(info.folder)!==join(dir,'data'))
@@ -80,17 +115,20 @@ export async function startLocal() {
       server.once('error',e=>{error=e})
       server.once('close',resolve)
     })
+    // Share one timeout retry across the entire readiness poll.
+    const policy={deadline:performance.now()+15000,retried:false}
     for(let i=0;;i++){
+      if(performance.now()>=policy.deadline) throw unavailable()
       if(error) throw error
       if(server.exitCode!==null || server.signalCode) throw Error('Lokale MariaDB unerwartet beendet.')
       try {
-        const db=await connection(socket)
+        const db=await open(socket,policy)
         await db.end()
         return
       }catch(e){
         if(i>=150 || !['ENOENT','ECONNREFUSED','ER_ACCESS_DENIED_ERROR','ER_BAD_DB_ERROR'].includes(e.code))
           throw e
-        await wait(100)
+        await wait(Math.min(100,policy.deadline-performance.now()))
       }
     }
   }

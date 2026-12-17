@@ -1,7 +1,7 @@
 // One application command, one private InnoDB connection. All effects, including
 // the Netcup storage contract, remain inside the same transaction.
 import {Worker} from 'node:worker_threads'
-import {connection} from './local.mjs'
+import {connection,readConnection} from './local.mjs'
 import {execute} from './statements.mjs'
 
 const failure=(code,message)=>Object.assign(Error(message),{code})
@@ -47,7 +47,10 @@ export async function openInnoDesk({socket=process.env.HB_DEV_SOCKET,actor='dev'
   const active=new Set()
   async function transact(method,input) {
     if(closed) throw failure('STORAGE','Dienst geschlossen.')
-    const c=await connection(socket)
+    // A write preview can still execute SQL mutations before rollback.
+    const readOnly=method==='stock' ? input?.action==='read' :
+      ['read','history','list','calendar','availability'].includes(input?.action)
+    const c=await (readOnly ? readConnection(socket) : connection(socket))
     let committing=false
     try {
       await c.query('SET SESSION innodb_lock_wait_timeout = ?',[lockTimeout])
@@ -79,7 +82,8 @@ export async function openInnoDesk({socket=process.env.HB_DEV_SOCKET,actor='dev'
       const known=['DENIED','FORBIDDEN','KEY','VERSION','NOT_FOUND','INVALID','CONFLICT','BOM','BUSY','UNKNOWN','STORAGE']
       const err=known.includes(e.code)?e:storageFailure(e)
       if(method==='stock') throw err
-      return {ok:false,revision:'R02',code:err.code,message:err.message}
+      return {ok:false,revision:'R02',code:err.code,message:err.message,
+        ...(['UNKNOWN','STORAGE'].includes(err.code) && typeof input?.ref==='string' && {ref:input.ref})}
     } finally {active.delete(job)}
   }
   return {run:input=>submit('run',input),stock:input=>submit('stock',input),
