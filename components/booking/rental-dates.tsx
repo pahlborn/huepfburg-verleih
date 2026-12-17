@@ -10,7 +10,7 @@ import { pricingConfig } from '@/lib/pricing'
 import { castles } from '@/lib/castles'
 import { getBookedDates } from '@/lib/availability'
 
-function Alternatives({ name, start, end, today }: {name:string; start:string; end:string; today:string}) {
+function Alternatives({ name, start, end, today, requestOnly }: {name:string; start:string; end:string; today:string; requestOnly:boolean}) {
   const [available, setAvailable] = useState<typeof castles | null>(null)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -27,7 +27,7 @@ function Alternatives({ name, start, end, today }: {name:string; start:string; e
   if (failed) return <Link className="block underline" href={'/huepfburgen?datum='+start+'&bis='+end}>Andere Burgen prüfen</Link>
   if (!available) return <p>Wir prüfen die anderen Burgen …</p>
   if (!available.length) return <p>Auch die anderen Burgen sind in diesem Zeitraum belegt.</p>
-  return <div className="mt-1">Für diesen Zeitraum frei:
+  return <div className="mt-1">{requestOnly ? 'Diese Burgen können Sie anfragen' : 'Für diesen Zeitraum frei:'}
     {available.map(castle => <Link className="block py-1 font-semibold underline" key={castle.slug} href={'/huepfburgen/'+castle.slug+'?datum='+start+'&bis='+end+'#buchung'}>{castle.name}</Link>)}
   </div>
 }
@@ -40,6 +40,7 @@ interface Props {
   calendars: Set<string>[]
   winter: Set<string>
   castleName?: string
+  requestOnly?: boolean
 }
 
 const shortDate = (day: string) => day.split('-').reverse().join('.')
@@ -50,7 +51,7 @@ function shiftedMonth(month: string, offset: number) {
   return dateToISO(date).slice(0, 7)
 }
 
-export function RentalDates({ today, from, to, change, calendars, winter, castleName }: Props) {
+export function RentalDates({ today, from, to, change, calendars, winter, castleName, requestOnly = false }: Props) {
   const [field, setField] = useState<'Von' | 'Bis' | null>(null)
   const [month, setMonth] = useState('')
   const [inspected, inspect] = useState('')
@@ -103,7 +104,9 @@ export function RentalDates({ today, from, to, change, calendars, winter, castle
           const day = displayed + '-' + String(i+1).padStart(2,'0')
           const outside = day < min || day > max
           const available = !outside && free(selectingEnd ? from : day,day)
-          const status = outside ? 'außerhalb des Buchungszeitraums' : available ? 'buchbar' : 'nicht buchbar, Details anzeigen'
+          const status = outside ? 'außerhalb des Buchungszeitraums' : available
+            ? (requestOnly ? 'als Wunschtermin auswählen' : 'buchbar')
+            : 'nicht buchbar, Details anzeigen'
           return <button type="button" key={day} disabled={outside} aria-label={formatDateLong(day)+', '+status}
             className={'min-h-10 rounded-lg text-sm focus-visible:outline-2 ' + (available ? (day === (selectingEnd ? to : from) ? 'bg-primary text-white' : 'font-semibold hover:bg-secondary') : 'bg-gray-100 text-gray-600')}
             onClick={() => {
@@ -117,7 +120,7 @@ export function RentalDates({ today, from, to, change, calendars, winter, castle
       <p className="mt-2 text-sm text-muted-foreground">Hellgraue Tage sind nicht buchbar.</p>
       {inspected && <div role="status" className="mt-2 rounded-lg bg-secondary p-3 text-sm">
         {winter.has(inspected) ? 'An diesem Tag ist Winterpause.' : (castleName ? castleName + ' ist für diesen Termin nicht verfügbar.' : 'Für diesen Zeitraum ist keine Burg durchgehend frei.')}
-        {castleName && !winter.has(inspected) && <Alternatives key={dateStart+inspected} name={castleName} start={dateStart} end={inspected} today={today}/>}
+        {castleName && !winter.has(inspected) && <Alternatives key={dateStart+inspected} name={castleName} start={dateStart} end={inspected} today={today} requestOnly={requestOnly}/>}
       </div>}
       {selectingEnd && to !== from && <button type="button" className="mt-2 underline" onClick={() => {change(from,from);setField(null)}}>Nur einen Tag mieten</button>}
     </section>}

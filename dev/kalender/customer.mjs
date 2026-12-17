@@ -1,0 +1,62 @@
+// Separate loopback origin. Only the built public assets and the two customer
+// routes are reachable here. Never forward a client-supplied command or slot.
+import {createServer} from 'node:http'
+import {resolve} from 'node:path'
+import {pathToFileURL} from 'node:url'
+
+const failures={
+  CONFLICT:'Die Anfrage ist mit dieser Auswahl nicht möglich. Bitte prüfen Sie Termin und Ausstattung.',
+  BOM:'Die benötigte Ausstattung ist noch ungeklärt. Bitte nehmen Sie Kontakt mit uns auf.',
+  INVALID:'Bitte prüfen Sie Ihre Angaben und die gewünschten Zeiten.',
+  KEY:'Zu diesem Vorgang liegen bereits andere Angaben vor. Bitte klären Sie den Stand mit uns.',
+  BUSY:'Der Dienst ist gerade belegt. Bitte versuchen Sie es mit denselben Angaben erneut.'
+}
+
+export async function customer(service,offers){
+  const site=(await import(pathToFileURL(resolve(process.env.HB_DEV_PACKAGE?
+    process.env.HB_DEV_PACKAGE+'/booking-site.mjs':'dist/server/index.js')))).default
+  const server=createServer(async(req,res)=>{
+    const origin='http://127.0.0.1:'+server.address().port
+    const reply=(status,data)=>{
+      res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'})
+      res.end(JSON.stringify(data))
+    }
+    const unknown=()=>reply(503,{message:'Der Eingang ist ungeklärt. Bitte dieselbe Anfrage unverändert erneut senden.'})
+    try{
+      const url=new URL(req.url,origin)
+      if('http://'+req.headers.host!==origin||url.origin!==origin||
+        (req.headers.origin&&req.headers.origin!==origin))return reply(403,{})
+      if(req.method==='GET'&&url.pathname==='/api/termine'){
+        const slug=url.searchParams.get('burg')
+        const view=await service.submit(false,{action:'availability',slug})
+        if(!view.ok||!Array.isArray(view.days)||!Array.isArray(view.winter))
+          return reply(503,{message:'Die Termine konnten nicht geladen werden.'})
+        return reply(200,{mode:'test',days:view.days,winter:view.winter,
+          directAvailable:false,offers:offers.read().times})
+      }
+      if(req.method==='GET'&&!url.pathname.startsWith('/api/')){
+        const response=await site.fetch(new Request(url),{})
+        res.writeHead(response.status,{'Content-Type':response.headers.get('content-type')||'text/plain',
+          'Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"})
+        return res.end(Buffer.from(await response.arrayBuffer()))
+      }
+      if(req.method!=='POST'||url.pathname!=='/api/bestellen')return reply(404,{})
+      if(req.headers['content-type']?.split(';')[0]!=='application/json')return reply(415,{})
+      let body=''
+      req.setEncoding('utf8')
+      for await(const part of req){
+        body+=part
+        if(body.length>512000)return reply(413,{message:'Die Eingabe ist zu lang.'})
+      }
+      let payload
+      try{payload=JSON.parse(body)}catch{return reply(400,{message:failures.INVALID})}
+      if(payload?.paymentMethod!=='reserve'||payload.slot||payload.action)return reply(400,{message:failures.INVALID})
+      const result=await service.submit(false,{action:'online',payload})
+      if(result.ok&&result.receipt?.reference)return reply(200,result.receipt)
+      if(result.code==='CONFLICT')return reply(409,{code:'availability',message:failures.CONFLICT})
+      return Object.hasOwn(failures,result.code)?reply(400,{message:failures[result.code]}):unknown()
+    }catch{unknown()}
+  })
+  await new Promise((ok,fail)=>server.once('error',fail).listen(0,'127.0.0.1',ok))
+  return server
+}

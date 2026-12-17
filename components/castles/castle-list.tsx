@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { CastleCard } from '@/components/castles/castle-card'
 import { DateFilter } from '@/components/booking/date-filter'
 import { LinkButton } from '@/components/common/link-button'
-import { getBookedDates } from '@/lib/availability'
+import { getCalendar } from '@/lib/availability'
 import { getRangeSelectability } from '@/lib/booking-rules'
 import { parseRange } from '@/lib/booking-selection'
 import { castles } from '@/lib/castles'
@@ -40,29 +40,38 @@ export function CastleDateFilter({ className }: { className?: string }) {
 export function CastleGrid() {
   const { today, date, endDate, invalid } = useDateFromUrl()
   const [failed,setFailed] = useState(false)
-  const [freeBySlug, setFreeBySlug] = useState<Map<string, boolean>>(new Map())
+  const [result, setResult] = useState<{
+    date: ISODate
+    endDate?: ISODate
+    requestOnly: boolean
+    bySlug: Map<string, boolean>
+  }>()
 
   useEffect(() => {
     if (!date) {
-      setFreeBySlug(new Map())
+      setResult(undefined)
       return
     }
     setFailed(false)
     let cancelled = false
-    Promise.all(
-      castles.map(async (castle) => {
-        const booked = new Set(await getBookedDates(castle.slug))
-        return [castle.slug, getRangeSelectability(date, endDate ?? date, booked, today) === 'ok'] as const
-      }),
-    ).then((entries) => {
-      if (!cancelled) setFreeBySlug(new Map(entries))
-    }).catch(() => {if (!cancelled) {setFailed(true);setFreeBySlug(new Map())}})
+    Promise.all(castles.map(castle => getCalendar(castle.slug))).then(calendars => {
+      if (cancelled) return
+      setResult({
+        date, endDate,
+        requestOnly: calendars.some(calendar => !!calendar.offers),
+        bySlug: new Map(calendars.map(({days},index) => [
+          castles[index].slug,
+          getRangeSelectability(date, endDate ?? date, new Set(days), today) === 'ok',
+        ])),
+      })
+    }).catch(() => {if (!cancelled) {setFailed(true);setResult(undefined)}})
     return () => {
       cancelled = true
     }
   }, [date, endDate, today])
 
-  const freeCount = [...freeBySlug.values()].filter(Boolean).length
+  const current = result && result.date === date && result.endDate === endDate ? result : undefined
+  const freeCount = current ? [...current.bySlug.values()].filter(Boolean).length : 0
   const rangeText = date ? formatRange(date, endDate ?? date) : ''
 
   return (
@@ -73,10 +82,17 @@ export function CastleGrid() {
         </p>
       ) : null}
       {failed && date && <p role="alert">Kalender momentan nicht erreichbar.</p>}
-      {date && !failed && freeBySlug.size > 0 ? (
+      {date && !failed && current ? (
         <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" role="status">
           <p className="text-lg">
-            {freeCount > 0 ? (
+            {current.requestOnly ? (
+              <>
+                <strong>Ihr Wunschtermin · {rangeText}</strong><br />
+                {freeCount > 0
+                  ? 'Wir prüfen mit Ihrer Anfrage, ob die Burg und das Zubehör verfügbar sind.'
+                  : 'Für diesen Zeitraum ist keine Anfrage möglich. Bitte wählen Sie einen anderen Termin.'}
+              </>
+            ) : freeCount > 0 ? (
               <>
                 <strong>{freeCount === 1 ? '1 Burg ist' : `${freeCount} Burgen sind`}</strong>{' '}
                 {endDate && endDate !== date ? `im ganzen Zeitraum ${rangeText}` : `am ${rangeText}`} frei.
@@ -101,7 +117,7 @@ export function CastleGrid() {
             castle={castle}
             date={date}
             endDate={endDate}
-            isFreeOnDate={date ? freeBySlug.get(castle.slug) : undefined}
+            isFreeOnDate={current?.requestOnly && current.bySlug.get(castle.slug) ? undefined : current?.bySlug.get(castle.slug)}
           />
         ))}
       </div>
