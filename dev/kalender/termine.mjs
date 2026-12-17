@@ -52,7 +52,7 @@ export function wishInfo(wish){
 }
 
 // An online wish is not an agreed time. Only an existing plan pre-fills the inputs.
-export function schedule(order,api){
+export function schedule(order,api,assessment){
   if(!api.rights.includes('plan'))return api.error('Du hast nur Lesezugriff.')
   const {wish,slot,ref,model,version}=order
   const {date,delivery}=wish
@@ -64,14 +64,15 @@ export function schedule(order,api){
     for(const [key] of times)plan[key]=instant(f[key].value)
     const reason=f.reason.value.trim()
     if(!reason)throw Error('Bitte die Absprache zum Termin eintragen.')
-    const cmd={action:'plan',ref,version,slot:plan,reason}
+    const cmd={ref,version,slot:plan,reason,...(assessment?assessment.command(f):{action:'plan'})}
     if(f.agreed.checked)cmd.agreed=true
     if(f.weekend.checked)cmd.weekend={checked:true,personAvailable:true,by:f.by.value.trim()}
     return cmd
   }
-  const form=bind(api,slot?'Zeitplan ändern':'Termin abstimmen',`
+  const form=bind(api,assessment?'Eignung prüfen':slot?'Zeitplan ändern':'Termin abstimmen',`
     <p><b>${esc(models[model])}</b> · ${esc(ref)}</p>
     ${wishInfo(wish)}
+    ${assessment?.fields??''}
     <h3>Zeitplan · Berliner Ortszeit</h3>
     <p class="muted">${delivery?'Trage für beide Fahrten den Beginn des zweistündigen Zeitfensters ein.':'Trage für beide Übergaben die genauen Uhrzeiten ein.'}
       Plane die Zeit für Rücktransport, Reinigung, Trocknung und Kontrolle ein.</p>
@@ -83,17 +84,18 @@ export function schedule(order,api){
       ${entry('ready','Wieder einsatzbereit')}
     </div>
     <div data-window class="notice" aria-live="polite"></div>
-    <label>Absprache zum Termin<input required name="reason" maxlength="200"></label>
+    <label>${assessment?'Eignungsnachweis und Absprache zum Termin':'Absprache zum Termin'}<input required name="reason" maxlength="200"></label>
     <p class="alert" data-changed></p>
-    <label class="option-row"><input name="agreed" type="checkbox">Der Kunde hat der Abweichung von der Wunschzeit zugestimmt.</label>
+    <label class="option-row"><input name="agreed" type="checkbox">${assessment?.agreement??'Der Kunde hat der Abweichung von der Wunschzeit zugestimmt.'}</label>
     ${weekendFields}
-    <p class="muted">Die Buchung bestätigst du nach dem Speichern separat.</p>
+    ${assessment?.confirmation??'<p class="muted">Die Buchung bestätigst du nach dem Speichern separat.</p>'}
     <p role="status" data-result></p>
-    ${actions('Zeitplan speichern',true)}`,f=>{
+    ${actions(assessment?'Erneut prüfen und befristet vormerken':'Zeitplan speichern',true)}`,f=>{
       clearPreview()
       return command(f)
     })
   const f=form.elements
+  if(assessment)form.querySelector('[type=submit]').setAttribute('data-convert','')
   let revision=0
   const result=form.querySelector('[data-result]')
   function clearPreview(){
@@ -104,6 +106,9 @@ export function schedule(order,api){
   }
   function refresh(event){
     clearPreview()
+    if(assessment&&event?.target!==f.verified)f.verified.checked=false
+    // Bei Ersatz für Set 2 gilt die Absprache nur für die gewählte Lösung am geprüften Ort.
+    if(assessment?.agreement&&['site','alternative'].includes(event?.target.name))f.agreed.checked=false
     if(event?.target.type==='datetime-local'){
       // Consent and weekend checks belong to the exact plan that was reviewed.
       f.agreed.checked=false
@@ -113,7 +118,7 @@ export function schedule(order,api){
     f.by.required=f.weekend.checked
     const changed=[['start',outward],['party','Feierbeginn'],['end',inward]]
       .filter(([key])=>wish[key]&&f[key].value&&f[key].value.slice(11)!==wish[key])
-    f.agreed.required=changed.length>0
+    f.agreed.required=changed.length>0||!!assessment?.agreement
     form.querySelector('[data-changed]').textContent=changed.length?
       'Abweichung vom Kundenwunsch · '+changed.map(([,label])=>label).join(', ')+'. Bitte vorher abstimmen.':''
     const summary=form.querySelector('[data-window]')

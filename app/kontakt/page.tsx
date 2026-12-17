@@ -18,7 +18,7 @@ export default function ContactPage() {
       <PageHero
         eyebrow="Kontakt"
         title="Wir sind für Sie da"
-        intro="Eine Burg buchen Sie am schnellsten direkt online. Für Sonderwünsche, Vereinsfeste, Gemeinden oder Lieferungen außerhalb der Zonen melden Sie sich gern bei uns."
+        intro="Auf der Seite Ihrer Wunschburg können Sie buchen oder unverbindlich anfragen. Für Sonderwünsche, Vereinsfeste, Gemeinden oder Lieferungen außerhalb der Zonen melden Sie sich gern bei uns."
       />
       <div className="mx-auto grid max-w-6xl gap-6 px-4 py-12 sm:px-6 md:grid-cols-2">
         <div className="flex flex-col gap-6 rounded-3xl border bg-card p-6 sm:p-8">

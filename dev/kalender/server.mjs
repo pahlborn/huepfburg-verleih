@@ -35,7 +35,7 @@ const html=`<!doctype html><html lang="de"><head><meta charset="utf-8">
 <dialog aria-labelledby="heading"></dialog><script>${bundle('app.mjs')}</script></body></html>`
 const service=await connect(file,role)
 const offers=regularTimes(file)
-const storefront=withCustomer?await customer(service,offers):null
+const storefront=withCustomer?await customer(service,offers,file==='innodb'):null
 const server=createServer(async(req,res)=>{
   function reply(status,body,type='application/json'){
     res.writeHead(status,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store',

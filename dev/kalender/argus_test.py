@@ -1,4 +1,8 @@
-"""Reproduce Argus findings A17-1, A17-2 and A17-3 from repository root with built DEV Worker."""
+"""A17-1..3. Open an actual pre-#67 hard-surface hold in the current calendar.
+
+HB_LEGACY_SOURCE and HB_LEGACY_PACKAGE must point to the isolated, built
+#64+#65 predecessor. Current requests cannot create this hold directly.
+"""
 import os
 import subprocess
 import tempfile
@@ -15,7 +19,7 @@ const d=openDesk(file,{now:()=>Date.parse(process.env.HB_DEV_NOW)})
 try {
   const cmd={action:'reserve',ref:'THURSDAY',key:'thursday1',slot:{...slot,ready:slot.ready+86400000},
     model:'P',kit:true,mats:6,reason:'DEV check'}
-  const payload=await sample('M',slot,[],{surface:'hartflaeche',timeSlot:'nachmittag'})
+  const payload=await sample('M',slot,[],{surface:process.argv[2],timeSlot:'nachmittag'})
   const conflict=await d.run({action:'online',payload,slot})
   if (conflict.ok || conflict.code!=='CONFLICT' || !conflict.message.includes('gewünschten Zeit'))
     throw Error('Wunschzeit Nachmittag muss 09:00 ausschließen.')
@@ -31,7 +35,12 @@ try {
 with tempfile.TemporaryDirectory() as td, sync_playwright() as pw:
     env=dict(os.environ,HB_DEV_NOW='2027-05-01T10:00:00+02:00',LAGER_ROLE='owner')
     path=str(Path(td)/'isolated.sqlite')
-    online=subprocess.check_output(['node','--input-type=module','-e',fixture,path],env=env,text=True).strip()
+    # Exercise the unchanged wish rule on a currently eligible booking too.
+    subprocess.run(['node','--input-type=module','-e',fixture,str(Path(td)/'current.sqlite'),'rasen'],
+                   env=env,check=True,stdout=subprocess.PIPE)
+    previous=dict(env,HB_DEV_PACKAGE=os.environ['HB_LEGACY_PACKAGE'])
+    online=subprocess.check_output(['node','--input-type=module','-e',fixture,path,'hartflaeche'],
+                                   cwd=os.environ['HB_LEGACY_SOURCE'],env=previous,text=True).strip()
     proc=subprocess.Popen(['node','dev/kalender/server.mjs',path,'0'],env=env,stdout=subprocess.PIPE,text=True)
     try:
         url=proc.stdout.readline().strip()

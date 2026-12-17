@@ -6,6 +6,7 @@ import {esc,dayOf,stamp,shift,clock,models} from './common.mjs'
 import {instant,local,midnight} from '../lager/berlin.mjs'
 import {booking,block,schedule,wishInfo} from './termine.mjs'
 import {transfer,positions} from './transfer.mjs'
+import {inquiries} from './anfragen.mjs'
 
 const main=document.querySelector('main'), dialog=document.querySelector('dialog')
 const params=new URLSearchParams(location.hash.slice(1))
@@ -32,8 +33,11 @@ function focusOrigin(){
   const same=origin?.dataset.open&&[...main.querySelectorAll('[data-open]')].find(b=>b.offsetWidth&&b.dataset.open===origin.dataset.open)
   ;(target||same||main.querySelector('[aria-pressed=true]')||main.querySelector('button'))?.focus()
 }
-function hash(){
-  history.replaceState(null,'','#'+new URLSearchParams({day,...(order?{ref:order.ref}:{})}))
+function hash(inquiry){
+  history.replaceState(null,'','#'+new URLSearchParams({day,...(order?{ref:order.ref}:inquiry!=null?{inquiry}:{})}))
+}
+function inbox(ref='',note=''){
+  return inquiries({...api(),call,hash,openOrder:(date,id)=>load(date,id)},ref,note)
 }
 function close(){
   if(busy||unresolved||refresh)return
@@ -71,9 +75,9 @@ function loading(){
 }
 function reloadSaved(){
   const {date,ref,notice}=refresh
-  return load(date,ref,notice)
+  return load(date,ref,notice,refresh.inquiry)
 }
-async function load(date,ref,notice=''){
+async function load(date,ref,notice='',inquiry=null){
   const id=++sequence
   if(refresh)loading()
   main.inert=true
@@ -84,10 +88,16 @@ async function load(date,ref,notice=''){
     const first=shift(base,-((new Date(base+'T12:00Z').getUTCDay()+6)%7))
     const result=await call({action:'calendar',from:midnight(first),to:midnight(shift(first,7))})
     if(id!==sequence)return
-    if(!date&&base!==dayOf(result.now))return load(dayOf(result.now),ref,notice)
+    if(!date&&base!==dayOf(result.now))return load(dayOf(result.now),ref,notice,inquiry)
     state=result;day=base;order=null
     main.innerHTML=(notice?'<p role="status" class="notice">'+esc(notice)+'</p>':'')+plan({...state,day})
     main.inert=false
+    if(!ref&&inquiry!=null){
+      origin=main.querySelector('[data-inquiries]')
+      await inbox(inquiry,notice)
+      refresh=null
+      return
+    }
     if(ref){
       order=state.orders.find(o=>o.ref===ref)??(await call({action:'read',ref})).order
       if(id!==sequence)return
@@ -134,23 +144,30 @@ async function save(input,retry=false){
   try{
     sessionStorage.setItem(pendingKey,JSON.stringify(cmd))
     const result=await call(cmd,true)
-    if(!result.order&&!result.block)throw Object.assign(Error(),{code:'UNKNOWN'})
+    if(!result.order&&!result.block&&!result.inquiry)throw Object.assign(Error(),{code:'UNKNOWN'})
     unresolved=null;sessionStorage.removeItem(pendingKey)
     const conflicts=result.block?.conflicts
-    const note=retry?'Stand abgeglichen.':cmd.action==='plan'?'Zeitplan gespeichert.':conflicts?.length?'Sperre gespeichert. Konflikt mit '+conflicts.join(', '):
+    const note=retry?'Stand abgeglichen.':cmd.action==='declineInquiry'?'Anfrage abgelehnt.':
+      cmd.action==='convertInquiry'?'Befristet vorgemerkt. Die Buchung ist noch nicht bestätigt.':
+      cmd.action==='plan'?'Zeitplan gespeichert.':conflicts?.length?'Sperre gespeichert. Konflikt mit '+conflicts.join(', '):
       'Gespeichert.'
     const next=result.order
     dialog.inert=false
     const date=next?(next.slot?dayOf(next.slot.party):next.wish?.date??day):cmd.from?dayOf(cmd.from):day
-    refresh={date,ref:next?.ref,notice:note,reference:next?.ref??result.block?.ref??cmd.ref}
+    refresh={date,ref:next?.ref,notice:note,reference:next?.ref??result.block?.ref??cmd.ref,inquiry:result.inquiry?.ref}
     await reloadSaved()
   }catch(e){
     dialog.inert=false
     // A failed lookup cannot rule out the first write. Keep its exact command.
     if(e.code==='UNKNOWN'||(retry&&['STORAGE','BUSY','NETWORK','DENIED'].includes(e.code)))return uncertain(cmd,retry&&e.code)
     unresolved=null;sessionStorage.removeItem(pendingKey)
-    if(retry||['VERSION','KEY','DENIED'].includes(e.code)){
+    if(cmd.action==='convertInquiry'&&e.code==='CONFLICT'&&!retry){
+      error(e.message+' Die Anfrage bleibt offen. Es wurde nichts vorgemerkt.')
+      dialog.querySelector('#feedback').tabIndex=-1
+      dialog.querySelector('#feedback').focus()
+    }else if(retry||['VERSION','KEY','DENIED'].includes(e.code)){
       show('Stand prüfen',`<p class="alert">${esc(e.message)}</p><button data-refresh>Stand neu laden</button>`)
+      if(['convertInquiry','declineInquiry'].includes(cmd.action))dialog.querySelector('[data-refresh]').dataset.inquiryRef=cmd.ref
     }else error(e.message)
   }finally{dialog.inert=false;busy=false}
 }
@@ -204,17 +221,18 @@ function details(note=''){
     ['Wieder einsatzbereit',stamp(s.ready)]]:[]
   show(models[o.model]+' · '+o.ref,`
     ${note?'<p class="notice" role="status">'+esc(note)+'</p>':''}
-    <p><b>${esc(o.rejected?'Abgelehnt':names[o.status]||o.status)}</b> · ${o.source==='online'?'Online':o.source==='owner'?'Intern':'Telefon'} · Stand ${o.version}</p>
+    <p><b>${esc(o.rejected?'Abgelehnt':names[o.status]||o.status)}</b> · ${o.source==='inquiry'?'Aus Anfrage':o.source==='online'?'Online':o.source==='owner'?'Intern':'Telefon'} · Stand ${o.version}</p>
+    ${o.inquiryRef?'<button data-original>Zur Anfrage · '+esc(o.inquiryRef)+'</button>':''}
     ${held&&o.dueAt?'<p>Entscheiden bis '+stamp(o.dueAt)+' Uhr</p>':''}
     ${o.originalClock?'<small>Eingang · '+stamp(o.originalClock.receivedAt)+(o.originalClock.dueAt?' · Ursprüngliche Frist · '+stamp(o.originalClock.dueAt):'')+'</small>':''}
     ${requested(o)}
-    ${o.safety?.verified?'<p>Nachweis · '+esc(o.safety.site)+' · '+esc(o.safety.reason)+'</p>':''}
-    ${o.safety?'<p class="notice">Eigenabsicherung · '+(o.safety.verified?'geprüft':'Eignungsnachweis offen')+'</p>':''}
+    ${o.safety?.verified&&can('inspect')?'<p>Nachweis · '+esc(o.safety.site)+' · '+esc(o.safety.reason)+'</p>':''}
+    ${o.safety?'<p class="notice">'+(o.inquiryRef?'Absicherung':'Eigenabsicherung')+' · '+(o.safety.verified?'geprüft':'Eignungsnachweis offen')+'</p>':''}
     ${o.conflict?'<p class="alert">Konflikt mit einer Sperre oder dem verfügbaren Material.</p>':''}
     ${held&&o.accessories==='open'?'<p class="notice">Zubehör offen</p>':''}
     ${o.missingFan?'<p class="alert">Gebläse fehlt. '+(o.proposal?'Vorschlag · '+esc(o.proposal)+' ist noch nicht reserviert.':'')+'</p>':''}
     ${m?`<h3>Fallschutzmatten · Stück</h3><div class="stats">${['Benötigt','Vorgemerkt','Frei','Fehlen'].map((l,i)=>'<div><small>'+(booked&&i===1?'Gebucht':l)+'</small><b>'+[m.need,m.held,m.free,m.missing][i]+'</b></div>').join('')}</div>`:''}
-    ${o.own?'<p>Eigene Matten · '+o.own.qty+' · '+esc(o.own.site)+' · '+(o.own.verified?'Eignung geprüft':'Nachweis offen')+'</p>':''}
+    ${o.own?'<p>Eigene Matten · '+o.own.qty+(can('inspect')?' · '+esc(o.own.site):'')+' · '+(o.own.verified?'Eignung geprüft':'Nachweis offen')+'</p>':''}
     <div class="actions">${actions.join('')}</div>
     <dl class="summary">${rows.map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')}</dl>
     <div class="actions"><button data-lager>Lagerverwaltung</button><button data-refresh>Aktualisieren</button>${btn('history','Verlauf')}</div>
@@ -229,7 +247,7 @@ async function act(action){
     try{
       const data=await call({action,ref:o.ref})
       if(dialog.open&&order===o)show('Verlauf · '+o.ref,'<ol>'+data.history.map(h=>
-        '<li>'+esc(stamp(h.at))+' · '+esc(labels[h.request.action]??h.request.action)+' '+esc(h.request.reason)+'</li>').join('')+'</ol><button data-back>Zurück</button>')
+        '<li>'+esc(stamp(h.at))+' · '+esc(labels[h.request.action]??h.request.action)+(can('plan')?' '+esc(h.request.reason):'')+'</li>').join('')+'</ol><button data-back>Zurück</button>')
     }catch(e){error(e.message)}
     return
   }
@@ -291,7 +309,8 @@ async function act(action){
 }
 const labels={plan:'Termin abstimmen',edit:'Zubehör bearbeiten',confirm:'Buchung bestätigen',cancel:'Stornieren',reject:'Ablehnen',
   verify:'Eignung nachweisen',own:'Eigene Matten',safety:'Eigenabsicherung prüfen',delay:'Verzögerung erfassen',
-  propose:'Ersatz vorschlagen',replace:'Ersatz bestätigen',reserve:'Vormerkung',online:'Onlineanfrage',
+  propose:'Ersatz vorschlagen',replace:'Ersatz bestätigen',reserve:'Vormerkung',online:'Onlineeingang',
+  convertInquiry:'Anfrage vorgemerkt',
   issue:'Ausgabe',return:'Rückgabe',check:'Kontrolle',release:'Freigabe',move:'Umbuchung',tick:'Fristprüfung'}
 function select(day){return load(day)}
 main.onchange=e=>{if(e.target.matches('[data-jump]')&&e.target.value)select(e.target.value)}
@@ -312,7 +331,14 @@ document.addEventListener('click',e=>{
     return
   }
   if('reload' in d)return load(day)
-  if('refresh' in d)return load(day,order?.ref??(!state?params.get('ref'):null))
+  if('refresh' in d)return load(day,order?.ref??(!state?params.get('ref'):null),'',d.inquiryRef)
+  if('inquiries' in d)return inbox()
+  if('original' in d&&order?.inquiryRef){
+    const ref=order.inquiryRef
+    order=null
+    origin=main.querySelector('[data-inquiries]')
+    return inbox(ref)
+  }
   if(d.day)return select(d.day)
   if(d.open){order=state.orders.find(o=>o.ref===d.open);hash();return details()}
   if(d.new)return booking(d.new,d.date,api())
@@ -322,4 +348,4 @@ document.addEventListener('click',e=>{
 const saved=sessionStorage.getItem(pendingKey)
 day=/^\d{4}-\d{2}-\d{2}$/.test(params.get('day'))?params.get('day'):null
 if(saved)uncertain(JSON.parse(saved))
-else load(day,params.get('ref'))
+else load(day,params.get('ref'),'',params.get('inquiry'))

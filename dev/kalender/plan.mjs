@@ -28,7 +28,7 @@ function requested(o){
 }
 const model=o=>esc(models[o.model]??o.model)
 const ref=o=>esc(o.ref)
-const source=o=>({online:'Online',phone:'Telefon',owner:'Intern'})[o.source]||''
+const source=o=>({online:'Online',phone:'Telefon',owner:'Intern',inquiry:'Aus Anfrage'})[o.source]||''
 const state=o=>o.status==='cancelled'&&o.rejected?'Abgelehnt':names[o.status]||'Beendet'
 const caption=o=>[model(o),ref(o),source(o)].filter(Boolean).join(' · ')
 const action=(o,label)=>'<button data-open="'+ref(o)+'">'+label+'</button>'
@@ -128,7 +128,7 @@ export function plan({day,orders,blocks,rights,now}){
     <button data-block="new">Sperre eintragen</button>`:''
   return `<div class="row plan-intro"><div><h1>Disposition</h1>
     <p class="muted">Berliner Zeit · ${stamp(now)}${rights.every(r=>r==='read')?' · Lesemodus':''}</p></div>
-    <div class="actions">${controls}<button data-reload>Aktualisieren</button></div></div>
+    <div class="actions"><button data-inquiries>Anfragen</button>${controls}<button data-reload>Aktualisieren</button></div></div>
     <section class="panel"><div class="week-switch">
       <div class="jump">${move(shift(day,-7),'‹','Vorige Woche')}<h2>${short(dates[0])} – ${full(dates[6])}</h2>
       ${move(shift(day,7),'›','Nächste Woche')}</div>
@@ -140,7 +140,7 @@ export function plan({day,orders,blocks,rights,now}){
       late:'Rückgabe offen',buffer:'Puffer oder Prüfung'}).map(([tone,title])=>'<span class="'+tone+'">'+title+'</span>').join('')}</div>
     </section>
     ${waiting.length?`<section class="panel open-dates"><h2>Offene Termine · ${waiting.length}</h2>
-      <p class="muted">Bei diesen Anfragen für die Woche sind die Zeiten noch nicht abgestimmt.</p>
+      <p class="muted">Für diese Vormerkungen sind die Übergabezeiten noch offen.</p>
       ${listing(waiting,now)}</section>`:''}
     ${issues.length?`<details class="panel"><summary>Offene Punkte · ${issues.length}</summary>${listing(issues,now)}</details>`:''}
     <section class="panel day-list"><div class="row"><h2>Tagesablauf · ${weekdays[index]}, ${short(day)}</h2>

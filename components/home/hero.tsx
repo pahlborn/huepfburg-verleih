@@ -10,7 +10,7 @@ import { siteConfig } from '@/lib/site-config'
 import { WeatherFootnote } from '@/components/common/weather-note'
 
 const promises = [
-  'Verfügbarkeit und Preis sofort sehen',
+  'Freie Termine und Mietpreise ansehen',
   `${siteConfig.rentalTerms.weatherBadge}*`,
   'Kaution transparent, getrennt ausgewiesen',
 ]
@@ -26,7 +26,7 @@ export function Hero({ today }: { today: ISODate }) {
       <div className="mx-auto grid max-w-6xl gap-x-12 gap-y-8 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-[1.1fr_1fr]">
         <div className="rise-in lg:col-start-1 lg:row-start-1">
           <h1 id="hero-titel" className="text-5xl font-semibold text-balance sm:text-6xl">
-            Hüpfburg in 2 Minuten buchen
+            Hüpfburg buchen oder anfragen
           </h1>
           <p className="mt-5 max-w-xl text-lg leading-relaxed text-muted-foreground sm:text-xl">
             Ob Kindergeburtstag im Garten oder großes Vereinsfest – hier finden Sie die passende Hüpfburg.

@@ -1,3 +1,4 @@
+import {assertInquiry} from '../dev/kalender/tel01/inquiry.mjs'
 // #63 · TEL-01. Run with the extracted customer package as argv[2].
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -12,7 +13,7 @@ for(const [surface,timeSlot,call] of [
   ['rasen','vormittag',false],
   ['hartflaeche','vormittag',true],
 ]) test('TEL-01 · Anrufhinweis und Folgemail '+surface+' / '+timeSlot,async t=>{
-  const own=surface==='hartflaeche'
+  const inquiry=surface!=='rasen'
   const f=await reviewFixture(t)
   f.env.REVIEW.clock={preparationHours:2,handoverHour:10,durationHours:24}
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM || '/usr/bin/chromium'})
@@ -44,12 +45,8 @@ for(const [surface,timeSlot,call] of [
   await page.locator('textarea[name=notes]').fill('DEV · Aufstellung und Verankerung besprechen')
   for(const name of ['termsAccepted','privacyAccepted']) await page.locator('#field-'+name).check()
   const payment=page.locator('input[name=payment]')
-  if(own) {
-    await payment.last().check()
-    await page.locator('[value="safety-set-2"]').uncheck()
-    assert.ok(await payment.last().isDisabled())
-  }
-  await payment.first().check()
+  if(inquiry) assert.equal(await payment.count(),0)
+  else await payment.first().check()
   const submit=page.locator('aside[aria-labelledby=warenkorb] button[type=submit]')
   await submit.click()
   const answer=page.waitForResponse(origin+'/api/bestellen')
@@ -60,6 +57,21 @@ for(const [surface,timeSlot,call] of [
   const panel=page.locator('#bestaetigt').locator('..')
   const body=await panel.innerText()
   assert.ok(body.includes(receipt.reference))
+  if(inquiry){
+    assert.equal(receipt.inquiry,true)
+    assert.match(body,/frei buchbar/)
+    assert.match(body,/keine Zahlung/)
+    assert.equal(receipt.callRequested,call)
+    assert.equal(body.includes('Bitte rufen Sie uns'),call)
+    assert.doesNotMatch(body,/undefined|null|unter  an|noch keine Buchungsbestätigung/)
+    const sent=await assertInquiry(f,receipt)
+    now+=86400000
+    await f.tick()
+    await f.tick()
+    assert.deepEqual(await assertInquiry(f,receipt),sent)
+    assert.deepEqual(failures,[])
+    return
+  }
   const [o]=f.orders()
   assert.equal(o.reference,receipt.reference)
   assert.equal(o.s.date,'2027-06-10')

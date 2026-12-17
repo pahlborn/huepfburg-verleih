@@ -1,12 +1,17 @@
-// HB-DEV-019 · LEXA · Disposition für Vermieter
+// HB-DEV-021 · LEXA · Disposition für Vermieter
 export const help = `
 <p>Hier arbeitest du mit lokalen Testdaten. Gespeicherte Änderungen bleiben nach dem Neustart erhalten. Im Lesemodus kannst du nur nachsehen.</p>
 <h3>Termin prüfen</h3>
-<p>Nutze das Datumsfeld oder die Pfeile am Wochenplan und am Tagesablauf. Unter <strong>Alle Vorgänge dieser Woche</strong> findest du die einzelnen Anfragen.</p>
+<p>Nutze das Datumsfeld oder die Pfeile am Wochenplan und am Tagesablauf. Unter <strong>Alle Vorgänge dieser Woche</strong> findest du Vormerkungen und Buchungen. Unverbindliche Anfragen stehen separat unter <strong>Anfragen</strong>.</p>
 <p>Alle Zeiten gelten für Berlin. Die Burg ist vom Packen bis zur erneuten Einsatzbereitschaft belegt. Bei Selbstabholung und Rückgabe am Lager gilt die genaue Uhrzeit, bei Lieferung und Abholung beim Kunden jeweils ein Zweistundenfenster.</p>
 <p>Eine Vollsperre verhindert neue Mieten im gesperrten Zeitraum. Eine Übergabesperre lässt laufende Mieten zu, wenn alle Übergaben außerhalb liegen. Prüfe Konflikte mit bestehenden Buchungen einzeln.</p>
-<h3>Anfrage bearbeiten</h3>
-<p>Am Telefon kannst du zuerst nur die Burg vormerken. Ergänze das Zubehör später unter derselben Referenz. Öffne eine Onlineanfrage direkt im Kalender. Eine Vorschau hält nichts frei. Eine Vormerkung ist noch keine Zusage.</p>
+<h3>Unverbindliche Anfrage bearbeiten</h3>
+<p>Öffne unter <strong>Anfragen</strong> die gewünschte Referenz. Eine Anfrage löst keine Zahlung aus und hält weder Termin noch Material frei. Andere können die Burg weiterhin buchen.</p>
+<p>Unter <strong>Eignung prüfen</strong> dokumentierst du, wie sich die Burg am Aufstellort sicher verankern lässt und welcher Fallschutz vorgesehen ist. Prüfe zuerst geeignete Möglichkeiten vor Ort. Safety-Set 2 lässt sich nicht vormerken. Stimme eine Alternative und abweichende Zeiten vorab mit dem Kunden ab.</p>
+<p>Die <strong>Vorschau</strong> hält nichts frei. Erst mit <strong>Erneut prüfen und befristet vormerken</strong> prüft das System die Verfügbarkeit noch einmal und legt bei Erfolg eine Vormerkung an. Über <strong>Vorgang öffnen</strong> bearbeitest du sie weiter. Ist inzwischen etwas belegt, bleibt die Anfrage offen.</p>
+<p>Ist der Aufbau nicht möglich, wähle <strong>Ablehnen</strong>, gib die Kategorie und den Grund an und bestätige mit <strong>Anfrage ablehnen</strong>. Die <strong>Auswertung</strong> zeigt unter anderem, welche Burgen für welche Untergründe angefragt wurden und warum du Anfragen abgelehnt hast.</p>
+<h3>Vormerkung bearbeiten</h3>
+<p>Am Telefon kannst du zuerst nur die Burg vormerken. Ergänze das Zubehör später unter derselben Referenz. Öffne eine bestehende Vormerkung direkt im Kalender. Eine Vormerkung ist noch keine Zusage.</p>
 <p><strong>Termin offen</strong> bedeutet, dass die Übergaben noch nicht vereinbart sind. Unter <strong>Termin abstimmen</strong> trägst du nach Rücksprache beide Übergaben, Packbeginn, Feierbeginn und Einsatzbereitschaft ein. Prüfe Abweichungen für Hin- und Rückweg einzeln. Der gespeicherte Zeitplan allein bestätigt die Buchung noch nicht. Erst <strong>Buchung bestätigen</strong> schließt die Prüfung ab.</p>
 <p>Sind von sechs benötigten Matten vier vorgemerkt, fehlen noch zwei. Ein Ersatzgerät ist erst nach erneuter Prüfung und Bestätigung für den Einsatz reserviert.</p>
 <h3>Material übergeben</h3>

@@ -2,6 +2,8 @@
 import {createServer} from 'node:http'
 import {readFile} from 'node:fs/promises'
 const files = new Map([
+  // berlin.mjs imports this shared module. Never expose the rest of lib/.
+  ['/lib/booking-time.mjs', '../../lib/booking-time.mjs'],
   ['/', 'index.html'], ['/style.css','style.css'],
   ...['berlin','view','engine','catalog','data'].map(name => ['/'+name+'.mjs',name+'.mjs'])
 ])
