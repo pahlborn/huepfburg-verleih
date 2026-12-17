@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Hüpfburg Haimhausen · Kundenanleitungen zur Prüfung · R01</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff4f5;color:#123451;font:17px/1.48 system-ui,sans-serif;overflow-wrap:anywhere}
+header{background:#123451;color:white;padding:18px max(16px,calc((100% - 860px)/2))}header strong{display:block;font-size:1.13em}nav,.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+button,select{font:inherit;font-weight:650;font-size:15px;min-height:44px;background:white;color:#123451;border:1px solid #91abae;border-radius:8px;padding:8px 13px;cursor:pointer;max-width:100%}button[aria-pressed=true]{background:#ffcc50;border-color:#ffcc50}button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #ed8923;outline-offset:3px}label{font-size:15px}
+main,.bar{max-width:860px;margin:16px auto}article{background:white;border:1px solid #cadae0;border-radius:17px;margin-bottom:20px;padding:clamp(16px,4vw,40px)}
+.top,footer{display:flex;justify-content:space-between;align-items:center;gap:9px;flex-wrap:wrap;font-size:14px;font-weight:700}
+.top{border-bottom:2px solid #123451;padding-bottom:12px}.flag{background:#ffdb7c;padding:5px 10px;border:1px solid #ae761c;border-radius:5px;color:#453009}
+footer{border-top:1px solid #adc1c7;margin-top:24px;padding-top:12px}
+h1,h2,h3{line-height:1.15;text-wrap:balance}h1{font-size:clamp(28px,5vw,41px);margin:8px 0 15px;letter-spacing:-.03em}h2{font-size:22px;margin:22px 0 8px}p,ul{margin:6px 0 10px}ul{padding-left:1.2em}li{margin:5px 0}
+.k{font-size:14px;letter-spacing:.08em;text-transform:uppercase;font-weight:800;margin-top:20px;color:#00665f}
+.note,.stop,.band{border-left:5px solid #00766e;background:#eaf6f3;padding:14px 18px;margin:15px 0;border-radius:0 10px 10px 0}
+.stop{border-color:#a92d26;background:#fff0eb;color:#722219}.band{background:#fff7dd;border-color:#e5a80b}.stop strong{font-size:1.17em}
+.scene{display:grid;grid-template-columns:29% 1fr;gap:20px;align-items:center;padding:15px 0;border-bottom:1px solid #ccdbde}
+.scene svg{display:block;width:100%;height:auto}.scene h2{margin:0 0 5px}.scene p{margin:0}
+a{color:#00655f;text-underline-offset:3px}small{font-size:.87em}b{font-weight:730}
+.facts{display:flex;gap:14px;flex-wrap:wrap}.facts div{flex:1;background:#edf4f9;padding:12px;border-radius:9px;min-width:170px}.facts b{display:block;font-size:1.16em}
+.row{border-bottom:1px solid #c1d3da;padding:10px 0;display:grid;grid-template-columns:28% auto;gap:12px}
+.line{display:block;border-bottom:1px solid #627b89;padding:12px 0 18px}#status{font-size:14px}
+@media screen and (max-width:890px){main,.bar{margin:12px}}@media screen and (max-width:590px){.scene,.row{grid-template-columns:1fr;gap:7px}.scene svg{max-width:210px}.top,footer{align-items:flex-start;flex-direction:column}nav button{flex:1 0 auto;overflow-wrap:normal}nav button:last-child{flex-basis:100%}#status{width:100%}article{border-radius:11px}body{font-size:16px}.facts{gap:7px}}
+@page{size:A4;margin:13mm 15mm}
+@media print{header,.bar{display:none}body,main{background:white;margin:0;max-width:none;font-size:11pt;line-height:1.34;color:#102b40}article{border:none;margin:0;padding:0;break-before:page;border-radius:0}article:first-child{break-before:auto}.top,footer,.k{font-size:9.6pt}.top,.flag,.stop,.band,.note,.facts{-webkit-print-color-adjust:exact;print-color-adjust:exact}h1{font-size:24pt}h2,.scene h2{font-size:14pt;margin:13pt 0 4pt}.scene h2{margin-top:0}.scene{padding:7pt 0;grid-template-columns:23% 1fr}article.internal{font-size:10.4pt}article.internal li{margin:3px 0}article.internal .row{padding:5pt 0}.row{padding:6pt 0}.note,.band,.stop{margin:10pt 0;padding:9pt}.scene,.row,footer,.note,.band,.stop{break-inside:avoid}footer{margin-top:14pt}.k{margin-top:12pt}.flag{border:1.5pt solid #453009}a{color:inherit}.facts div{min-width:0}.line{padding:7pt 0 13pt}}
+</style>
+<header><strong>Hüpfburg Haimhausen · Interne Prüfung</strong>
+<div class="bar" style="margin:12px 0"><label for="model">Modell</label><select id="model"><option>Mini-Zirkus</option><option>Partyburg</option><option>Clown Standard</option></select></div>
+<nav aria-label="Ansicht"><button>Anleitung</button><button>Betriebskarte</button><button>Quellen &amp; Freigabe</button></nav>
+</header>
+<div class="bar"><button id="print">Ansicht drucken</button><button id="all">Gesamtprüfung drucken</button><span role="status" id="status"></span></div>
+<main><noscript>Gesperrter Entwurf. Für die Modellansicht öffnen Sie die lokale Datei in einem Browser mit JavaScript oder verwenden Sie die Prüf-PDF.</noscript></main>
+<script>
+const models=[
+ ['Mini-Zirkus','Mini Zirkus mit Dach','01.011.010.002','4 × 3,1 × 2,8 m','69 kg','Die Dachausführung ist noch ungeklärt. Lassen Sie sich die Ausführung mit Dach bestätigen.','mini-zirkus-mit-dach','JB nennt im selben Text beide Dachvarianten. Dach und Typ schriftlich bestätigen.'],
+ ['Partyburg','Party Standard','01.051.210.002','5,2 × 4 × 5,5 m','100 kg','Messen Sie auch den Platz über der Partyfigur bis zum nächsten Hindernis.','party-standard','Die Höhe mit Partyfigur unterscheidet sich vom Clown. Keine gemeinsame Freigabe allein wegen gleicher Grundfläche.'],
+ ['Clown Standard','Klatschender Clown Standard','01.020.034.001','5,2 × 4 × 5,2 m','95 kg','Achten Sie auf die Bezeichnung „Klatschender Clown Standard“. Die Anleitung für den Clown XL passt hier nicht.','klatschender-clown-standard','Die alte Merkliste nennt Kiddyfun. Ein Händler nennt Viva. Hersteller und Ausführung anhand des Typenschilds belegen.']
+]
+const pictures={"abgleich": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 240 120\" role=\"img\" aria-label=\"Die Kennung in der Originalanleitung mit dem Typenschild vergleichen.\">\n  <rect width=\"240\" height=\"120\" rx=\"12\" fill=\"#eaf6f3\"/>\n  <g stroke=\"#123451\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2.8\">\n    <rect x=\"28\" y=\"19\" width=\"70\" height=\"91\" rx=\"5\" fill=\"#00766e\" stroke=\"none\"/>\n    <path d=\"M40 11H85L106 32V96Q106 102 100 102H40Q34 102 34 96V17Q34 11 40 11Z\" fill=\"white\"/>\n    <path d=\"M85 11V32H106\" fill=\"#eaf6f3\"/>\n    <path d=\"M46 29H71M46 39H81M46 81H90M46 90H70\" fill=\"none\"/>\n    <rect x=\"135\" y=\"33\" width=\"82\" height=\"55\" rx=\"6\" fill=\"white\"/>\n    <path d=\"M143 41H143.1M209 41H209.1M143 80H143.1M209 80H209.1\" stroke-width=\"4\"/>\n    <path d=\"M93 60H152\" stroke=\"#00766e\" stroke-dasharray=\"3 5\"/>\n    <path d=\"M43 49H97V71H43ZM149 49H203V71H149Z\" fill=\"#ffcc50\" stroke=\"none\"/>\n    <path d=\"M52 56V64M58 56V64M65 56V64M74 56V64M79 56V64M87 56V64M158 56V64M164 56V64M171 56V64M180 56V64M185 56V64M193 56V64\" stroke-width=\"3.3\"/>\n  </g>\n</svg>\n", "platz": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 240 120\" role=\"img\" aria-label=\"Standort prüfen. Die freie Fläche ist schematisch dargestellt.\">\n  <rect width=\"240\" height=\"120\" rx=\"12\" fill=\"#eaf6f3\"/>\n  <g stroke=\"#123451\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-width=\"2.8\">\n    <circle cx=\"190\" cy=\"27\" r=\"13\" fill=\"#ffcc50\" stroke=\"none\"/>\n    <path d=\"M17 66Q62 44 120 62Q177 43 223 62V95H17Z\" fill=\"#00766e\" fill-opacity=\".12\" stroke=\"none\"/>\n    <path d=\"M26 48C16 39 28 27 33 19Q43 4 52 21C61 36 70 53 50 58Q36 63 26 48Z\" fill=\"#00766e\" stroke=\"none\"/>\n    <path d=\"M41 70V43M41 54L50 45M32 71H49\" fill=\"none\"/>\n    <path d=\"M81 58H166L202 98H38Z\" fill=\"white\"/>\n    <path d=\"M76 78H95M145 78H164M68 91H172\" stroke=\"#00766e\" stroke-width=\"2\" stroke-dasharray=\"4 5\"/>\n    <path d=\"M120 79C115 72 94 52 94 36A26 26 0 0 1 146 36C146 52 125 72 120 79Z\" fill=\"#ffcc50\"/>\n    <circle cx=\"120\" cy=\"36\" r=\"10\" fill=\"white\"/>\n    <path d=\"M21 98H220M205 78L201 71M209 78L213 70M205 78V67\" fill=\"none\"/>\n  </g>\n</svg>\n", "rolle": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 240 120\" role=\"img\" aria-label=\"Gerollte Burg, Gebläse und Zubehörliste vor dem Aufbau vergleichen.\"><rect width=\"240\" height=\"120\" rx=\"12\" fill=\"#eaf6f3\"/><g stroke=\"#123451\" stroke-linejoin=\"round\" stroke-linecap=\"round\" stroke-width=\"3\"><rect x=\"14\" y=\"46\" width=\"93\" height=\"49\" rx=\"20\" fill=\"#ffcc50\"/><ellipse cx=\"86\" cy=\"70.5\" rx=\"21\" ry=\"24.5\" fill=\"#fff\"/><path d=\"M88 93c-24-5-23-40-3-39 16 1 17 26 3 26-10 0-11-16 0-13M44 47v47\" fill=\"none\"/><path d=\"M115 96v-29a23 23 0 0 1 46 0v27z\" fill=\"#00766e\"/><circle cx=\"138\" cy=\"68\" r=\"15\" fill=\"white\"/><path d=\"M131 60v16m7-19v22m7-19v16\"/><rect x=\"173\" y=\"20\" width=\"51\" height=\"75\" rx=\"5\" fill=\"#fff\"/><path d=\"M187 17h23v10h-23z\" fill=\"#ffcc50\"/><path d=\"M180 44l4 4 7-9m-11 23 4 4 7-9m-11 23 4 4 7-9m7-32h17m-17 18h17m-17 18h17\" fill=\"none\"/></g></svg>\n", "sperre": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 240 120\" role=\"img\" aria-label=\"Der Zugang ist gesperrt. Niemand darf die Hüpfburg betreten.\">\n  <rect width=\"240\" height=\"120\" rx=\"12\" fill=\"#eaf6f3\"/>\n  <g stroke=\"#123451\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n    <path d=\"M20 102H220\" stroke=\"#00766e\"/>\n    <path d=\"M42 102V35H54V102ZM186 102V35H198V102Z\" fill=\"white\"/>\n    <rect x=\"27\" y=\"45\" width=\"186\" height=\"25\" rx=\"3\" fill=\"#ffcc50\"/>\n    <path d=\"M34 69L48 46H62L48 69ZM62 69L76 46H90L76 69ZM150 69L164 46H178L164 69ZM178 69L192 46H206L192 69Z\" fill=\"#123451\" stroke=\"none\"/>\n    <path d=\"M102 12H138L163 37V73L138 98H102L77 73V37Z\" fill=\"#123451\"/>\n    <path d=\"M102 56V39A4 4 0 0 1 110 39V51V30A4 4 0 0 1 118 30V50V26A4 4 0 0 1 126 26V50V33A4 4 0 0 1 134 33V59L140 52C145 46 151 52 147 58L135 75Q130 82 118 82C106 82 102 73 102 63Z\" fill=\"white\" stroke=\"none\"/>\n  </g>\n</svg>\n"}
+const scene=(key,title,copy)=>`<div class="scene">${pictures[key]}<div><h2>${title}</h2><p>${copy}</p></div></div>`
+const original='Die passende JB-Originalanleitung und der Verankerungsplan fehlen. Mit diesem Entwurf dürfen Sie die Burg weder aufbauen noch betreiben.'
+const stop='Hüpfen stoppen. Alle Kinder sofort aus der Burg führen. Prüfen Sie, ob alle draußen sind. Lassen Sie niemanden wieder hinein.'
+const rescue='Bei schweren Verletzungen oder Lebensgefahr sofort 112 anrufen. Nennen Sie den genauen Ort, die Zufahrt und was passiert ist. Warten Sie auf Rückfragen.'
+const weather='Bei Gewitter den Platz verlassen und in einem festen Gebäude Schutz suchen.'
+const restart='Erst nach Klärung der Ursache, erneuter vollständiger Prüfung und Freigabe nach Originalanleitung darf es weitergehen.'
+const pages=m=>{
+ const [name,type,id,dim,kg,tip]=m
+ const page=(i,tag,title,body)=>`<article><div class="top"><b>${name} · JB ${id}</b><span class="flag">Entwurf · Für den Betrieb gesperrt</span></div><div class="k">${tag}</div><h1>${title}</h1>${body}<footer><span>HB-DOK-002 · R01 · 17.12.2026</span><span>${name} · ${i}</span></footer></article>`
+ return [
+ page('1 / 3','Vor der Buchung',name,`
+ <p>JB · ${type}</p>
+ <div class="facts"><div>Länge × Breite × Höhe<b>${dim}</b></div><div>Gewicht der Burg<b>${kg}</b></div></div>
+ <p><b>Die Maße gelten nur für die Burg.</b> Zusätzlich brauchen Sie Platz für den Einstieg, freie Bereiche, Verankerung und Gebläse. Die genauen Abstände sind noch offen.</p>
+ ${scene('platz','Passt die Burg auf Ihren Platz?', 'Messen Sie die freie Fläche und Höhe. Achten Sie auf Zäune, Bäume, Lampen und Sportgeräte. '+tip)}
+ <h2>Welcher Untergrund ist vorhanden?</h2>
+ <p><b>Rasen oder Wiese</b> · Der Platz muss eben, sauber und sicher zu verankern sein. Klären Sie vorab, ob Erdanker dort erlaubt und geeignet sind. Weisen Sie uns auf Leitungen im Boden hin.</p>
+ <p><b>Hartfläche, Halle oder unklarer Standort</b> · Geben Sie den Untergrund bei der Buchung an. Wir prüfen Ihre Anfrage unverbindlich. Sie haben damit noch keine Reservierung. Beschreiben Sie vorhandene Befestigungspunkte. Wir klären, ob sie geeignet sind.</p>
+ <h2>Was muss vor Ort erreichbar sein?</h2>
+ <p>Prüfen Sie den Weg vom Fahrzeug bis zum Aufstellort. Wo ist die nächste geeignete Steckdose? Das Gebläse braucht während der gesamten Nutzung Strom. Rollen Sie eine Kabeltrommel vollständig ab. Halten Sie Wege frei und schützen Sie die Anschlüsse vor Nässe.</p>
+ <div class="band">${original}</div>`),
+ page('2 / 3','Übergabe und Aufbau','Bevor Kinder einsteigen',`
+ ${scene('abgleich','Stimmen Burg und Anleitung überein?', 'Vergleichen Sie Typenschild, Gerätenummer und Handbuch mit uns. Lassen Sie sich die passende Originalanleitung und den Ankerplan zeigen. Halten Sie beide vor Ort auch ohne Internet bereit.')}
+ <p><b>Selbstabholung</b> · Bringen Sie Ausweis und Bestätigung mit. Klären Sie Transporthilfe und Fahrzeug. Lassen Sie sich Aufbau, Verankerung, Betrieb, Räumung und Abbau an Ihrer Burg zeigen.</p>
+ <p><b>Lieferung mit Aufbau und Abbau</b> · Wir übernehmen beides. Bitte halten Sie den Zugang frei und helfen Sie beim Tragen.</p>
+ ${scene('rolle','Aufbau vorbereiten','Gleichen Sie Burg, Unterlegplane, Gebläse, Zubehör und Sicherungsmaterial mit der Übergabeliste ab. Melden Sie Schäden und fehlende Teile sofort.')}
+ <div class="band"><b>Hier endet die Vorbereitung.</b> Ausrollen, Verankern, Anschließen und Aufblasen sind für dieses Modell noch nicht dokumentiert. Ohne passende Originalanleitung und Einweisung darf der Aufbau nicht beginnen.</div>
+ ${scene('sperre','Zugang bis zur Prüfung sperren','Vor dem Start müssen alle vorgeschriebenen Anschlüsse, Fallschutz, Gebläse und Luftschlauch geprüft sein. Bei Rissen, offenen Nähten, schlaffen Wänden oder auffälliger Form bleibt die Burg gesperrt.')}
+ <p>Die Kontrolle umfasst auch den vorgeschriebenen Innendruck und die zulässigen Wetterbedingungen. Die Messwerte und Prüfverfahren für diese Burg fehlen noch.</p>`),
+ page('3 / 3','Aufsicht und Rückgabe','Während und nach der Feier',`
+ <h2>Wer bleibt an der Burg?</h2>
+ <p>Die Aufsicht muss eingewiesen, volljährig und nüchtern sein. Wie viele Personen nötig sind, ist noch offen. Behalten Sie am Einstieg alle Kinder im Blick. Fällt die Aufsicht aus, räumen Sie sofort die Burg.</p>
+ <p>Beachten Sie die Grenzen für Alter, Körpergröße und gleichzeitige Belegung am Gerät und im Handbuch. Fehlen sie oder widersprechen sie sich, bleibt die Burg gesperrt. Lassen Sie größere und kleinere Kinder getrennt hüpfen.</p>
+ <p>Schuhe und Schmuck ablegen, Taschen leeren. Essen und Getränke bleiben draußen. Niemand darf an den Wänden hochklettern oder sich daran hängen. Im Spielbetrieb dürfen Erwachsene und Tiere die Burg nicht betreten. Harte und spitze Gegenstände, Brillen, Gürtel und Kaugummi bleiben draußen. Kein Feuer in der Nähe. Schützen Sie Gebläse, Kabel und Stecker vor Wasser.</p>
+ <h2>Was muss die Aufsicht beobachten?</h2>
+ <p>Das Gebläse muss durchgehend laufen. Kontrollieren Sie regelmäßig die Verankerung und den Innendruck. Messen und dokumentieren Sie draußen den Wind am Platz. Eine Wetter-App reicht nicht aus. Ohne bestätigte Grenzwerte und geeignete Messgeräte kein Start. Prüfen Sie bei Sonne die Oberfläche auf Hitze.</p>
+ <div class="stop"><strong>Bei Gefahr sofort räumen</strong><br>Stromausfall, Luftverlust, lockere Befestigung, Schäden, zu heiße Plane, Regen, Gewitter, gefährliche Böen oder erreichte Windgrenze. ${stop} ${weather}</div>
+ <p>${rescue} ${restart}</p>
+ <h2>Abbau und Rückgabe</h2>
+ <p>Planen Sie Zeit fürs Trocknen, Einrollen und Verladen ein. Die Schritte für Abschalten, Entleeren und Lösen der Verankerung sind noch gesperrt. Befolgen Sie dafür ausschließlich die Einweisung und die freigegebene Originalanleitung.</p>
+ <p>Rollen Sie die Burg erst trocken ein. Melden Sie Nässe, Schäden oder eine Verspätung sofort. Stimmen Sie mit uns ab, was bei fehlender Trockenzeit zu tun ist. Geben Sie Burg und Zubehör vollständig, trocken und besenrein zum vereinbarten Zeitpunkt zurück.</p>`),
+ page('Karte · 1 / 1','Betriebskarte für die Aufsicht',name,`
+ <div class="stop"><strong>Sofort räumen</strong><p>${stop}</p><b>Bei Stromausfall oder Luftverlust nicht auf die Fehlersuche warten.</b></div>
+ <div class="row"><b>Wann stoppen?</b><span>Bei Ausfall der Aufsicht, Schäden, gelöster Sicherung, zu heißer Plane, Regen, Gewitter, gefährlichen Böen oder erreichter Windgrenze. ${weather}</span></div>
+ <div class="row"><b>Notruf 112</b><span>${rescue}</span></div>
+ <div class="row"><b>Vor dem Start</b><span>${original} Aufsichtszahl und Grenzen für Wind, Druck, Alter, Größe und Belegung sind offen.</span></div>
+ <div class="row"><b>Aufsicht</b><span>Volljährig, eingewiesen und nüchtern. Bleiben Sie an der Burg. Halten Sie den Einstieg frei. Beaufsichtigen Sie alle Kinder. Gebläse, Druck, Wind und Sicherung regelmäßig prüfen.</span></div>
+ <div class="row"><b>Nach dem Stopp</b><span>Vermieter informieren. ${restart}</span></div>
+ <h2>Bei Übergabe gemeinsam eintragen</h2>
+ <span class="line">Standort und Zufahrt für Rettungskräfte</span><span class="line">Aufsicht und Vertretung</span><span class="line">Vermieter · Telefonnummer laut Übergabe</span>
+ <p><small>Die Karte ersetzt keine Einweisung. Abschalten, Sicherung und Wiederanlauf sind noch nicht freigegeben.</small></p>`)]
+}
+const root='https://github.com/pahlborn/huepfburg-verleih/',base=root+'blob/0f64aef0bc4ce7832746336ec2c54619b4e4bf32/'
+const link=(url,copy)=>`<a href="${url}" target="_blank" rel="noopener noreferrer">${copy}</a>`
+const row=(x,y)=>`<div class="row"><b>${x}</b><span>${y}</span></div>`
+const appendix=(num,title,body)=>`<article class="internal"><div class="top">Atlas1-C · HB-DOK-002 R01<span class="flag">Intern · Alle Modelle gesperrt</span></div><div class="k">Quellenmatrix · 17.12.2026 · Blatt ${num} / 2</div><h1>${title}</h1>${body}<footer>DEV · 0f64aef · Abruf 17.12.2026 · Keine Kundennutzung</footer></article>`
+const notes=()=>[appendix(1,'Nachweise je Modell',`
+ <p>Alle Links führen zu Prüfquellen und benötigen Internet. Keine der Produktseiten ist eine Betriebsanleitung. Die drei Geräte sind Planmodelle.</p>
+ ${models.map(([n,t,i,d,k,tip,url,gap])=>row(n+' · gesperrt',link('https://www.huepfburgenwelt.de/p/huepfburg-'+url,'JB · '+t)+' · '+i+'<br>'+d+' · '+k+'. '+gap+'<br><b>Typ und Baujahr offen · Originalfassung und Ankerplan fehlen.</b>')).join('')}
+ <p>${link(base+'einkauf/data/castles.json','Einkauf')} und ${link(base+'lib/castles.ts','Produktstamm')} liefern Katalogbezug, Maße und Gewicht. ${link(root+'issues/61#issuecomment-7796486732','R03')} dokumentiert die Grenzen der Fotos. ${link('https://www.huepfburg-shop.de/details/huepfburg-standard-klatschender-clown-artikel58','Clown-Händler')} ist kein Herstellerbeleg. Keine Nutzerzahl oder Fläche aus dem Katalog als Betriebsgrenze verwenden.</p>
+ <h2>Offene Fragen an JB für jede Artikelnummer</h2>
+ <ol><li>Welcher Hersteller, Typ, Baujahr- und Serienbereich gehört zur Variante? Bitte deutsche Anleitung mit Revision, Typenschild, Prüfunterlagen und Nutzungsrecht für Originalzugang und Abbildungen bereitstellen.</li>
+ <li>Welche Aufstellmaße, freien Höhen, Fallräume und Matten sind erforderlich? Bitte bebilderte Reihenfolge mit nummeriertem Ankerplan einschließlich Hochpunkten, Lasten und Zugrichtungen liefern.</li>
+ <li>Welche Lösungen sind je Boden zulässig? Zuerst Bodenanker und nachgewiesene Festpunkte, dann andere geprüfte Systeme, zuletzt Wasserballast samt Anschlüssen und Nachweis auf dem jeweiligen Belag prüfen. Welche Hallenvorgaben gelten?</li>
+ <li>Welche Aufsicht, Alters-, Größen- und Belegungsgrenzen, Gebläse, Stromversorgung, Druckwerte, Messverfahren, Intervalle und Wettergrenzen gelten?</li>
+ <li>Wie erfolgen Funktionsprüfung, Räumung, sicheres Abschalten, Notentleerung, Wiederanlauf, Abbau, Trocknung und Verpackung? Welche Schritte sind dem Fachpersonal vorbehalten?</li></ol>
+ <p><b>Freigabe je Gerät</b> · Dokumente zuordnen, Bildfolge vervollständigen, Praxiseinweisung und Prüfprotokoll fachlich abnehmen. Bis dahin weder Selbstaufbau noch Betrieb anhand dieser Entwürfe.</p>`),
+ appendix(2,'Quellen und Konflikte',`
+ <p>Die Zuordnung gilt einzeln für Mini-Zirkus, Partyburg und Clown Standard sowie ihre Karten. Prüfhinweise aus Großbritannien dienen als Vergleich. Die Mietbedingungen sind ein Entwurf.</p>
+ ${row('Standort · Blatt 1',link(base+'lib/faq.ts#L179-L236','FAQ 179–236')+' und '+link(root+'issues/36','#36 vom 17.12.')+'. Die Anfrage ersetzt den Set-2-Zwang der FAQ und '+link(base+'lib/extras.ts','Zubehörliste')+'. Bodenleitungen vorsorglich abfragen. Pauschale Abstände im Produktstamm und in den Mietbedingungen nicht übernehmen.')}
+ ${row('Übergabe · 1–2',link(base+'lib/faq.ts#L118-L161','FAQ 118–161')+' und '+link(base+'app/mietbedingungen/page.tsx#L132-L211','Mietentwurf 132–211')+' zu Kabeln, Transport, Zuständigkeit und Einweisung. '+link('https://www.huepfburgenwelt.de/service/haeufig-gestellte-fragen','JB FAQ')+' verspricht das Handbuch. Tatsächlicher Aushang, Übergabeliste und Einweisungsprotokoll je Gerät fehlen.')}
+ ${row('Aufbau · 2',link('https://www.huepfburgenwelt.de/service/produkt-support','JB Support')+' und '+link(root+'issues/61','#61 R01–03')+'. Allgemeine Aufbauskizzen genügen nicht. Weder das fremde Handbuch 1910 noch Fotozählungen belegen Montageschritte. Eigene SVG-Szenen ohne technische Maße.')}
+ ${row('Prüfung · 2–3 + Karte',link('https://www.hse.gov.uk/entertainment/fairgrounds/inflatables.htm','HSE · Before anyone uses / During use')+' zu Form, Nähten, Gebläse, Matten, Ankern, Aufsicht, Wind- und Druckmessung. Vorabtest bei Luftverlust, Messmittel und Zuständigkeit fachlich klären. '+link(base+'lib/faq.ts#L236-L273','FAQ 236–273')+' zu Stromausfall und '+link(base+'app/mietbedingungen/page.tsx#L83-L114','Mietentwurf 83–114')+' zu Spielregeln. Rettungszugang separat klären.')}
+ ${row('Wetter · 3 + Karte',link(base+'lib/faq.ts#L318-L336','FAQ 318–336')+' verlangt Räumung, '+link(base+'app/mietbedingungen/page.tsx#L118-L125','Mietentwurf 118–125')+' sofortiges Abschalten. Kein Abschaltbefehl bei belegter Burg. '+link(base+'lib/site-config.ts','Windangabe')+' ab Stärke 5 ist kein bestätigter Modellwert. '+link('https://www.bbk.bund.de/SharedDocs/Downloads/DE/Mediathek/Publikationen/MuF/Bildungsunterlagen/bildungsunterlagen-muf-blitzgescheit.pdf?__blob=publicationFile#page=4','BBK · Gewitter')+'.')}
+ ${row('Notfall · 3 + Karte',link('https://gesund.bund.de/wege-im-gesundheitswesen/erwachsenenleben/notfaelle/notruf-und-notaufnahme','gesund.bund · 112')+' und '+link('https://www.kv-nr.drk.de/angebote/erste-hilfe/kleiner-lebensretter/notruf-112.html','DRK · Notruf')+'. Zutrittsstopp und erneute Freigabe sind vorsorgliche Entwurfsregeln.')}
+ ${row('Rückgabe · 3',link(base+'lib/faq.ts#L344-L375','FAQ 344–375')+', '+link(base+'app/mietbedingungen/page.tsx#L223-L240','Mietentwurf 223–240')+' und JB Support zur Trocknung. Keine Gebühren oder eigenständige Wiederinbetriebnahme zum Trocknen vorgegeben.')}
+ <p><b>Zugang erst nach Freigabe</b> · Produktseite nach Modell, Bestätigung und Beutel nach Gerät. Original und Druckfassung offline mitgeben. Bei falscher Revision oder fehlender Zuordnung sperren. Abstimmung in ${link(root+'issues/67#issuecomment-7797429953','#67')}.</p>`)]
+const select=document.querySelector('select'),main=document.querySelector('main'),nav=[...document.querySelectorAll('nav button')]
+let active=0
+function show(mode=active){
+ active=mode
+ const model=models[select.selectedIndex],p=pages(model)
+ main.innerHTML=(mode===0?p.slice(0,3):mode===1?[p[3]]:notes()).join('')
+ nav.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===mode)))
+ document.getElementById('status').textContent=mode===2?'Alle Modelle · intern':model[0]+' · '+nav[mode].textContent
+ document.title='R01 · '+document.getElementById('status').textContent+' · gesperrt'
+}
+function complete(){document.title='HB-DOK-002 R01 · Alle Modelle und Betriebskarten · Interne Prüfung · gesperrt';main.innerHTML=models.flatMap(pages).concat(notes()).join('')}
+nav.forEach((b,i)=>b.onclick=()=>show(i))
+select.onchange=()=>show(active===2?0:active)
+document.getElementById('print').onclick=()=>window.print()
+document.getElementById('all').onclick=()=>{complete();window.print()}
+window.onafterprint=()=>show()
+show()
+</script></html>
