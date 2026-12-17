@@ -2,6 +2,7 @@
 // See local.mjs --import <fixture> / --export <new-file>. Stop the source
 // application before transfer and use only the selected destination afterwards.
 import {readFileSync,linkSync,mkdtempSync,rmSync} from 'node:fs'
+import {createHash} from 'node:crypto'
 import {dirname,join} from 'node:path'
 import {DatabaseSync} from 'node:sqlite'
 import {isDeepStrictEqual as same} from 'node:util'
@@ -120,14 +121,29 @@ function validate(data) {
         row.version===version && order.status===row.status,'Vorgangsstand nicht konsistent.')
     }
   }
+  const pending=new Set([...orders.keys()].filter(ref=>orders.get(ref).source==='online'))
+  const receipts=new Map()
+  for(const [id,digest,body] of data.web_receipts) {
+    const receipt=JSON.parse(body)
+    check(receipt.test===true && /^[a-f0-9]{64}$/.test(digest) &&
+      pending.delete(receipt.reference),'Eingangsbeleg prüfen.')
+    receipts.set('test/orders/'+createHash('sha256').update(id).digest('hex'),receipt.reference)
+  }
+  check(!pending.size,'Eingangsbeleg fehlt.')
+  const objects=new Set(data.booking_objects.map(([key])=>key))
   for(const [key,body] of data.booking_objects) {
     check(['test/','dev/','google-events/TEST-','submission-lock/test/','terms/'].some(prefix=>key.startsWith(prefix)),'Nur synthetische DEV-Objekte übernehmen.')
     if(key.startsWith('test/orders/')) {
       const o=JSON.parse(body)
-      check(o.test===true && orders.get(o.reference)?.version===o.disposition?.version &&
-        o.disposition?.ref===o.reference,'Buchungsstand nicht konsistent.')
+      const order=orders.get(o.reference)
+      check(o.test===true && receipts.get(key)===o.reference && order &&
+        order.version===o.disposition?.version && order.status===o.disposition?.status &&
+        o.disposition?.ref===o.reference && objects.has('dev/calendar/'+o.reference) &&
+        objects.has('test/holds/'+o.s.slug),'Buchungsstand nicht konsistent.')
+      receipts.delete(key)
     }
   }
+  check(!receipts.size,'Onlineauftrag fehlt.')
 }
 
 export async function importFixture(c,path) {

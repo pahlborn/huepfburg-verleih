@@ -2,7 +2,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {isDeepStrictEqual} from 'node:util'
 import {openJournal} from '../lager-journal/journal.mjs'
 import {capacity,assign,shortage,active,positive,text,interval,requireThat as check,day,overlap} from './capacity.mjs'
-import {appointment,provisional} from './plan.mjs'
+import {appointment,provisional,handoverWarning} from './plan.mjs'
 import {newClock,tick,checkMove,validateSlot} from './time.mjs'
 import {handover,presentLine} from './handover.mjs'
 
@@ -17,8 +17,9 @@ const standard={
   M:{bag:'bag-M',fan:'fan-2',alternatives:[]}
 }
 const encode=JSON.stringify
-function blocked({slot,hold},blocks) {
-  if(!slot) return blocks.some(b=>b.type==='full' && overlap(hold.from,hold.to,b.from,b.to))
+function blocked({slot,hold,wish},blocks,warn=true) {
+  if(!slot) return blocks.some(b=>b.type==='full' && overlap(hold.from,hold.to,b.from,b.to)) ||
+    (warn && handoverWarning(wish,blocks))
   const {start,end,delivery,collection}=slot
   return blocks.some(b=>b.type==='full'?overlap(start,end+(collection?7200000:1),b.from,b.to):
     overlap(start,start+(delivery?7200000:1),b.from,b.to) || overlap(end,end+(collection?7200000:1),b.from,b.to))
@@ -57,10 +58,10 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     const rows=table=>db.prepare('SELECT body FROM '+table+' ORDER BY ref').all().map(row=>JSON.parse(row.body))
     const orders=rows('dis_orders'),blocks=rows('dis_blocks')
     const getCap=o=>capacity(journal,orders,o,at)
-    function view(o) {
+    function view(o,warn=true) {
       const cap=getCap(o)
       const relevant=active(o) && (at<interval(o).to || o.lines.some(l=>l.issued>l.cleared))
-      const conflict=relevant && (blocked(o,blocks) || o.lines.some(l=>cap.free(l.id,l.part)<l.held))
+      const conflict=relevant && (blocked(o,blocks,warn) || o.lines.some(l=>cap.free(l.id,l.part)<l.held))
       const canIssue=permissions.has('handover') && o.status==='booked' && !conflict &&
         at>=o.slot.start && at<o.slot.end && !blocks.some(b=>b.from<=at && at<b.to)
       const mat=o.mats==null?null:{
@@ -71,7 +72,7 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
       return {...o,conflict,mat,dueAt:o.status==='held'?o.clock.dueAt:null,
         missingFan:o.kit && !o.fan?1:0,lines:o.lines.map(l=>presentLine(l,canIssue))}
     }
-    if (action==='list') return orders.map(view)
+    if (action==='list') return orders.map(o=>view(o))
     if (action==='history') return db.prepare('SELECT * FROM dis_log WHERE ref=? ORDER BY seq').all(ref)
       .map(r=>({...r,request:JSON.parse(r.request),before:JSON.parse(r.before),after:JSON.parse(r.after)}))
     const previous=orders.find(o=>o.ref===ref)
@@ -187,6 +188,7 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
         o.lines.push({id:'fan',part:c.part,unit:'Stück',held:1,issued:0,returned:0,checked:0,cleared:0})
       }
     } else if (action==='confirm') {
+      check(at<=o.slot.start,'Übergabe liegt bereits in der Vergangenheit.','CONFLICT')
       check(!o.r02 || o.kit,'Tasche und Gebläse noch nicht eingeplant.','CONFLICT')
       check(!o.safety || o.safety.verified,'Eignung der Eigenabsicherung noch offen.','CONFLICT')
       check(o.accessories!=='open' && !shortage(o) && (!o.kit || o.fan) && at<o.slot.end,
@@ -216,7 +218,7 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     if (['reserve','plan','edit','confirm','move','replace'].includes(action)) {
       if(o.slot) validateSlot(o.slot)
       getCap(o).checkTime(c.weekend)
-      check(!view(o).conflict,'Termin oder Position inzwischen gesperrt oder belegt.','CONFLICT')
+      check(!view(o,false).conflict,'Termin oder Position inzwischen gesperrt oder belegt.','CONFLICT')
     }
     o.version++
     o.updatedAt=at

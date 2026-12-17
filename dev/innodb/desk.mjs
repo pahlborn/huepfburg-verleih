@@ -57,7 +57,7 @@ export async function openInnoDesk({socket=process.env.HB_DEV_SOCKET,actor='dev'
       const [gate]=await c.query('SELECT version FROM hb_gate WHERE id=1 FOR UPDATE')
       if(gate[0]?.version!==1) throw failure('STORAGE','Schema prüfen.')
       const {result,outcome}=await command(c,{method,input,actor,rights,at:now()})
-      if(outcome==='COMMIT' && result?.ok && !input.preview && !(method==='stock' && input.action==='preview')) {
+      if(outcome==='COMMIT' && result?.ok && !(method==='stock' ? input.action==='preview' : input.preview)) {
         committing=true
         await c.commit()
       } else {
