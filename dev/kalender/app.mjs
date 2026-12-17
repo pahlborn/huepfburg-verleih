@@ -197,13 +197,13 @@ function details(note=''){
     ${held&&o.dueAt?'<p>Entscheiden bis '+stamp(o.dueAt)+' Uhr</p>':''}
     ${o.originalClock?'<small>Eingang · '+stamp(o.originalClock.receivedAt)+(o.originalClock.dueAt?' · Ursprüngliche Frist · '+stamp(o.originalClock.dueAt):'')+'</small>':''}
     ${requested(o)}
-    ${o.safety?.verified?'<p>Nachweis · '+esc(o.safety.site)+' · '+esc(o.safety.reason)+'</p>':''}
-    ${o.safety?'<p class="notice">Eigenabsicherung · '+(o.safety.verified?'geprüft':'Eignungsnachweis offen')+'</p>':''}
+    ${o.safety?.verified&&can('inspect')?'<p>Nachweis · '+esc(o.safety.site)+' · '+esc(o.safety.reason)+'</p>':''}
+    ${o.safety?'<p class="notice">'+(o.inquiryRef?'Absicherung':'Eigenabsicherung')+' · '+(o.safety.verified?'geprüft':'Eignungsnachweis offen')+'</p>':''}
     ${o.conflict?'<p class="alert">Konflikt mit einer Sperre oder dem verfügbaren Material.</p>':''}
     ${held&&o.accessories==='open'?'<p class="notice">Zubehör offen</p>':''}
     ${o.missingFan?'<p class="alert">Gebläse fehlt. '+(o.proposal?'Vorschlag · '+esc(o.proposal)+' ist noch nicht reserviert.':'')+'</p>':''}
     ${m?`<h3>Fallschutzmatten · Stück</h3><div class="stats">${['Benötigt','Vorgemerkt','Frei','Fehlen'].map((l,i)=>'<div><small>'+(booked&&i===1?'Gebucht':l)+'</small><b>'+[m.need,m.held,m.free,m.missing][i]+'</b></div>').join('')}</div>`:''}
-    ${o.own?'<p>Eigene Matten · '+o.own.qty+' · '+esc(o.own.site)+' · '+(o.own.verified?'Eignung geprüft':'Nachweis offen')+'</p>':''}
+    ${o.own?'<p>Eigene Matten · '+o.own.qty+(can('inspect')?' · '+esc(o.own.site):'')+' · '+(o.own.verified?'Eignung geprüft':'Nachweis offen')+'</p>':''}
     <div class="actions">${actions.join('')}</div>
     <dl class="summary">${rows.map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')}</dl>
     <div class="actions"><button data-lager>Lagerverwaltung</button><button data-refresh>Aktualisieren</button>${btn('history','Verlauf')}</div>
@@ -218,7 +218,7 @@ async function act(action){
     try{
       const data=await call({action,ref:o.ref})
       if(dialog.open&&order===o)show('Verlauf · '+o.ref,'<ol>'+data.history.map(h=>
-        '<li>'+esc(stamp(h.at))+' · '+esc(labels[h.request.action]??h.request.action)+' '+esc(h.request.reason)+'</li>').join('')+'</ol><button data-back>Zurück</button>')
+        '<li>'+esc(stamp(h.at))+' · '+esc(labels[h.request.action]??h.request.action)+(can('plan')?' '+esc(h.request.reason):'')+'</li>').join('')+'</ol><button data-back>Zurück</button>')
     }catch(e){error(e.message)}
     return
   }

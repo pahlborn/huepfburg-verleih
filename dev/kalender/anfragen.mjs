@@ -19,13 +19,13 @@ function locationOf(q){
   if(!v||!q.wish.delivery)return ''
   return (v.otherDelivery?[v.venueStreet,v.venuePostal,v.venueCity]:[v.deliveryStreet,v.addressPostal,v.deliveryCity]).filter(Boolean).join(' ')
 }
-function request(q){
+function request(q,privateDetails=true){
   return summary([
     ['Modell',models[q.model]],['Untergrund',surface(q)],
     ['Verankerung',q.values?.anchoringUnclear?'Noch ungeklärt':''],
-    ['Lieferort',locationOf(q)],
+    ['Lieferort',privateDetails&&locationOf(q)],
     ['Zubehör',q.extras.map(id=>getExtra(id)?.name??id).join(', ')||'Kein Zubehör'],
-    ['Hinweise',q.notes]
+    ['Hinweise',privateDetails&&q.notes]
   ])
 }
 function listing(rows){
@@ -52,16 +52,17 @@ function stats(rows){
       </div><strong>${esc(r.count)}</strong></div>`).join('')||'<p>Noch keine Anfragen.</p>'}</div>${back}`
 }
 function details(q,rights,note){
+  const plan=rights.includes('plan')
   return `<section class="stack" data-inquiry-detail="${esc(q.ref)}">
     ${note?`<p role="status" class="notice">${esc(note)}</p>`:''}
     <div class="row">${badge(q)}<small>Eingang · ${stamp(q.receivedAt)} · Stand ${esc(q.version)}</small></div>
     <b>${esc(q.ref)}</b>
     ${q.status==='open'?'<p>Keine Vormerkung. Keine Zahlung. Diese Anfrage hält weder Termin noch Material frei.</p>':''}
     ${wishInfo(q.wish)}
-    ${request(q)}
-    ${rights.includes('plan')&&q.status==='open'?summary([['Kontakt',[q.values.firstName,q.values.lastName].filter(Boolean).join(' ')],['Telefon',q.values.phone],['E-Mail',q.values.email]]):''}
-    ${q.status==='declined'?summary([['Absagegrund',reasons[q.reasonCode]],['Begründung',q.reason]]):''}
-    ${q.status==='converted'?summary([['Lösung',alternatives[q.alternative]],['Aufstellort',q.site],['Nachweis',q.reason],['Vorgang',q.orderRef]]):''}
+    ${request(q,plan)}
+    ${plan&&q.status==='open'&&q.values?summary([['Kontakt',[q.values.firstName,q.values.lastName].filter(Boolean).join(' ')],['Telefon',q.values.phone],['E-Mail',q.values.email]]):''}
+    ${q.status==='declined'?summary([['Absagegrund',reasons[q.reasonCode]],['Begründung',plan&&q.reason]]):''}
+    ${q.status==='converted'?summary([['Lösung',alternatives[q.alternative]],['Aufstellort',plan&&q.site],['Nachweis',plan&&q.reason],['Vorgang',q.orderRef]]):''}
     ${q.orderRef?'<button data-order>Vorgang öffnen</button>':''}
     ${q.status==='open'&&rights.includes('plan')?`<div class="actions">${rights.includes('inspect')?'<button data-assess class="primary">Eignung prüfen</button>':''}<button data-decline>Ablehnen</button></div>`:''}
     <div class="actions">${back}<button data-update>Aktualisieren</button></div></section>`

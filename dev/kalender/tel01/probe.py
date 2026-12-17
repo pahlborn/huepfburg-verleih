@@ -21,7 +21,7 @@ with sync_playwright() as pw:
     if route.request.method=='POST':
      assert u.path=='/api/bestellen'
      req=route.request.post_data_json
-     assert req['selection']['date']=='2027-06-10' and req['paymentMethod']=='reserve',req
+     assert req['selection']['date']=='2027-06-10' and req['paymentMethod']==('reserve' if surface=='rasen' else 'inquiry'),req
      data=json.loads(subprocess.check_output(['node',str(here/'handler.mjs'),sys.argv[1]],input=json.dumps(req).encode()))
      log.append(data)
      return route.fulfill(json=data['json'])
@@ -36,10 +36,12 @@ with sync_playwright() as pw:
    for k,v in dict(firstName='Test',lastName='Beispiel',deliveryStreet='Testweg 1',deliveryCity='Haimhausen',addressPostal='85778',email='test@example.invalid',phone='000000000').items():p.locator('#field-'+k).fill(v)
    p.locator('[name=timeSlot]').select_option(time)
    p.locator('[name=surface]').select_option(surface)
-   if own:
-    p.locator('[name=payment]').last.check()
-    p.get_by_role('button',name='Safety-Set 2 für harten Boden entfernen').click()
-    assert p.locator('[name=payment]').last.is_disabled()
+   if surface!='rasen':
+    assert p.locator('[name=payment]').count()==0
+    if surface=='hartflaeche':
+     box=p.locator('[value="safety-set-2"]')
+     assert not box.is_checked()
+     if not own:box.check()
    for k in ['termsAccepted','privacyAccepted']:p.locator('#field-'+k).check()
    btn=p.locator('aside button[type=submit]')
    btn.click()
@@ -49,12 +51,14 @@ with sync_playwright() as pw:
    info=log[0]
    shown='Bitte rufen Sie uns' in receipt
    assert info['json']['reference'] in receipt
-   expected=surface=='sonstiges' or time=='absprache' or own
-   assert expected==info['short']==info['json']['callRequested']==shown==info['callMail']==info['delayCall'],info
+   expected=surface!='rasen' or time=='absprache'
+   assert expected==info['short']==info['json'].get('callRequested',False)==shown==info['callMail'],info
+   assert info['delayCall']==(expected and surface=='rasen')
    assert ('Bitte rufen Sie uns direkt unter 0000 an' in receipt)==expected
-   assert 'stimmen wir noch mit Ihnen ab.' in receipt
+   if surface=='rasen':assert 'stimmen wir noch mit Ihnen ab.' in receipt
+   else:assert 'frei buchbar' in receipt and 'keine Zahlung' in receipt
    assert not cta.is_visible()
-   assert 'Eingangsbestätigung per E-Mail' in receipt
+   assert ('Eingangsbestätigung per E-Mail' in receipt)==(surface=='rasen')
    assert p.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
    print(width,surface,time,own,'Anruf bei Eingang und Verlängerung',expected,flush=True)
    p.locator('#bestaetigt').locator('..').screenshot(path=Path(os.environ['V'])/f'{width}-{surface}-{time}-{own}.png')

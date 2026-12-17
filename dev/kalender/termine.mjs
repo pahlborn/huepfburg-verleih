@@ -107,6 +107,8 @@ export function schedule(order,api,assessment){
   function refresh(event){
     clearPreview()
     if(assessment&&event?.target!==f.verified)f.verified.checked=false
+    // Bei Ersatz für Set 2 gilt die Absprache nur für die gewählte Lösung am geprüften Ort.
+    if(assessment?.agreement&&['site','alternative'].includes(event?.target.name))f.agreed.checked=false
     if(event?.target.type==='datetime-local'){
       // Consent and weekend checks belong to the exact plan that was reviewed.
       f.agreed.checked=false

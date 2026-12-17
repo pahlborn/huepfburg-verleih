@@ -2,6 +2,8 @@
 
 [Kundenwege](README.md) · [Disposition](disposition.md) · [Prüfindex](pruefindex.md)
 
+> **Versionshinweis · 17.12.2026 · R01** · Für neue Vorgänge in [HB-DEV-020](https://github.com/pahlborn/huepfburg-verleih/issues/66) und [HB-DEV-021](https://github.com/pahlborn/huepfburg-verleih/issues/67) gilt die [Produktentscheidung vom 17.12.](https://github.com/pahlborn/huepfburg-verleih/issues/36). Die folgende Beschreibung bewahrt den bisherigen Stand, insbesondere PK-06/A04. Auf Hartfläche entfällt die Vorauswahl von Safety-Set 2. Eine unverbindliche Anfrage bewirkt keine Zahlung oder Vormerkung. Die [aktuelle Anleitung](../../dev/kalender/README.md) unterscheidet den regulären Weg von der Anfrage und beschreibt die geprüfte Übernahme.
+
 **Ablauf im Zielbild** · [PK-01](#pk-01) Termin → [PK-05](#pk-05) Preis → [PK-06](#pk-06) Material → [PK-04](#pk-04) Konkurrenz → [PK-02](#pk-02) Anfrage → [PK-03](#pk-03) Eingang → bei Rückfragen [PK-07](#pk-07) Klärung → [PK-08](#pk-08) Entscheidung → bei Freigabe [PK-09](#pk-09) Einladung.
 
 **Ziel V1.0.0** · DEV mit [HB-DEV-007](https://github.com/pahlborn/huepfburg-verleih/issues/34) auf Basis von `afd82b3`. Der konfigurierte Anfrageweg nutzt den Mollie-Testcheckout. Das Zielbild mit Mandat bleibt separat. Die P/N-Fälle zeigen das Soll aus [Prozessentwurf #21](https://github.com/pahlborn/huepfburg-verleih/blob/598d23841deb7aebb46c39ce51b37cbedf88065f/docs/hb-qa-001/README.md) mit den unten genannten Präzisierungen. TC nennen vergleichbare Teilprüfungen, A die geplanten Abnahmen. ¹ Vorschlag ohne Freigabe.

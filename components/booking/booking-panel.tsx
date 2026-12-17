@@ -450,40 +450,40 @@ export function BookingPanel({ anchoringUnclear, offers, directAvailable, winter
               {castle.loadingNote && ' ' + castle.loadingNote} {siteConfig.pickup.previousDayNote}
             </p>
           )}
-        <section aria-labelledby="aufstellort" className="-mx-4 grid min-w-0 gap-4 rounded-3xl border bg-[#fff9e9] p-4 sm:mx-0 sm:p-6">
-          <h4 id="aufstellort" tabIndex={-1} className="flex scroll-mt-24 items-center gap-3 font-heading text-xl font-semibold"><MapPin aria-hidden="true" className="size-6 shrink-0" /> Aufstellort</h4>
-          <FormField name="surface" label="Untergrund" error={errors.surface}>
-            {(a11y) => (
-              <NativeSelect {...a11y} required name="surface" className={selectClass} value={values.surface} onChange={(e) => selectSurface(e.target.value)}>
-                <NativeSelectOption value="">Bitte wählen</NativeSelectOption>
-                {siteConfig.surfaces.map((surface) => (
-                  <NativeSelectOption key={surface.value} value={surface.value}>
-                    {surface.label.split(' (')[0]}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+          <section aria-labelledby="aufstellort" className="-mx-4 grid min-w-0 gap-4 rounded-3xl border bg-[#fff9e9] px-3 py-4 sm:mx-0 sm:p-6">
+            <h4 id="aufstellort" tabIndex={-1} className="flex scroll-mt-24 items-center gap-3 font-heading text-xl font-semibold"><MapPin aria-hidden="true" className="size-6 shrink-0" /> Aufstellort</h4>
+            <FormField name="surface" label="Untergrund" error={errors.surface}>
+              {(a11y) => (
+                <NativeSelect {...a11y} required name="surface" className={selectClass} value={values.surface} onChange={(e) => selectSurface(e.target.value)}>
+                  <NativeSelectOption value="">Bitte wählen</NativeSelectOption>
+                  {siteConfig.surfaces.map((surface) => (
+                    <NativeSelectOption key={surface.value} value={surface.value}>
+                      {surface.label.split(' (')[0]}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              )}
+            </FormField>
+            <div className="grid gap-2 text-sm" role="status">
+              {values.surface === 'hartflaeche' && <p>Auf Pflaster, Beton oder Asphalt müssen Verankerung und Fallschutz zum Aufstellort passen. Wir prüfen die Möglichkeiten mit Ihnen.</p>}
+              {values.surface === 'rasen' && <p>Wählen Sie Rasen oder Wiese, wenn die Hüpfburg dort mit Erdnägeln verankert werden kann. {activeExtras.includes('safety-set-1') && 'Wir haben Safety-Set 1 für Sie ausgewählt. Sie können es entfernen.'}</p>}
+              {values.surface && !['rasen', 'hartflaeche'].includes(values.surface) && <p>Wir klären mit Ihnen, ob die Hüpfburg dort sicher aufgebaut werden kann.</p>}
+              {values.anchoringUnclear && <p id="anchoring-note"><strong>Die Verankerung ist noch offen.</strong> Ihre Anfrage ist unverbindlich.</p>}
+            </div>
+            {values.surface === 'rasen' && !activeExtras.includes('safety-set-2') && (
+              <label className="flex min-h-11 cursor-pointer items-start gap-3">
+                <input type="checkbox" name="anchoringUnclear" id="field-anchoringUnclear"
+                  className="mt-0.5 size-5 shrink-0 accent-primary"
+                  checked={!!values.anchoringUnclear} onChange={event => changeSetup({ ...values, anchoringUnclear: event.target.checked }, chosenExtras)} />
+                Ich bin mir bei der Verankerung noch nicht sicher.
+              </label>
             )}
-          </FormField>
-          <div className="grid gap-2 text-sm" role="status">
-            {values.surface === 'hartflaeche' && <p>Auf Pflaster, Beton oder Asphalt müssen Verankerung und Fallschutz zum Aufstellort passen. Wir prüfen die Möglichkeiten mit Ihnen.</p>}
-            {values.surface === 'rasen' && <p>Wählen Sie Rasen oder Wiese, wenn die Hüpfburg dort mit Erdnägeln verankert werden kann. {activeExtras.includes('safety-set-1') && 'Wir haben Safety-Set 1 für Sie ausgewählt. Sie können es entfernen.'}</p>}
-            {values.surface && !['rasen', 'hartflaeche'].includes(values.surface) && <p>Wir klären mit Ihnen, ob die Hüpfburg dort sicher aufgebaut werden kann.</p>}
-            {values.anchoringUnclear && <p id="anchoring-note"><strong>Die Verankerung ist noch offen.</strong> Ihre Anfrage ist unverbindlich.</p>}
-          </div>
-          {values.surface === 'rasen' && !activeExtras.includes('safety-set-2') && (
-            <label className="flex min-h-11 cursor-pointer items-start gap-3">
-              <input type="checkbox" name="anchoringUnclear" id="field-anchoringUnclear"
-                className="mt-0.5 size-5 shrink-0 accent-primary"
-                checked={!!values.anchoringUnclear} onChange={event => changeSetup({ ...values, anchoringUnclear: event.target.checked }, chosenExtras)} />
-              Ich bin mir bei der Verankerung noch nicht sicher.
-            </label>
-          )}
-          <FormField name="notes" label="Hinweise zum Aufstellort" required={false} error={errors.notes} hint={inquiry ? 'Falls bekannt, beschreiben Sie hier die Fläche oder Ihre eigene Lösung für Verankerung und Fallschutz.' : fulfilment === 'delivery' ? 'Zum Beispiel: Wie kommt unser Team vom Fahrzeug zur Aufbaufläche?' : 'Zum Beispiel: Was sollen wir bei der Vorbereitung für Ihren Aufbau berücksichtigen?'}>
-            {(a11y) => (
-              <textarea {...a11y} name="notes" rows={3} className={textareaClass} value={values.notes} onChange={(e) => update('notes', e.target.value)} />
-            )}
-          </FormField>
-        </section>
+            <FormField name="notes" label="Hinweise zum Aufstellort" required={false} error={errors.notes} hint={inquiry ? 'Falls bekannt, beschreiben Sie hier die Fläche oder Ihre eigene Lösung für Verankerung und Fallschutz.' : fulfilment === 'delivery' ? 'Zum Beispiel: Wie kommt unser Team vom Fahrzeug zur Aufbaufläche?' : 'Zum Beispiel: Was sollen wir bei der Vorbereitung für Ihren Aufbau berücksichtigen?'}>
+              {(a11y) => (
+                <textarea {...a11y} name="notes" rows={3} className={textareaClass} value={values.notes} onChange={(e) => update('notes', e.target.value)} />
+              )}
+            </FormField>
+          </section>
         </Step>
 
         {extrasForFulfilment.length > 0 ? (
@@ -510,7 +510,6 @@ export function BookingPanel({ anchoringUnclear, offers, directAvailable, winter
                       <span className="font-heading text-lg leading-snug font-semibold">{extra.name}</span>
                     </span>
                     <span className="mt-0.5 block text-sm leading-snug text-muted-foreground">{extra.description}</span>
-
                   </span>
                 </label>
               ))}
@@ -571,7 +570,8 @@ export function BookingPanel({ anchoringUnclear, offers, directAvailable, winter
               <p>Wir prüfen, ob der Aufbau möglich ist, und melden uns bei Ihnen.</p>
               <p>{inquiryNotice}</p>
               {values.anchoringUnclear && !activeExtras.includes('safety-set-2') &&
-                <a className="inline-block font-semibold underline underline-offset-4" href="#aufstellort">Verankerung in Schritt 3 klären</a>}
+                <button type="button" disabled={locked} className="min-h-11 text-left font-semibold underline underline-offset-4"
+                  onClick={() => document.getElementById('aufstellort')?.focus()}>Verankerung in Schritt 3 klären</button>}
             </div>
           )}
           {directAvailable && values.surface && !inquiry && <fieldset disabled={locked} className="grid gap-3 rounded-xl border p-4">
