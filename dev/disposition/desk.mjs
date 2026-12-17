@@ -1,12 +1,13 @@
 import {createHash} from 'node:crypto'
 import {ledger} from './ledger.mjs'
-import {submit} from './online.mjs'
-import {onlineCommand} from './booking.mjs'
+import {submit,entryClock,lastBookable} from './online.mjs'
+import {midnight} from '../lager/berlin.mjs'
+import {onlineCommand,models} from './booking.mjs'
 import {stock} from './stock.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import {setTimeout as wait} from 'node:timers/promises'
 import {openDispatch} from './service.mjs'
-import {requireThat as check,overlap} from './capacity.mjs'
+import {requireThat as check,overlap,interval,active,day} from './capacity.mjs'
 
 const revision='R02'
 function decorate(o) {
@@ -16,11 +17,11 @@ function decorate(o) {
 
 export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','handover','inspect','stock']}={}) {
   rights=[...rights]
-  const db=new DatabaseSync(path,{timeout:5000})
+  const db=path?.dialect==='innodb'?path:new DatabaseSync(path,{timeout:5000})
   let at
   const dispatch=openDispatch(db,{actor,rights,now:()=>at})
   const project=ledger(db)
-  db.exec('PRAGMA busy_timeout=0')
+  if(db.dialect!=='innodb') db.exec('PRAGMA busy_timeout=0')
   // A concurrent reader can hold a shared lock through COMMIT. Retry the
   // boundary only, never re-run the Worker or the inventory operation.
   async function boundary(sql) {
@@ -55,10 +56,40 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
   async function handle(c) {
     check(rights.includes('read'),'Keine Berechtigung.','DENIED')
     const {action,from,to}=c
+    if(action==='availability') {
+      const model=models.get(c.slug)
+      check(model,'Burg prüfen.')
+      // Day rental. The final request still checks exact times and all material.
+      const last=lastBookable(at),spans=[],winter=[],days=[]
+      for(const {body} of db.prepare('SELECT body FROM dis_orders ORDER BY ref').all()) {
+        const o=JSON.parse(body)
+        if(!active(o) || o.model!==model) continue
+        const {from,to}=interval(o)
+        const overdue=at>=to && o.lines.some(l=>l.id===model && l.issued>l.cleared)
+        spans.push({from,to:overdue?Infinity:to})
+      }
+      for(const {body} of db.prepare('SELECT body FROM dis_blocks ORDER BY ref').all()) {
+        const b=JSON.parse(body)
+        if(b.type==='full') spans.push({from:b.from,to:b.to,winter:b.reason==='Hüpfburg-Winterferien'})
+      }
+      for(let date=day(at),from=midnight(date);date<=last;) {
+        const next=new Date(Date.parse(date)+86400000).toISOString().slice(0,10)
+        const to=midnight(next)
+        const busy=spans.filter(s=>overlap(from,to,s.from,s.to))
+        if(busy.length) days.push(date)
+        if(busy.some(s=>s.winter)) winter.push(date)
+        date=next
+        from=to
+      }
+      return {days,winter}
+    }
     if(action==='calendar') {
       check(Number.isSafeInteger(from)&&Number.isSafeInteger(to)&&from<to,'Zeitraum prüfen.')
-      const orders=dispatch.run({action:'list'}).filter(o=>overlap(o.slot.pack,o.slot.ready,from,to) ||
-        (o.slot.ready<=from && o.lines.some(l=>l.issued>l.cleared))).map(decorate)
+      const orders=dispatch.run({action:'list'}).filter(o=>{
+        const span=interval(o)
+        return overlap(span.from,span.to,from,to) ||
+          (span.to<=from && o.lines.some(l=>l.issued>l.cleared))
+      }).map(decorate)
       const blocks=db.prepare('SELECT body FROM dis_blocks ORDER BY ref').all()
         .map(row=>JSON.parse(row.body)).filter(b=>overlap(b.from,b.to,from,to))
       return {orders,blocks}
@@ -66,7 +97,7 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
     if(action==='online') {
       check(rights.includes('plan'),'Keine Berechtigung.','DENIED')
       const {slot,payload}=c
-      check(typeof payload?.key==='string' && slot,'Eingang und Planung prüfen.')
+      check(typeof payload?.key==='string','Eingang prüfen.')
       const digest=createHash('sha256').update(JSON.stringify([slot,payload],(_,v)=>
         v && typeof v==='object' && !Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))):v)).digest('hex')
       const saved=db.prepare('SELECT * FROM web_receipts WHERE id=?').get(payload.key)
@@ -75,9 +106,10 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
         check(saved.digest===digest,'Abweichende Wiederholung.','KEY')
         receipt=JSON.parse(saved.body)
       } else {
+        if(payload.wish?.start!==undefined) check(typeof payload.wish.start==="string" && /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(payload.wish.start),"Wunschzeit prüfen.")
         const result=await submit(db,payload,worker=>{
-          const command=onlineCommand(worker,slot)
-          dispatch.run({...command,r02:true,source:'online',workerClock:worker.review?.clock})
+          const command=onlineCommand(worker,slot,payload.wish)
+          dispatch.run({...command,r02:true,source:'online',workerClock:entryClock(worker,at,slot)})
         },at)
         receipt=result.receipt
         db.prepare('INSERT INTO web_receipts VALUES (?,?,?)').run(payload.key,digest,JSON.stringify(receipt))
@@ -88,7 +120,7 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
       return {order,receipt}
     }
     if(action==='reserve'||action==='edit') {
-      check(!['offers','extras','lines','workerClock','bom'].some(k=>Object.hasOwn(c,k)),
+      check(!['offers','extras','lines','workerClock','bom','wish','hold','pendingPlan'].some(k=>Object.hasOwn(c,k)),
         'Material über die vorgesehenen Felder planen.')
       check(c.source===undefined||['phone','owner'].includes(c.source),'Herkunft prüfen.')
       if(action==='reserve') c.r02=true

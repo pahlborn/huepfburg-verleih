@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs'
 import {Script} from 'node:vm'
 import {bookingStore} from '../../deploy/netcup/storage.cjs'
 import {requireThat as check} from './capacity.mjs'
+import clockService from '../../worker/review-clock.js'
 import {local} from '../lager/berlin.mjs'
 
 const origin='https://dev.invalid'
@@ -28,6 +29,10 @@ function load(now,fetch) {
   return context
 }
 
+export function lastBookable(now) {
+  return load(now).load('@/lib/booking-rules').latestBookableDate(day(now))
+}
+
 export async function sample(model,slot,extras=['safety-set-1'],options={}) {
   const {load:lib}=load(Date.now())
   const slug={M:'mini-zirkus',P:'partyburg',C:'clown-standard'}[model]
@@ -48,7 +53,8 @@ export async function sample(model,slot,extras=['safety-set-1'],options={}) {
 
 // Production CAS adapter with the SQLite dialect substitution used in tests/fixture.mjs.
 function bucket(db) {
-  db.exec('CREATE TABLE IF NOT EXISTS booking_objects(object_key TEXT PRIMARY KEY, body TEXT NOT NULL, etag TEXT NOT NULL)')
+  if(db.dialect==='innodb') return bookingStore(db)
+  if(db.dialect!=='innodb') db.exec('CREATE TABLE IF NOT EXISTS booking_objects(object_key TEXT PRIMARY KEY, body TEXT NOT NULL, etag TEXT NOT NULL)')
   return bookingStore({
     async execute(sql,args) {
       const stmt=db.prepare(sql.replace('ON DUPLICATE KEY UPDATE','ON CONFLICT(object_key) DO UPDATE SET'))
@@ -96,13 +102,19 @@ function transports(db) {
   }
 }
 
+const reviewTimes={preparationHours:2,handoverHour:10,phone:'00000000'}
+export function entryClock(order,now,slot) {
+  // A direct checkout has no review. Keep its booking protected while unpaid.
+  return order.review?.clock??(slot?undefined:clockService.createClock(order,reviewTimes,now))
+}
+
 export async function submit(db,payload,accept,now) {
   if(!db.isTransaction) throw Error('Gemeinsame Transaktion erforderlich.')
   credentials??=JSON.stringify({client_email:'test@example.invalid',
     private_key:generateKeyPairSync('rsa',{modulusLength:2048}).privateKey.export({type:'pkcs8',format:'pem'})})
   const env={GOOGLE_TEST_CALENDAR_ID:calendar,GOOGLE_CALENDAR_SERVICE_ACCOUNT:credentials,
     PUBLIC_ORIGIN:origin,ORDER_RECIPIENT:'team@example.invalid',MOLLIE_TEST_KEY:'test_dummy',BUCKET:bucket(db),
-    REVIEW:{clock:{preparationHours:2,handoverHour:10},trustedEmail:'trusted@example.invalid'},
+    REVIEW:{clock:{...reviewTimes,wishStart:payload.wish?.start},trustedEmail:'trusted@example.invalid'},
     async sendBookingMail(id,{subject}) {
       save(db,'dev/mail/'+id,{subject})
       return 'zum Versand angenommen'
@@ -128,6 +140,7 @@ export async function submit(db,payload,accept,now) {
   const orderKey='test/orders/'+createHash('sha256').update(payload.key).digest('hex')
   const {reference}=read(db,orderKey)
   const receipt={reference,test:true,callRequested:body.callRequested===true,
+    ...(body.callRequested===true && body.callPhone && {callPhone:body.callPhone}),
     ...(body.mail && {mail:body.mail}),...(body.checkout && {checkout:true})}
   return {receipt,reference,orderKey}
 }
@@ -142,11 +155,11 @@ export function syncOrder(db,ref,projection) {
   const {status,slot}=projection
   const released=['cancelled','rejected','closed'].includes(status)
   if(!released && !['held','booked'].includes(status)) throw Error('Unbekannter Dispositionsstatus.')
-  const date=day(slot.party), endDate=day(slot.end)
+  const date=slot?day(slot.party):order.s.date, endDate=slot?day(slot.end):order.s.endDate
   if(projection.version>1 && order.paymentMethod==='direct')
     check(order.paymentDone===true,'Zahlung noch offen. Vor einer Änderung Zahlung klären.','CONFLICT')
   const duration=(start,end)=>Date.parse(end)-Date.parse(start)
-  check(slot.delivery===(order.s.fulfilment==='delivery') && !!slot.collection===slot.delivery &&
+  if(slot) check(slot.delivery===(order.s.fulfilment==='delivery') && !!slot.collection===slot.delivery &&
     duration(date,endDate)===duration(order.s.date,order.s.endDate),
     'Leistungsänderung erfordert eine neue Preisprüfung.','CONFLICT')
   if(projection.bom) {
@@ -180,6 +193,7 @@ export function syncOrder(db,ref,projection) {
   event.end.date=new Date(Date.parse(endDate)+86400000).toISOString().slice(0,10)
   event.summary=event.summary.replace(/\] (RESERVIERT|GEBUCHT) ·/,'] '+order.status.toUpperCase()+' ·')
   event.slot=slot
+  if(projection.wish) Object.assign(event,{wish:projection.wish,pendingPlan:projection.pendingPlan})
   event.version=projection.version
   save(db,row.object_key,order)
   save(db,claim,holds)

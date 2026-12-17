@@ -9,13 +9,14 @@ export function requireThat(ok,message,code='INVALID') {
 export const text=v=>typeof v==='string' && v.trim()===v && v.length>0
 export const day=t=>local(t).slice(0,10)
 export const positive=n=>Number.isSafeInteger(n) && n>0
+export const interval=o=>o.slot?{from:o.slot.pack,to:o.slot.ready}:o.hold
 export const active=o=>o.status!=='cancelled'
 export const overlap=(a,b,c,d)=>a<d && c<b
 
 // Frozen assignments are per journal position. Evaluate all boundaries, never
 // sum non-overlapping reservations or swap individuals halfway through a hire.
 export function capacity(journal,orders,order,now) {
-  const {pack:from,ready:to}=order.slot
+  const {from,to}=interval(order)
   const others=orders.filter(o=>o.ref!==order.ref && active(o))
   const outstanding=new Map()
   for (const o of others) for (const l of o.lines)
@@ -30,8 +31,8 @@ export function capacity(journal,orders,order,now) {
       for (const p of parts) if (p.due) cuts.add(midnight(p.due))
   }
   for (const o of others) {
-    cuts.add(o.slot.pack)
-    cuts.add(o.slot.ready)
+    cuts.add(interval(o).from)
+    cuts.add(interval(o).to)
   }
   const slices=[...cuts].filter(t=>t>=from && t<to).sort((a,b)=>a-b)
     .map(t=>({t,stock:journal.snapshot(day(t)).scenario.stock}))
@@ -55,8 +56,9 @@ export function capacity(journal,orders,order,now) {
       for (const o of others) {
         const line=o.lines.find(l=>l.part===part)
         if (!line) continue
-        if (o.slot.pack<=t && t<o.slot.ready) remaining-=line.held
-        else if (t>=o.slot.ready && now>=o.slot.ready) remaining-=line.issued-line.cleared
+        const span=interval(o)
+        if (span.from<=t && t<span.to) remaining-=line.held
+        else if (t>=span.to && now>=span.to) remaining-=line.issued-line.cleared
       }
       minimum=Math.min(minimum,remaining)
     }
@@ -67,7 +69,7 @@ export function capacity(journal,orders,order,now) {
   }
   function checkTime(proof) {
     for (const other of others) {
-      if (other.model===order.model) {
+      if (order.slot && other.slot && other.model===order.model) {
         const pair=[order,other].sort((a,b)=>a.ref.localeCompare(b.ref))
         const key=JSON.stringify(pair.map(o=>[o.ref,o.slot.pack,o.slot.start,o.slot.party,o.slot.end,o.slot.ready,o.slot.delivery,o.slot.collection??false]))
         const evidence=order.weekends[key]??other.weekends[key]??proof

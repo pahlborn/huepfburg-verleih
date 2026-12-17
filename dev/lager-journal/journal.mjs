@@ -168,8 +168,8 @@ function replay(events) {
 
 export function openJournal(path,rights={}) {
   const acl=new Map(Object.entries(rights).map(([actor,areas])=>[actor,new Set(areas)]))
-  const db=path instanceof DatabaseSync ? path : new DatabaseSync(path)
-  db.exec(`PRAGMA busy_timeout=5000;
+  const db=path?.dialect==='innodb' || path instanceof DatabaseSync ? path : new DatabaseSync(path)
+  if(db.dialect!=='innodb') db.exec(`PRAGMA busy_timeout=5000;
     CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL,
       effective TEXT NOT NULL, actor TEXT NOT NULL, recorded TEXT NOT NULL, body TEXT NOT NULL);`)
   const all=db.prepare('SELECT id,body FROM events WHERE effective<=? ORDER BY effective,seq')
@@ -211,13 +211,13 @@ export function openJournal(path,rights={}) {
         // inside the same transaction, leaving old files untouched on reads.
         const first=inputs[0].id
         if (added && inputs.length>1) {
-          db.exec(`CREATE TABLE IF NOT EXISTS batch_members(
+          if(db.dialect!=='innodb') db.exec(`CREATE TABLE IF NOT EXISTS batch_members(
             id TEXT PRIMARY KEY, first_id TEXT NOT NULL, position INTEGER NOT NULL, size INTEGER NOT NULL)`)
           const member=db.prepare('INSERT INTO batch_members VALUES(?,?,?,?)')
           inputs.forEach(({id},index)=>member.run(id,first,index,inputs.length))
         }
         if (!added) {
-          const grouped=db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='batch_members'").get()
+          const grouped=db.dialect==='innodb' || db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='batch_members'").get()
           const member=grouped && db.prepare('SELECT * FROM batch_members WHERE id=?')
           inputs.forEach(({id},index)=>{
             const old=member?.get(id)
