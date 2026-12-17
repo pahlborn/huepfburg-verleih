@@ -6,7 +6,7 @@ import {newClock,tick,checkMove,validateSlot} from './time.mjs'
 import {handover,presentLine} from './handover.mjs'
 
 const grants=new Map(Object.entries({
-  reserve:'plan',edit:'plan',confirm:'plan',move:'plan',delay:'plan',cancel:'plan',tick:'plan',
+  reserve:'plan',edit:'plan',confirm:'plan',move:'plan',delay:'plan',cancel:'plan',reject:'plan',tick:'plan',
   propose:'plan',replace:'plan',own:'plan',verify:'inspect',issue:'handover',return:'handover',
   check:'inspect',release:'inspect',block:'plan',unblock:'plan'
 }))
@@ -26,7 +26,7 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
   now=Date.now,equipment=standard}={}) {
   check(text(actor) && Array.isArray(rights),'Rolle prüfen.')
   const permissions=new Set(rights)
-  const db=new DatabaseSync(path)
+  const db=path instanceof DatabaseSync?path:new DatabaseSync(path)
   const journal=openJournal(db,{[actor]:['dispatch']})
   db.exec(`CREATE TABLE IF NOT EXISTS dis_orders(ref TEXT PRIMARY KEY,body TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS dis_keys(id TEXT PRIMARY KEY,actor TEXT,request TEXT,response TEXT);
@@ -102,19 +102,39 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
       'Stand geändert. Bitte neu lesen und Auswahl prüfen.','VERSION')
     const o=create?{ref,version:0,status:'held',model:c.model,slot:c.slot,original:c.slot,
       clock:newClock(c.slot,at),weekends:{},accessories:'open',kit:false,lines:[],notices:[]}:structuredClone(previous)
+    if(create && c.r02) {
+      o.source=c.source??'phone'
+      if(c.workerClock) o.clock=structuredClone(c.workerClock)
+      o.originalClock=structuredClone(o.clock)
+    }
     check(Object.hasOwn(equipment,o.model) && active(o),'Modell oder Status prüfen.')
     check(at>=(o.updatedAt??at),'Zeit liegt vor der letzten Änderung.')
     const config=equipment[o.model]
-    if (o.status==='held' && !['cancel','confirm'].includes(action)) o.notices.push(...tick(o.clock,at))
+    if (o.status==='held' && !['cancel','reject','confirm'].includes(action)) o.notices.push(...tick(o.clock,at))
     if (['edit','confirm','own','verify','propose','replace','tick'].includes(action))
       check(o.status==='held','Nur für eine offene Vormerkung möglich.')
     if (create || action==='edit') {
       check(at<o.slot.end,'Mietzeit bereits abgelaufen.')
       check(create || c.slot===undefined && c.model===undefined,'Zum Terminwechsel bitte die Umbuchung verwenden.')
       if (!create || c.mats!=null) check(text(c.reason),'Bitte einen Grund angeben.')
+      if (create && c.r02===true) o.r02=true
+      if (c.noise!==undefined) {
+        check(typeof c.noise==='boolean','Schallschutz prüfen.')
+        o.noise=c.noise
+      }
+      if (c.surface!==undefined) {
+        check(['rasen','hartflaeche','sonstiges'].includes(c.surface) &&
+          (!o.surface || o.surface===c.surface),'Untergrund erneut prüfen.')
+        o.surface=c.surface
+        if (o.surface!=='rasen') o.safety={surface:o.surface,verified:false}
+      }
+      if (create && c.timeSlot) o.timeSlot=c.timeSlot
       if (c.mats!==undefined) {
         check(Number.isSafeInteger(c.mats),'Mietmenge prüfen.')
-        if (c.mats!==o.mats) delete o.own
+        if (c.mats!==o.mats) {
+          delete o.own
+          if (o.safety) o.safety={surface:o.surface,verified:false}
+        }
         o.mats=c.mats
         o.accessories='S1'
       }
@@ -128,6 +148,10 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     } else if (action==='own') {
       check(positive(c.qty) && c.qty+o.mats<=o.need && text(c.site),'Eigenanteil und Standort prüfen.')
       o.own={qty:c.qty,site:c.site,model:o.model,verified:false}
+    } else if (action==='verify' && c.safety===true) {
+      check(o.safety && text(c.site) && c.model===o.model && text(c.reason),
+        'Eigenabsicherung für Burg und Standort nachweisen.')
+      o.safety={surface:o.surface,verified:true,site:c.site,model:o.model,by:actor,reason:c.reason}
     } else if (action==='verify') {
       check(o.own && c.site===o.own.site && c.model===o.model && text(c.reason),'Eignung für Burg und Standort nachweisen.')
       Object.assign(o.own,{verified:true,by:actor,reason:c.reason})
@@ -144,6 +168,8 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
         o.lines.push({id:'fan',part:c.part,unit:'Stück',held:1,issued:0,returned:0,checked:0,cleared:0})
       }
     } else if (action==='confirm') {
+      check(!o.r02 || o.kit,'Tasche und Gebläse noch nicht eingeplant.','CONFLICT')
+      check(!o.safety || o.safety.verified,'Eignung der Eigenabsicherung noch offen.','CONFLICT')
       check(o.accessories!=='open' && !shortage(o) && (!o.kit || o.fan) && at<o.slot.end,
         'Zubehör, Fehlmenge oder Eignung noch offen.','CONFLICT')
       o.status='booked'
@@ -160,7 +186,11 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
       // Record disruption even when the new end conflicts with a later hire.
       o.slot.ready=c.ready
       validateSlot(o.slot)
-    } else if (action==='cancel') {
+    } else if (action==='cancel' || action==='reject') {
+      if(action==='reject') {
+        check(o.status==='held','Nur offene Anfragen ablehnen.')
+        o.rejected=true
+      }
       check(text(c.reason) && !o.lines.some(l=>l.issued),'Storno erfordert Grund und einen Vorgang ohne Ausgabe.')
       o.status='cancelled'
     } else if (action!=='tick') handover(o,c,at,journal,actor,view(o).lines.some(l=>l.canIssue))
@@ -177,15 +207,17 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
   function execute(input,simulate) {
     const c=JSON.parse(encode(input))
     check(c && typeof c==='object' && !Array.isArray(c),'Vorgang prüfen.')
-    db.exec('BEGIN IMMEDIATE')
+    const nested=db.isTransaction
+    db.exec(nested?'SAVEPOINT dispatch_change':'BEGIN IMMEDIATE')
     try {
       const at=now()
       check(Number.isSafeInteger(at) && Number.isFinite(new Date(at).valueOf()),'Uhrzeit prüfen.')
       const result=process(c,at)
-      db.exec(simulate?'ROLLBACK':'COMMIT')
+      if(nested) db.exec((simulate?'ROLLBACK TO dispatch_change; ':'')+'RELEASE dispatch_change')
+      else db.exec(simulate?'ROLLBACK':'COMMIT')
       return JSON.parse(encode(result))
     } catch (error) {
-      db.exec('ROLLBACK')
+      db.exec(nested?'ROLLBACK TO dispatch_change; RELEASE dispatch_change':'ROLLBACK')
       error.code??='INVALID'
       throw error
     }
