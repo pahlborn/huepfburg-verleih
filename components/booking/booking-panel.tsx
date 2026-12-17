@@ -230,7 +230,11 @@ export function BookingPanel({ anchoringUnclear, offers, directAvailable, winter
       }
       if (!data.reference) throw new Error('Bestätigung fehlt.')
       setReceipt(data)
-      window.requestAnimationFrame(() => document.getElementById('bestaetigt')?.focus())
+      window.requestAnimationFrame(() => {
+        const heading = document.getElementById('bestaetigt')
+        heading?.focus({ preventScroll: true })
+        heading?.scrollIntoView({ block: 'start', behavior: 'instant' })
+      })
     } catch (error) {
       setUnresolved(true)
       setNotice(error instanceof Error ? error.message : 'Der Eingang konnte nicht bestätigt werden.')
@@ -263,6 +267,11 @@ export function BookingPanel({ anchoringUnclear, offers, directAvailable, winter
         <p><strong>Ihre Anfrage ist unverbindlich.</strong> {inquiryNotice}</p>
         {!receipt.callRequested && <p>Wir prüfen, ob der Aufbau möglich ist, und melden uns bei Ihnen.</p>}
       </> : <p>Wir prüfen Ihre Angaben. Dies ist noch keine Buchungsbestätigung.</p>}
+      {receipt.callRequested && (
+        <p><strong>Bitte rufen Sie uns direkt{receipt.callPhone && ` unter ${receipt.callPhone}`} an.</strong>{' '}
+          {receipt.inquiry ? 'Wir klären mit Ihnen, ob der Aufbau möglich ist.' : 'Wir klären mit Ihnen, ob Ihr Wunschtermin möglich ist.'}
+        </p>
+      )}
       <p>
         <strong>Ihre Wunschzeit für die {fulfilment === 'delivery' ? 'Lieferung' : 'Selbstabholung'}</strong>
         <br />{siteConfig.timeSlots.find(slot => slot.value === values.timeSlot)?.label}
@@ -270,12 +279,7 @@ export function BookingPanel({ anchoringUnclear, offers, directAvailable, winter
           ? 'Die Zeitfenster für Lieferung und Abholung stimmen wir noch mit Ihnen ab.'
           : 'Die Uhrzeiten für Abholung und Rückgabe stimmen wir noch mit Ihnen ab.'}
       </p>
-      {timing && <TimeWishes {...timing} />}
-      {receipt.callRequested && (
-        <p><strong>Bitte rufen Sie uns direkt{receipt.callPhone && ` unter ${receipt.callPhone}`} an.</strong>{' '}
-          {receipt.inquiry ? 'Wir klären mit Ihnen, ob der Aufbau möglich ist.' : 'Wir klären mit Ihnen, ob Ihr Wunschtermin möglich ist.'}
-        </p>
-      )}
+      {timing && Object.keys(wish).length > 0 && <TimeWishes {...timing} />}
       {receipt.mail && <p>Eingangsbestätigung per E-Mail: {receipt.mail}.</p>}
 
     </section>
