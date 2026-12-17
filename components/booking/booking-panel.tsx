@@ -1,7 +1,8 @@
 'use client'
 
 import { useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { getCalendar } from '@/lib/availability'
+import { TimeWishes, type Wishes } from './time-wishes'
+import { getCalendar, type TimeOffers } from '@/lib/availability'
 import { RentalDates } from './rental-dates'
 import { BookingForm } from '@/components/booking/booking-form'
 import { FormField } from '@/components/booking/form-field'
@@ -12,6 +13,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import {
   bookingFieldOrder,
   emptyBookingForm,
+  requiresInquiry,
   validateBookingForm,
   type BookingFormErrors,
   type BookingFormValues,
@@ -40,6 +42,8 @@ const textareaClass =
   'min-h-24 w-full rounded-lg border border-input bg-white px-3 py-2 text-base outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20'
 
 interface BookingPanelProps {
+  anchoringUnclear?: boolean
+  offers?: TimeOffers
   directAvailable?: boolean
   mode: 'test' | 'live'
   castle: Castle
@@ -64,17 +68,28 @@ function Step({ number, title, children }: { number: number; title: string; chil
   )
 }
 
-export function BookingPanel({ directAvailable, winter, mode, castle, bookedDates, today, initialDate, initialEndDate }: BookingPanelProps) {
+const inquiryNotice = 'Es erfolgt keine Zahlung. Wir reservieren weder Hüpfburg noch Zubehör. Der Termin bleibt für andere frei buchbar.'
+
+function showInquiry(values: BookingFormValues, extras: string[]) {
+  // An empty required field alone is not a request from the customer.
+  return Boolean(values.surface || values.anchoringUnclear) && requiresInquiry(values, extras)
+}
+
+export function BookingPanel({ anchoringUnclear, offers, directAvailable, winter, mode, castle, bookedDates, today, initialDate, initialEndDate }: BookingPanelProps) {
   const [preferredPayment, setPaymentMethod] = useState<'reserve'|'direct'>('reserve')
-  const [values, setValues] = useState<BookingFormValues>(emptyBookingForm)
+  const [values, setValues] = useState<BookingFormValues>(() => anchoringUnclear
+    ? { ...emptyBookingForm, anchoringUnclear: true }
+    : emptyBookingForm)
   const [errors, setErrors] = useState<BookingFormErrors>({})
   const [reviewed, setReviewed] = useState('')
   const [busy, setBusy] = useState(false)
+  const submitting = useRef(false)
   const [unresolved, setUnresolved] = useState(false)
-  const locked = busy || unresolved
+  const [keyConflict, setKeyConflict] = useState(false)
+  const locked = busy || unresolved || keyConflict
   const clearDialog = useRef<HTMLDialogElement>(null)
   const [notice, setNotice] = useState('')
-  const [receipt, setReceipt] = useState<{reference:string;mail:string;callRequested?:boolean;callPhone?:string} | null>(null)
+  const [receipt, setReceipt] = useState<{reference:string;mail?:string;inquiry?:boolean;checkout?:boolean;callRequested?:boolean;callPhone?:string} | null>(null)
   const attempt = useRef({key:'', payload:''})
 
   const [calendar, setCalendar] = useState({ days: bookedDates, winter })
@@ -89,8 +104,8 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
   const extrasForFulfilment = availableExtras(fulfilment)
   const activeExtras = sanitizeExtras(chosenExtras, fulfilment)
 
-  const ownSafety = values.surface === 'hartflaeche' && !activeExtras.includes('safety-set-2')
-  const paymentMethod = ownSafety ? 'reserve' : preferredPayment
+  const inquiry = showInquiry(values, activeExtras)
+  const paymentMethod = inquiry ? 'inquiry' : preferredPayment
   const rangeStatus = date ? getRangeSelectability(date, endDate || date, booked, today) : undefined
   const rangeOK = rangeStatus === 'ok'
   const price = useMemo(
@@ -100,26 +115,31 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
     [castle, date, endDate, fulfilment, postalCode, chosenExtras, rangeOK, values.business],
   )
 
-  function selectSurface(surface: string) {
-    update('surface', surface)
-    setChosenExtras(current => {
-      const remaining = current.filter(id => !id.startsWith('safety-set-'))
-      if (surface === 'rasen') remaining.push('safety-set-1')
-      if (surface === 'hartflaeche') remaining.push('safety-set-2')
-      return remaining
-    })
-  }
-  function toggleExtra(id: string, on: boolean) {
+  function changeSetup(next: BookingFormValues, extras: string[]) {
     if (locked) return
+    const changed = showInquiry(next, sanitizeExtras(extras, fulfilment)) !== inquiry
+    // Reading the terms on an inquiry cannot count as accepting a rental.
+    setValues(changed ? { ...next, termsAccepted: false } : next)
+    if (changed || next.surface !== values.surface) setPaymentMethod('reserve')
+    if (next.surface !== values.surface) setErrors(current => ({ ...current, surface: undefined }))
     setReviewed('')
-    // Removing Set 2 or replacing it with Set 1 cancels the previous payment choice.
-    if (values.surface === 'hartflaeche' && ((id === 'safety-set-2' && !on) || (id === 'safety-set-1' && on))) {
-      setPaymentMethod('reserve')
+    setNotice('')
+    setChosenExtras(extras)
+    if (next.anchoringUnclear !== values.anchoringUnclear) {
+      window.history.replaceState({ ...window.history.state, anchoringUnclear: next.anchoringUnclear }, '')
     }
-    setChosenExtras(current => {
-      const remaining = current.filter(entry => entry !== id && !(on && id.startsWith('safety-set-') && entry.startsWith('safety-set-')))
-      return on ? [...remaining, id] : remaining
-    })
+  }
+
+  function selectSurface(surface: string) {
+    const remaining = chosenExtras.filter(id => !id.startsWith('safety-set-'))
+    if (surface === 'rasen') remaining.push('safety-set-1')
+    changeSetup({ ...values, surface }, remaining)
+  }
+
+  function toggleExtra(id: string, on: boolean) {
+    const remaining = chosenExtras.filter(entry => entry !== id && !(on && id.startsWith('safety-set-') && entry.startsWith('safety-set-')))
+    const next = id === 'safety-set-2' && on ? { ...values, anchoringUnclear: true } : values
+    changeSetup(next, on ? [...remaining, id] : remaining)
   }
 
   const selection: BookingSelection | null =
@@ -136,16 +156,19 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
 
   function update<K extends keyof BookingFormValues>(key: K, value: BookingFormValues[K]) {
     setReviewed('')
+    setNotice('')
     setValues((current) => ({ ...current, [key]: value }))
     if (errors[key]) setErrors((current) => ({ ...current, [key]: undefined }))
   }
 
-  const payload = JSON.stringify({selection,values,paymentMethod,totalCents:price?.status === 'ok' ? price.totalCents : null})
+  const [wish,setWish] = useState<Wishes>({})
+  const timing = offers && {offers, value:wish, delivery:fulfilment==='delivery', previous:values.timeSlot==='vortag', date, end:endDate||date}
+  const payload = JSON.stringify({selection,values,paymentMethod,...(offers && Object.keys(wish).length ? {wish}:{}),totalCents:price?.status === 'ok' ? price.totalCents : null})
   const confirmed = reviewed === payload
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!selection || busy || price?.status !== 'ok' || price.totalCents === null) return
+    if (keyConflict || !selection || submitting.current || price?.status !== 'ok' || price.totalCents === null) return
 
     const foundErrors = validateBookingForm(values, fulfilment)
     setErrors(foundErrors)
@@ -159,12 +182,34 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
 
     // After an interrupted request, only the unchanged attempt may be retried.
     if (unresolved && attempt.current.payload !== payload) return
-    if (!confirmed) { setReviewed(payload); return }
+    if (!confirmed) {
+      setReviewed(payload)
+      window.requestAnimationFrame(() => document.getElementById('review-selection')?.focus())
+      return
+    }
     if (attempt.current.payload !== payload) attempt.current = {key:crypto.randomUUID(),payload}
+    submitting.current = true
     setBusy(true)
     try {
       const result = await fetch('/api/bestellen', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...JSON.parse(payload),key:attempt.current.key})})
       const data = await result.json()
+      if (result.status === 409 && data.code === 'KEY') {
+        setKeyConflict(true)
+        setUnresolved(false)
+        window.requestAnimationFrame(() => {
+          const hint = document.getElementById('order-conflict')
+          hint?.focus({ preventScroll: true })
+          hint?.scrollIntoView({ block: 'center', behavior: 'instant' })
+        })
+        return
+      }
+      if (!result.ok && data.code === 'RESELECT') {
+        setUnresolved(false)
+        setReviewed('')
+        setPaymentMethod('reserve')
+        setNotice(data.message || 'Bitte prüfen Sie Ihre Auswahl erneut.')
+        return
+      }
       if (!result.ok && data.code === 'availability') {
         setUnresolved(false)
         setReviewed('')
@@ -185,18 +230,29 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
         }
         throw new Error(data.message)
       }
-      if (data.checkout) {
+      if (inquiry !== (data.inquiry === true) || (inquiry && data.checkout)) {
+        throw new Error('Der Eingang ist unklar. Bitte prüfen Sie denselben Vorgang erneut.')
+      }
+      if (data.checkout && !(data.checkout === true && offers && mode === 'test' && paymentMethod === 'direct')) {
+        if (typeof data.checkout !== 'string') throw new Error('Zahlungsstatus unklar.')
         setUnresolved(true)
         window.location.assign(data.checkout)
         return
       }
       if (!data.reference) throw new Error('Bestätigung fehlt.')
       setReceipt(data)
-      window.requestAnimationFrame(() => document.getElementById('bestaetigt')?.focus())
+      window.requestAnimationFrame(() => {
+        const heading = document.getElementById('bestaetigt')
+        heading?.focus({ preventScroll: true })
+        heading?.scrollIntoView({ block: 'start', behavior: 'instant' })
+      })
     } catch (error) {
       setUnresolved(true)
-      setNotice(error instanceof Error ? error.message : 'Die Buchung konnte nicht bestätigt werden.')
-    } finally {setBusy(false)}
+      setNotice(error instanceof Error ? error.message : 'Der Eingang konnte nicht bestätigt werden.')
+    } finally {
+      submitting.current = false
+      setBusy(false)
+    }
   }
 
   const zoneLookup = fulfilment === 'delivery' && isValidPostalCode(postalCode) ? lookupDeliveryZone(postalCode) : null
@@ -211,14 +267,31 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
 
   if (receipt) return (
     <section className="space-y-5 rounded-3xl bg-secondary p-6">
-      <h3 id="bestaetigt" tabIndex={-1} className="font-heading text-2xl font-semibold">Vielen Dank für Ihre {ownSafety ? 'Anfrage' : 'Reservierung'}</h3>
-      <p>{castle.name} · {selection?.date} bis {selection?.endDate}</p>
-      <p className="break-all">{ownSafety ? 'Anfragenummer' : 'Reservierungsnummer'} {receipt.reference}</p>
-      <p>Wir prüfen Ihre Angaben und melden uns mit unserer Entscheidung. Dies ist noch keine Buchungsbestätigung.</p>
-      {ownSafety && receipt.callRequested && (
-        <p>Bitte rufen Sie uns direkt{receipt.callPhone && ` unter ${receipt.callPhone}`} an, damit wir Ihre Lösung rechtzeitig besprechen können. Die Freigabe erfolgt erst nach unserer Prüfung.</p>
+      <h3 id="bestaetigt" tabIndex={-1} className="scroll-mt-24 font-heading text-2xl font-semibold">
+        {receipt.checkout ? 'Sofortzahlung simuliert' : receipt.inquiry ? 'Vielen Dank für Ihre Anfrage' : 'Vielen Dank für Ihre Reservierung'}
+      </h3>
+      <p>{castle.name} · {selection && formatRange(selection.date, selection.endDate)}</p>
+      <p>{receipt.inquiry ? 'Anfragenummer' : receipt.checkout ? 'Vorgangsnummer' : 'Reservierungsnummer'}{' '}
+        <strong className="inline-block max-w-full wrap-anywhere">{receipt.reference}</strong>
+      </p>
+      {receipt.checkout ? <p>Der Zahlungsstart wurde lokal simuliert. Kein Geld wurde eingezogen. Dies ist keine Buchungsbestätigung.</p> : receipt.inquiry ? <>
+        <p><strong>Ihre Anfrage ist unverbindlich.</strong> {inquiryNotice}</p>
+        {!receipt.callRequested && <p>Wir prüfen, ob der Aufbau möglich ist, und melden uns bei Ihnen.</p>}
+      </> : <p>Wir prüfen Ihre Angaben. Dies ist noch keine Buchungsbestätigung.</p>}
+      {receipt.callRequested && (
+        <p><strong>Bitte rufen Sie uns direkt{receipt.callPhone && ` unter ${receipt.callPhone}`} an.</strong>{' '}
+          {receipt.inquiry ? 'Wir klären mit Ihnen, ob der Aufbau möglich ist.' : 'Wir klären mit Ihnen, ob Ihr Wunschtermin möglich ist.'}
+        </p>
       )}
-      <p>Eingangsbestätigung per E-Mail: {receipt.mail}.</p>
+      <p>
+        <strong>Ihre Wunschzeit für die {fulfilment === 'delivery' ? 'Lieferung' : 'Selbstabholung'}</strong>
+        <br />{siteConfig.timeSlots.find(slot => slot.value === values.timeSlot)?.label}
+        <br />{receipt.inquiry ? 'Der Termin und die Übergabezeiten sind noch offen.' : fulfilment === 'delivery'
+          ? 'Die Zeitfenster für Lieferung und Abholung stimmen wir noch mit Ihnen ab.'
+          : 'Die Uhrzeiten für Abholung und Rückgabe stimmen wir noch mit Ihnen ab.'}
+      </p>
+      {timing && Object.keys(wish).length > 0 && <TimeWishes {...timing} />}
+      {receipt.mail && <p>Eingangsbestätigung per E-Mail: {receipt.mail}.</p>}
 
     </section>
   )
@@ -226,17 +299,17 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
     <form noValidate onSubmit={handleSubmit} className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-x-12">
       <fieldset disabled={locked} className="flex min-w-0 flex-col gap-10">
         <Step number={1} title="Zeitraum wählen">
-          <RentalDates today={today} from={date || ''} to={endDate || ''} calendars={[booked]} winter={new Set(calendar.winter)} castleName={castle.name}
+          <RentalDates today={today} from={date || ''} to={endDate || ''} calendars={[booked]} winter={new Set(calendar.winter)} castleName={castle.name} requestOnly={!!offers}
             change={(start,end) => { setNotice(''); setDate(start); setEndDate(end || undefined) }} />
           <div aria-live="polite" className="space-y-2 text-sm">
-            {date && rangeOK && <p className="rounded-xl bg-secondary p-3 font-semibold">{castle.name} ist frei · {formatRange(date, endDate || date)}</p>}
+            {date && rangeOK && <p className="rounded-xl bg-secondary p-3 font-semibold">{castle.name} {offers ? 'anfragen' : 'ist frei'} · {formatRange(date, endDate || date)}</p>}
             {date && !rangeOK && <p className="text-destructive">{rangeStatus === 'booked' ? 'Die Burg ist in diesem Zeitraum bereits belegt.' : rangeStatus === 'end-before-start' ? 'Das Mietende liegt vor dem Mietbeginn.' : rangeStatus === 'too-long' ? 'Diesen Zeitraum können Sie direkt bei uns anfragen.' : 'Bitte wählen Sie einen Termin innerhalb des buchbaren Zeitraums.'}</p>}
             {!date && endDate && <p>Bitte wählen Sie auch den Mietbeginn.</p>}
             <p>Sie möchten länger mieten oder haben eine Frage? <Link href="/kontakt#anfrage" className="underline">Zum Kontaktformular</Link></p>
           </div>
         </Step>
 
-        <Step number={2} title="Wer bucht die Hüpfburg?">
+        <Step number={2} title="Ihre Kontaktdaten">
           <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Art der Buchung">
             <OptionCard name="customerType" value="private" title="Privatperson" checked={!values.business} onChange={() => update('business', false)} />
             <OptionCard name="customerType" value="business" title="Firma oder Verein" checked={values.business} onChange={() => update('business', true)} />
@@ -317,13 +390,13 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
         </div>
         </Step>
 
-        <Step number={3} title="Selbstabholung oder Lieferung">
+        <Step number={3} title="Übergabe und Aufstellort">
           <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Übergabe">
             <OptionCard
               name="fulfilment"
               value="pickup"
               checked={fulfilment === 'pickup'}
-              onChange={(value) => setFulfilment(value as Fulfilment)}
+              onChange={(value) => { setWish({}); setFulfilment(value as Fulfilment) }}
               title="Selbstabholung"
               description="Ohne Lieferpauschale. Sie holen die Burg ab und bauen sie nach Anleitung auf."
             />
@@ -331,7 +404,7 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
               name="fulfilment"
               value="delivery"
               checked={fulfilment === 'delivery'}
-              onChange={(value) => setFulfilment(value as Fulfilment)}
+              onChange={(value) => { setWish({}); setFulfilment(value as Fulfilment) }}
               title="Lieferung mit Aufbau und Abbau"
               description="Wir liefern, bauen auf und wieder ab. Kostenerstattung nach Zone, Termin nach Absprache."
             />
@@ -379,6 +452,7 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
               </NativeSelect>
             )}
           </FormField>
+          {timing && <TimeWishes {...timing} onChange={next=>{setWish(next);setReviewed('')}} />}
           {fulfilment === 'delivery' ? (
             <p className="text-sm text-muted-foreground">
               Hinweis zur Lieferung: Bitte halten Sie {siteConfig.rentalTerms.deliveryHelpers === 1 ? 'eine erwachsene Person' : `${siteConfig.rentalTerms.deliveryHelpers} erwachsene Personen`} bereit,
@@ -391,33 +465,47 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
               {castle.loadingNote && ' ' + castle.loadingNote} {siteConfig.pickup.previousDayNote}
             </p>
           )}
+          <section aria-labelledby="aufstellort" className="-mx-4 grid min-w-0 gap-4 rounded-3xl border bg-[#fff9e9] px-3 py-4 sm:mx-0 sm:p-6">
+            <h4 id="aufstellort" tabIndex={-1} className="flex scroll-mt-24 items-center gap-3 font-heading text-xl font-semibold"><MapPin aria-hidden="true" className="size-6 shrink-0" /> Aufstellort</h4>
+            <FormField name="surface" label="Untergrund" error={errors.surface}>
+              {(a11y) => (
+                <NativeSelect {...a11y} required name="surface" className={selectClass} value={values.surface} onChange={(e) => selectSurface(e.target.value)}>
+                  <NativeSelectOption value="">Bitte wählen</NativeSelectOption>
+                  {siteConfig.surfaces.map((surface) => (
+                    <NativeSelectOption key={surface.value} value={surface.value}>
+                      {surface.label.split(' (')[0]}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              )}
+            </FormField>
+            <div className="grid gap-2 text-sm" role="status">
+              {values.surface === 'hartflaeche' && <p>Auf Pflaster, Beton oder Asphalt müssen Verankerung und Fallschutz zum Aufstellort passen. Wir prüfen die Möglichkeiten mit Ihnen.</p>}
+              {values.surface === 'rasen' && <p>Wählen Sie Rasen oder Wiese, wenn die Hüpfburg dort mit Erdnägeln verankert werden kann. {activeExtras.includes('safety-set-1') && 'Wir haben Safety-Set 1 für Sie ausgewählt. Sie können es entfernen.'}</p>}
+              {values.surface && !['rasen', 'hartflaeche'].includes(values.surface) && <p>Wir klären mit Ihnen, ob die Hüpfburg dort sicher aufgebaut werden kann.</p>}
+              {values.anchoringUnclear && <p id="anchoring-note"><strong>Die Verankerung ist noch offen.</strong> Ihre Anfrage ist unverbindlich.</p>}
+            </div>
+            {values.surface === 'rasen' && !activeExtras.includes('safety-set-2') && (
+              <label className="flex min-h-11 cursor-pointer items-start gap-3">
+                <input type="checkbox" name="anchoringUnclear" id="field-anchoringUnclear"
+                  className="mt-0.5 size-5 shrink-0 accent-primary"
+                  checked={!!values.anchoringUnclear} onChange={event => changeSetup({ ...values, anchoringUnclear: event.target.checked }, chosenExtras)} />
+                Ich bin mir bei der Verankerung noch nicht sicher.
+              </label>
+            )}
+            <FormField name="notes" label="Hinweise zum Aufstellort" required={false} error={errors.notes} hint={inquiry ? 'Falls bekannt, beschreiben Sie hier die Fläche oder Ihre eigene Lösung für Verankerung und Fallschutz.' : fulfilment === 'delivery' ? 'Zum Beispiel: Wie kommt unser Team vom Fahrzeug zur Aufbaufläche?' : 'Zum Beispiel: Was sollen wir bei der Vorbereitung für Ihren Aufbau berücksichtigen?'}>
+              {(a11y) => (
+                <textarea {...a11y} name="notes" rows={3} className={textareaClass} value={values.notes} onChange={(e) => update('notes', e.target.value)} />
+              )}
+            </FormField>
+          </section>
         </Step>
 
-        <section aria-labelledby="aufstellort" className="grid gap-4 rounded-3xl border bg-[#fff9e9] p-4 sm:p-6">
-          <h3 id="aufstellort" className="flex items-center gap-3 font-heading text-xl font-semibold"><MapPin aria-hidden="true" className="size-6" /> Wie ist der Untergrund am Aufstellort?</h3>
-          <FormField name="surface" label="Untergrund" error={errors.surface} hint={values.surface === 'hartflaeche' ? undefined : "So können wir die passende Verankerung und den Fallschutz mit Ihnen abstimmen."}>
-            {(a11y) => (
-              <NativeSelect {...a11y} name="surface" className={selectClass} value={values.surface} onChange={(e) => selectSurface(e.target.value)}>
-                <NativeSelectOption value="">Bitte wählen</NativeSelectOption>
-                {siteConfig.surfaces.map((surface) => (
-                  <NativeSelectOption key={surface.value} value={surface.value}>
-                    {surface.label}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            )}
-          </FormField>
-          {values.surface === 'hartflaeche' && <p role="status">Auf hartem Boden sind Fallschutz und eine geeignete Verankerung unbedingt erforderlich. {activeExtras.includes('safety-set-2') && 'Wir haben Safety-Set 2 für Sie ausgewählt.'}</p>}
-          {values.surface === 'rasen' && <p role="status">Für Partyspaß und weiche Landungen empfehlen wir auf Rasen Safety-Set 1. {activeExtras.includes('safety-set-1') && 'Wir haben es für Sie ausgewählt.'}</p>}
-          <FormField name="notes" label="Hinweise zum Aufstellort" required={false} error={errors.notes}  hint={ownSafety ? 'Hier können Sie beschreiben, wie Sie die Hüpfburg verankern und für Fallschutz sorgen möchten.' : fulfilment === 'delivery' ? 'Zum Beispiel: Wie kommt unser Team vom Fahrzeug zur Aufbaufläche?' : 'Zum Beispiel: Was sollen wir bei der Vorbereitung für Ihren Aufbau berücksichtigen?'}>
-            {(a11y) => (
-              <textarea {...a11y} name="notes" rows={3} className={textareaClass} value={values.notes} onChange={(e) => update('notes', e.target.value)} />
-            )}
-          </FormField>
-        </section>
-
         {extrasForFulfilment.length > 0 ? (
-          <Step number={4} title="Safety-Sets und Zubehör">
+          <Step number={4} title="Welches Zubehör wünschen Sie?">
+            <p role="status" className="text-sm">{inquiry
+              ? 'Wir prüfen mit Ihnen, welche Ausstattung am Aufstellort möglich ist.'
+              : 'Safety-Set 2 und Schallschutz können Sie unverbindlich anfragen. Wir prüfen dann Ihre gesamte Auswahl.'}</p>
             <div className="grid gap-3 sm:grid-cols-2">
               {extrasForFulfilment.map((extra) => (
                 <label
@@ -432,25 +520,23 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
                     onChange={(event) => toggleExtra(extra.id, event.target.checked)}
                     className="mt-1 size-5 shrink-0 accent-primary"
                   />
-                  <span className="flex-1">
+                  <span className="min-w-0 flex-1 wrap-anywhere">
                     <span className="flex items-baseline justify-between gap-3">
                       <span className="font-heading text-lg leading-snug font-semibold">{extra.name}</span>
                     </span>
                     <span className="mt-0.5 block text-sm leading-snug text-muted-foreground">{extra.description}</span>
-
-                    {extra.id.startsWith('safety-set-') && <small className="mt-2 block text-sm text-muted-foreground">Im Freien regelmäßig den Wind messen. Ab Windstärke {siteConfig.rentalTerms.windLimit.beaufort} den Betrieb einstellen. Gibt die Anleitung der Burg eine niedrigere Grenze vor, gilt diese.</small>}
                   </span>
                 </label>
               ))}
             </div>
-
+            <small className="text-sm text-muted-foreground">Im Freien regelmäßig den Wind messen. Ab Windstärke {siteConfig.rentalTerms.windLimit.beaufort} den Betrieb einstellen. Gibt die Anleitung der Burg eine niedrigere Grenze vor, gilt diese.</small>
           </Step>
         ) : null}
-        <Step number={extrasForFulfilment.length > 0 ? 5 : 4} title="Vertragsbedingungen">
-          <BookingForm values={values} errors={errors} update={update} />
+        <Step number={extrasForFulfilment.length > 0 ? 5 : 4} title={inquiry ? 'Hinweise zur Anfrage' : 'Vertragsbedingungen'}>
+          <BookingForm inquiry={inquiry} values={values} errors={errors} update={update} />
         </Step>
       </fieldset>
-      <aside aria-labelledby="warenkorb" className="self-start overflow-hidden rounded-3xl border bg-card shadow-sm lg:sticky lg:top-6">
+      <aside aria-labelledby="warenkorb" className="self-start overflow-hidden rounded-3xl border bg-card shadow-sm lg:sticky lg:top-24">
         <div className="flex flex-wrap items-center justify-between gap-x-3 border-b bg-secondary px-5 py-2">
           <h3 id="warenkorb" className="font-heading text-xl font-semibold">Warenkorb</h3>
           <button type="button" disabled={locked} aria-haspopup="dialog"
@@ -481,40 +567,60 @@ export function BookingPanel({ directAvailable, winter, mode, castle, bookedDate
               <p className="text-sm text-muted-foreground">{fulfilment === 'pickup' ? 'Selbstabholung' : 'Lieferung mit Aufbau und Abbau'}</p>
             </div>
           </div>
-          {confirmed && <div className="grid gap-2 border-y py-3 text-sm" role="status">
+          {confirmed && <div id="review-selection" tabIndex={-1} className="grid scroll-mt-24 gap-2 border-y py-3 text-sm wrap-anywhere" role="status">
             <p><strong>{values.business ? values.company : values.firstName + ' ' + values.lastName}</strong><br />{values.deliveryStreet}, {values.addressPostal} {values.deliveryCity}<br />{values.business && <>{values.firstName} {values.lastName}<br /></>}{values.email} · {values.phone}</p>
             {values.separateBilling && <p><strong>Rechnung an</strong><br />{values.recipient}, {values.street}, {values.postalCode} {values.city}{values.billingEmail && <><br />{values.billingEmail}</>}{values.billingPhone && <><br />{values.billingPhone}</>}</p>}
             {fulfilment === 'delivery' && values.otherDelivery && <p><strong>Lieferort</strong><br />{values.venueStreet}, {values.venuePostal} {values.venueCity}</p>}
             <p>{siteConfig.timeSlots.find(slot => slot.value === values.timeSlot)?.label} · {siteConfig.surfaces.find(surface => surface.value === values.surface)?.label}</p>
+            {timing && <TimeWishes {...timing} />}
             {values.notes && <p>{values.notes}</p>}
           </div>}
           <div aria-live="polite">
-            <PriceSummary locked={locked} removeExtra={(id) => toggleExtra(id, false)} price={price} date={date} endDate={endDate} />
+            <PriceSummary inquiry={inquiry} locked={locked} removeExtra={(id) => toggleExtra(id, false)} price={price} date={date} endDate={endDate} />
           </div>
-          {price?.status === 'ok' && price.days > 1 && !values.business && <small>{privateOfferNote}</small>}
-          {ownSafety && (
-            <div role="status" className="space-y-2 rounded-xl bg-secondary p-4">
-              <p className="font-semibold">Anfrage ohne Sofortzahlung</p>
-              <p>Auf hartem Boden ohne Safety-Set 2 klären wir mit Ihnen, wie Sie für Verankerung und Fallschutz sorgen. Erst nach unserer Prüfung können Sie bezahlen und verbindlich buchen.</p>
-              <p>Unter „Hinweise zum Aufstellort“ können Sie Ihre Lösung beschreiben. Das ist freiwillig.</p>
+          {!inquiry && price?.status === 'ok' && price.days > 1 && !values.business && <small>{privateOfferNote}</small>}
+          {inquiry && (
+            <div id="inquiry-notice" role="status" className="space-y-2 rounded-xl bg-[#fff9e9] p-4 text-sm">
+              <p className="font-heading text-lg font-semibold">Unverbindliche Anfrage</p>
+              <p>Wir prüfen, ob der Aufbau möglich ist, und melden uns bei Ihnen.</p>
+              <p>{inquiryNotice}</p>
+              {values.anchoringUnclear && !activeExtras.includes('safety-set-2') &&
+                <button type="button" disabled={locked} className="min-h-11 text-left font-semibold underline underline-offset-4"
+                  onClick={() => document.getElementById('aufstellort')?.focus()}>Verankerung in Schritt 3 klären</button>}
             </div>
           )}
-          {directAvailable && <fieldset disabled={locked} className="grid gap-3 rounded-xl border p-4">
+          {directAvailable && values.surface && !inquiry && <fieldset disabled={locked} className="grid gap-3 rounded-xl border p-4">
             <legend className="px-1 font-heading font-semibold">Wie möchten Sie buchen?</legend>
             <label className="flex items-start gap-3"><input type="radio" name="payment" checked={paymentMethod === 'reserve'} onChange={() => setPaymentMethod('reserve')} />
               <span>Reservierung anfragen<small className="block">Wir prüfen Ihre Anfrage persönlich.</small></span></label>
-            <label className="flex items-start gap-3"><input type="radio" name="payment" disabled={ownSafety} checked={paymentMethod === 'direct'} onChange={() => setPaymentMethod('direct')} />
-              <span className={ownSafety ? 'text-muted-foreground' : undefined}>Sofort online bezahlen{!ownSafety && <small className="block">Kartenzahlung mit Mollie. Mit erfolgreicher Zahlung ist Ihre Hüpfburg verbindlich gebucht. Im Testmodus wird kein Geld eingezogen.</small>}</span></label>
+            <label className="flex items-start gap-3"><input type="radio" name="payment" checked={paymentMethod === 'direct'} onChange={() => setPaymentMethod('direct')} />
+              <span>Sofort online bezahlen<small className="block">{offers && mode === 'test'
+                ? 'Lokale Simulation. Es wird kein Geld eingezogen.'
+                : 'Kartenzahlung mit Mollie. Mit erfolgreicher Zahlung ist Ihre Hüpfburg verbindlich gebucht. Im Testmodus wird kein Geld eingezogen.'}</small></span></label>
           </fieldset>}
+          {keyConflict && (
+            <p id="order-conflict" role="alert" tabIndex={-1} className="rounded-xl bg-secondary p-4">
+              Zu diesem Vorgang liegen bereits andere Angaben vor. Bitte senden Sie keine neue Anfrage oder Buchung.{' '}
+              <a className="font-semibold underline" href="/kontakt/" target="_blank" rel="noopener">Kontaktieren Sie uns</a>,
+              damit wir den Stand klären können.
+            </p>
+          )}
           {notice && <p role="alert" className="text-destructive">{notice}</p>}
           {unresolved && !busy && (
-            <p role="status">Bitte starten Sie keine neue Buchung. Sie können denselben Vorgang erneut aufrufen oder{' '}
+            <p role="status">Bitte starten Sie {inquiry ? 'keine neue Anfrage' : 'keine neue Buchung'}. Sie können denselben Vorgang erneut aufrufen oder{' '}
               <a className="underline" href="/kontakt/" target="_blank" rel="noopener">uns zur Klärung kontaktieren</a>.
             </p>
           )}
-          <button type="submit" disabled={!selection || busy || price?.status !== 'ok' || price.totalCents == null}
+          <button type="submit" aria-describedby={inquiry ? 'inquiry-notice' : undefined} disabled={keyConflict || !selection || busy || price?.status !== 'ok' || price.totalCents == null}
             className="min-h-12 w-full rounded-full bg-primary px-4 py-3 font-heading font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
-            {busy ? (ownSafety ? 'Anfrage wird gespeichert …' : 'Buchung wird gespeichert …') : unresolved ? 'Denselben Vorgang erneut aufrufen' : ownSafety ? (confirmed ? 'Anfrage senden' : 'Anfrage prüfen') : !confirmed ? 'Buchung prüfen' : paymentMethod === 'direct' ? 'Verbindlich buchen und Testzahlung starten' : mode === 'test' ? 'Testbuchung abschließen' : 'Zahlungspflichtig bestellen'}
+            {keyConflict ? 'Klärung erforderlich' : busy ? (inquiry ? 'Anfrage wird gespeichert …' : 'Buchung wird gespeichert …')
+              : unresolved ? 'Denselben Vorgang erneut aufrufen'
+              : inquiry ? (confirmed ? 'Unverbindlich anfragen' : 'Anfrage prüfen')
+              : offers && paymentMethod === 'direct' ? (confirmed ? 'Testzahlung simulieren' : 'Buchung prüfen')
+              : offers ? (confirmed ? 'Reservierung anfragen' : 'Reservierung prüfen')
+              : !confirmed ? 'Buchung prüfen'
+              : paymentMethod === 'direct' ? 'Verbindlich buchen und Testzahlung starten'
+              : mode === 'test' ? 'Testbuchung abschließen' : 'Zahlungspflichtig bestellen'}
           </button>
         </div>
       </aside>

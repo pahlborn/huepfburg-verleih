@@ -5,10 +5,13 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {execFileSync} from 'node:child_process'
+import {regularTimes} from './offers.mjs'
+import {customer} from './customer.mjs'
 import {connect} from './service.mjs'
 const [file,port='8788']=process.argv.slice(2)
 const role=process.env.LAGER_ROLE??'owner'
 if(!file||!['owner','read'].includes(role)) throw Error('Lokale DEV-Datei und Testrolle prüfen.')
+const withCustomer=role==='owner'&&process.env.HB_DEV_CUSTOMER==='1'
 const cwd=fileURLToPath(new URL('.',import.meta.url))
 const read=path=>readFileSync(join(cwd,path),'utf8')
 function bundle(entry){
@@ -27,10 +30,12 @@ const html=`<!doctype html><html lang="de"><head><meta charset="utf-8">
 <style>${read('../dispo/style.css')}\n${read('style.css')}</style></head>
 <body><header class="mast"><div class="wrap"><strong>Hüpfburg <span>Haimhausen</span></strong>
 <span class="sample">DEV · ${role==='read'?'Nur lesen':'Vermietung'}</span>
-<div class="actions"><button data-lager>Lagerverwaltung</button><button data-help>Hilfe</button></div></div></header>
+<div class="actions">${withCustomer?'<button data-times>Übergabezeiten</button>':''}<button data-lager>Lagerverwaltung</button><button data-help>Hilfe</button></div></div></header>
 <main class="wrap" aria-live="polite">Kalender wird geladen …</main>
 <dialog aria-labelledby="heading"></dialog><script>${bundle('app.mjs')}</script></body></html>`
 const service=await connect(file,role)
+const offers=regularTimes(file)
+const storefront=withCustomer?await customer(service,offers,file==='innodb'):null
 const server=createServer(async(req,res)=>{
   function reply(status,body,type='application/json'){
     res.writeHead(status,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store',
@@ -43,7 +48,11 @@ const server=createServer(async(req,res)=>{
     return reply(403,{ok:false,code:'DENIED'})
   if(req.method==='GET' && ['/', '/lager'].includes(path))
     return reply(200,path==='/'?html:warehouse,'text/html')
-  if(req.method!=='POST'||!['/api/lager','/api/dispo'].includes(path))return reply(404,{ok:false})
+  const settings=withCustomer&&path==='/api/zeiten'
+  if(settings&&req.method==='GET'){
+    try{return reply(200,offers.read())}catch{return reply(500,{ok:false})}
+  }
+  if(req.method!=='POST'||!settings&&!['/api/lager','/api/dispo'].includes(path))return reply(404,{ok:false})
   if(req.headers['content-type']?.split(';')[0]!=='application/json')return reply(415,{ok:false})
   try{
     let body=''
@@ -53,6 +62,7 @@ const server=createServer(async(req,res)=>{
       if(body.length>512000)return reply(413,{ok:false,code:'INVALID'})
     }
     const input=JSON.parse(body)
+    if(settings)return reply(200,offers.save(input))
     const result=await service.submit(path==='/api/lager',input)
     reply(result.ok===false?409:200,result)
   }catch(e){
@@ -61,5 +71,13 @@ const server=createServer(async(req,res)=>{
     reply(e.code==='DENIED'?403:409,{ok:false,code:e.code??'INVALID',message:e.code?.startsWith('ERR_')?'Speicherstand prüfen.':e.message})
   }
 })
-server.listen(Number(port),'127.0.0.1',()=>console.log('http://127.0.0.1:'+server.address().port))
-process.on('SIGTERM',()=>server.close(()=>service.close()))
+server.listen(Number(port),'127.0.0.1',()=>{
+  console.log('http://127.0.0.1:'+server.address().port)
+  if(storefront)console.log('http://127.0.0.1:'+storefront.address().port)
+})
+async function stop(){
+  await Promise.all([server,storefront].filter(Boolean).map(s=>new Promise(resolve=>s.close(resolve))))
+  await service.close()
+}
+process.once('SIGTERM',stop)
+process.once('SIGINT',stop)

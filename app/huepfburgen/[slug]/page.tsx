@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: PageProps<'/huepfburgen/[slug
   if (!castle) return {}
   return {
     title: `${castle.name} mieten (${castle.size}) ab ${formatEuro(getLowestPrice(castle))}`,
-    description: `${castle.name}: ${castle.teaser} Verfügbarkeit und Preis sofort sehen, online buchen. Verleih im ${siteConfig.serviceArea.headline}.`,
+    description: `${castle.name}: ${castle.teaser} Freie Termine und Mietpreise ansehen, online buchen oder unverbindlich anfragen. Verleih im ${siteConfig.serviceArea.headline}.`,
     alternates: { canonical: `/huepfburgen/${castle.slug}` },
   }
 }
@@ -108,10 +108,10 @@ export default async function CastleDetailPage({ params }: PageProps<'/huepfburg
       <section id="buchung" className="scroll-mt-20 bg-secondary/50 py-12" aria-labelledby="buchung-titel">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <h2 id="buchung-titel" className="text-3xl font-semibold sm:text-4xl">
-            Verfügbarkeit prüfen und buchen
+            Buchen oder unverbindlich anfragen
           </h2>
           <p className="mt-2 mb-8 max-w-2xl text-lg text-muted-foreground">
-            Mietzeitraum wählen, Zubehör ergänzen und die Buchung prüfen.
+            Wählen Sie Ihren Mietzeitraum, den Untergrund und das gewünschte Zubehör. Vor dem Absenden sehen Sie, ob Sie buchen können oder ob wir den Aufbau erst prüfen müssen.
           </p>
           <div className="rounded-[2rem] border bg-background p-5 shadow-sm sm:p-8">
             <BookingPanelLoader castle={castle} />

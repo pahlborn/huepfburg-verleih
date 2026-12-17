@@ -22,10 +22,17 @@ export const faqItems: FaqItem[] = [
     id: 'buchung',
     category: 'Buchung und Abholung',
     question: 'Wie läuft die Buchung ab?',
-    answer: "Suchen Sie sich Ihre Lieblingsburg aus und wählen Sie den Zeitraum. Anschließend können Sie Zubehör ergänzen und entscheiden, ob Sie die Burg abholen oder von uns liefern lassen möchten. Bevor Sie buchen, sehen Sie alles noch einmal im Überblick.",
+    answer: "Wählen Sie Ihre Wunschburg und den Mietzeitraum. Geben Sie an, ob Sie die Burg abholen oder liefern lassen möchten. Wählen Sie anschließend den Untergrund und das gewünschte Zubehör. Vor dem Absenden sehen Sie, ob Sie buchen können oder ob wir den Aufbau erst prüfen müssen.",
     links: [
       { href: "/huepfburgen/", label: "Hüpfburgen ansehen" },
     ],
+  },
+  {
+    id: 'anfrage',
+    category: 'Buchung und Abholung',
+    question: 'Ist mein Termin nach einer unverbindlichen Anfrage reserviert?',
+    answer: "Nein. Der Termin bleibt für andere frei buchbar. Wir reservieren weder Hüpfburg noch Zubehör. Es erfolgt keine Zahlung. Wir prüfen, ob der Aufbau möglich ist, und melden uns bei Ihnen. Erst wenn die Voraussetzungen geklärt sind und die Burg mit dem nötigen Zubehör noch frei ist, können wir sie für Sie befristet vormerken.",
+    featured: true,
   },
   {
     id: 'telefonisch',
@@ -46,7 +53,7 @@ export const faqItems: FaqItem[] = [
     id: 'mehrtagesrabatt',
     category: 'Buchung und Abholung',
     question: 'Wie viel kostet jeder weitere Miettag?',
-    answer: "Wenn Sie über mehrere Tage feiern, wählen Sie im Formular den ganzen Mietzeitraum und geben Sie an, für wen Sie buchen. Ihr Warenkorb zeigt Ihnen dann den Gesamtpreis einschließlich eines möglichen Mehrtagesrabatts.",
+    answer: "Wählen Sie den ganzen Mietzeitraum und geben Sie an, für wen Sie buchen. Ein möglicher Mehrtagesrabatt wird im Warenkorb berücksichtigt. Bei einer unverbindlichen Anfrage dienen die Preise zur Orientierung.",
     links: [
       { href: "/preise-und-liefergebiet/#mietpreise", label: "Zur Mietpreisübersicht" },
     ],
@@ -167,7 +174,7 @@ export const faqItems: FaqItem[] = [
     id: 'zubehoer',
     category: 'Aufbau und Abbau',
     question: 'Welches Zubehör kann ich dazubuchen?',
-    answer: "Ein guter Ausgangspunkt ist die Fläche, auf der Ihre Burg stehen soll. In der Zubehörübersicht können Sie sehen, welches Safety-Set dazu passt, was es enthält und welche Extras Sie dazubuchen können.",
+    answer: "Auf geeignetem Rasen oder einer geeigneten Wiese können Sie Safety-Set 1 zur Hüpfburg dazubuchen. Safety-Set 2 und den Gebläse-Schallschutz können Sie nur unverbindlich anfragen. Das gilt auch, wenn Sie den Schallschutz mit Safety-Set 1 kombinieren.",
     links: [
       { href: "/preise-und-liefergebiet/#zubehoer", label: "Safety-Sets und Zubehör ansehen" },
     ],
@@ -186,7 +193,7 @@ export const faqItems: FaqItem[] = [
     id: 'untergrund',
     category: 'Aufstellort und Strom',
     question: 'Auf welchem Untergrund kann die Burg stehen?',
-    answer: "Ein ebener, sauberer Rasen eignet sich gut. Wichtig sind auch ein geeigneter Zugang und eine sichere Verankerung. Wenn Sie wegen eines Gefälles oder der Bodenbeschaffenheit unsicher sind, beschreiben Sie uns gerne den Platz.",
+    answer: "Ein ebener, sauberer Rasen mit gutem Zugang und geeigneter Verankerung kommt infrage. Sie kennen den Untergrund noch nicht? Wählen Sie „Ich bin mir noch nicht sicher“. Unter „Hinweise zum Aufstellort“ können Sie den Platz beschreiben. Wir prüfen Ihre Anfrage mit Ihnen.",
     links: [
       { href: "/mietbedingungen/#aufstellort", label: "Anforderungen an den Aufstellort" },
     ],
@@ -196,7 +203,7 @@ export const faqItems: FaqItem[] = [
     id: 'pflaster',
     category: 'Aufstellort und Strom',
     question: 'Geht das auch auf Pflaster, Asphalt oder Beton?',
-    answer: "Ja, sofern sich die Burg dort sicher verankern lässt. Wählen Sie bei der Buchung bitte „Hartfläche“. Hier ist das Safety-Set mit Wassersäcken für die Verankerung und Matten für eine weiche Landung erforderlich.",
+    answer: "Das hängt vom Aufstellort ab. Wählen Sie „Hartfläche“ und fragen Sie unverbindlich an. Wir klären mit Ihnen, wie sich die Burg sicher verankern lässt und welcher Fallschutz nötig ist. Das gilt auch, wenn Sie selbst dafür sorgen möchten oder kein Zubehör wählen.",
     links: [
       { href: "/preise-und-liefergebiet/#zubehoer", label: "Safety-Sets und Zubehör ansehen" },
     ],
@@ -205,7 +212,7 @@ export const faqItems: FaqItem[] = [
     id: 'indoor',
     category: 'Aufstellort und Strom',
     question: 'Kann ich die Burg in einer Halle oder Turnhalle aufstellen?',
-    answer: "Eine Halle kann gut geeignet sein. Neben der freien Bodenfläche zählen auch die Höhe bis zur nächsten Lampe oder zum nächsten Sportgerät und die Möglichkeit, die Burg sicher zu verankern. Besprechen Sie Ihren Standort gerne vorab mit uns.",
+    answer: "Wählen Sie „Halle / Innenraum“ und fragen Sie unverbindlich an. Wir klären mit Ihnen, ob die freie Fläche und die Höhe bis zur nächsten Lampe oder zum nächsten Sportgerät ausreichen und ob eine sichere Verankerung möglich ist.",
     links: [
       { href: "/mietbedingungen/#aufstellort", label: "Anforderungen an den Aufstellort" },
     ],
@@ -385,7 +392,7 @@ export const faqItems: FaqItem[] = [
     id: 'zahlung',
     category: 'Zahlung und Stornierung',
     question: 'Wie kann ich bezahlen?',
-    answer: "Wenn Sie eine bestimmte Zahlungsart nutzen möchten, klären wir das gerne vor der Buchung mit Ihnen. Den Mietpreis und die Kaution sehen Sie im Warenkorb als getrennte Beträge.",
+    answer: "Sofort online bezahlen können Sie nur für eine einzelne Hüpfburg auf geeignetem Rasen oder einer geeigneten Wiese, entweder ohne Zubehör oder nur mit Safety-Set 1. Das Formular zeigt Ihnen, ob für Ihren Termin noch etwas zu klären ist. Bei einer unverbindlichen Anfrage erfolgt keine Zahlung.",
     links: [
       { href: "/kontakt/", label: "Kontakt aufnehmen" },
     ],

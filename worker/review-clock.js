@@ -21,14 +21,19 @@ function createClock(order, config, now) {
   const {durationHours, reminders = [24,6,1], preparationHours, handoverHour, phone} = config
   const {s,v} = order
   const slot = new Map([['vormittag',8],['mittag',12],['nachmittag',15]])
-  const hour = slot.get(v.timeSlot) ?? handoverHour
+  // A concrete, validated customer request takes precedence over the coarse
+  // window. It changes neither the review duration nor the agreement status.
+  if (config.wishStart !== undefined && (typeof config.wishStart !== 'string' ||
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(config.wishStart))) throw Error('Wunschzeit ungültig.')
+  const [hour,minute] = config.wishStart === undefined
+    ? [slot.get(v.timeSlot) ?? handoverHour,0] : config.wishStart.split(':').map(Number)
   if (!Number.isInteger(hour) || hour < 0 || hour > 23 ||
       !Number.isFinite(preparationHours) || preparationHours < 0 ||
       !Array.isArray(reminders) || reminders.some(h => !Number.isFinite(h) || h <= 0) ||
       (durationHours !== undefined && (!Number.isFinite(durationHours) || durationHours <= 0))) {
     throw Error('Prüffrist, Übergabezeit oder Vorbereitung fehlt oder ist ungültig.')
   }
-  const wall = Date.parse(s.date + 'T00:00:00Z') + (hour - (v.timeSlot==='vortag' ? 24 : 0))*H
+  const wall = Date.parse(s.date + 'T00:00:00Z') + (hour - (v.timeSlot==='vortag' ? 24 : 0))*H + minute*60000
   const prepareAt = instant(wall) - preparationHours*H
   const dueAt = durationHours === undefined ? instant(now + offset(now) + 72*H) : now + durationHours*H
   if (!Number.isSafeInteger(prepareAt) || !Number.isSafeInteger(dueAt) || dueAt <= now)
@@ -60,7 +65,7 @@ function tickClock(c, now) {
       calendar:to==='operator' || (to==='trusted' && kind==='preparation')})
   }
   const call = 'Bitte rufen Sie uns' + (c.phone ? ' unter '+c.phone : '') +
-    ' an, damit wir gemeinsam klären können, ob wir Ihren Wunschtermin noch ermöglichen können.'
+    ' an. Wir klären mit Ihnen, ob Ihr Wunschtermin möglich ist.'
   if (c.personal) return events
   if (now >= c.prepareAt) {
     c.personal = true
@@ -82,7 +87,9 @@ function tickClock(c, now) {
     c.extensions++
     add('extension','operator',at,'Prüffrist verlängert',deadline())
     add('delay','customer',at,'Wir prüfen Ihre Anfrage weiterhin',
-      'Vielen Dank für Ihre Geduld. Wir melden uns, sobald wir Ihnen verbindlich antworten können. Sie müssen nichts weiter tun.')
+      c.short
+        ? 'Wir prüfen Ihre Anfrage noch. ' + call + ' Falls wir die Rückfrage bereits geklärt haben, müssen Sie nicht erneut anrufen.'
+        : 'Vielen Dank für Ihre Geduld. Wir melden uns, sobald wir Ihnen verbindlich antworten können. Sie müssen nichts weiter tun.')
     if (c.extensions === 2)
       add('trusted','trusted',at,'Anfrage weiterhin offen','Bitte nehmen Sie mit der zuständigen Person Kontakt auf.')
   }

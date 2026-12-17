@@ -29,7 +29,7 @@ export const extras: Extra[] = [
     dailyRental: true,
     name: 'Safety-Set 2 für harten Boden',
     description:
-      'Alles aus Safety-Set 1 und dazu Wassersäcke zur Verankerung. Auf Pflaster, Beton, Asphalt und auf Hallenböden, auf denen keine Erdnägel halten, ist eine geeignete Verankerung mit Ballast unbedingt erforderlich.',
+      'Nur auf Anfrage. Wir prüfen mit Ihnen, wie sich die Burg am Aufstellort sicher verankern lässt und welcher Fallschutz nötig ist.',
     price: 179,
     priceBySize: { klein: 132, mittel: 179, groß: 179 },
     enabled: true,
@@ -37,7 +37,7 @@ export const extras: Extra[] = [
   {
     id: 'schallschutz',
     name: 'Gebläse-Schallschutz',
-    description: 'Haube, die das Gebläse leiser macht. Angenehm für Nachbarn und in Innenräumen.',
+    description: 'Nur auf Anfrage. Die Haube dämpft das Geräusch des Gebläses.',
     price: 15,
     enabled: true,
   },

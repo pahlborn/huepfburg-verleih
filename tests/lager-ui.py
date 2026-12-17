@@ -12,7 +12,12 @@ server = subprocess.Popen(['node', 'dev/lager/serve.mjs', '0'], cwd=root,
 try:
     url = server.stdout.readline().strip()
     assert url.startswith('http://127.0.0.1:')
-    for path, method in [('serve.mjs', 'GET'), ('package.json', 'GET'), ('', 'POST')]:
+    with urlopen(url + 'lib/booking-time.mjs') as module:
+        assert module.headers.get_content_type() == 'text/javascript'
+        assert module.read() == (root / 'lib/booking-time.mjs').read_bytes()
+    for path, method in [('serve.mjs', 'GET'), ('package.json', 'GET'), ('', 'POST'),
+                         ('lib/', 'GET'), ('lib/booking-validation.ts', 'GET'),
+                         ('lib/booking-time.mjs', 'POST'), ('lib/booking-time.mjs?x', 'GET')]:
         try:
             urlopen(Request(url + path, method=method))
             raise AssertionError(path)

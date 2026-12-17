@@ -8,13 +8,13 @@ const steps = [
   },
   {
     icon: Receipt,
-    title: 'Preis sofort sehen',
-    text: 'Sie können die Burg in Haimhausen selbst abholen. Wenn wir sie liefern, übernehmen wir auch den Auf- und Abbau. Die Lieferkosten sehen Sie nach Eingabe Ihrer PLZ.',
+    title: 'Aufstellort angeben',
+    text: 'Wählen Sie Abholung oder Lieferung. Geben Sie an, auf welchem Untergrund die Burg stehen soll und welches Zubehör Sie wünschen.',
   },
   {
     icon: PartyPopper,
-    title: 'Buchen und feiern',
-    text: 'Angaben eintragen, Zusammenfassung prüfen, buchen. Alles Weitere stimmen wir kurz mit Ihnen ab.',
+    title: 'Buchen oder anfragen',
+    text: 'Wir zeigen Ihnen, ob Sie buchen können oder ob wir den Aufbau erst prüfen müssen. Eine unverbindliche Anfrage löst keine Zahlung aus. Der Termin bleibt für andere frei buchbar.',
   },
 ]
 
