@@ -73,6 +73,8 @@ export const siteConfig = {
   surfaces: [
     { value: 'rasen', label: 'Rasen / Wiese' },
     { value: 'hartflaeche', label: 'Hartfläche (Pflaster, Beton, Asphalt)' },
+    { value: 'halle', label: 'Halle / Innenraum' },
+    { value: 'unklar', label: 'Ich bin mir noch nicht sicher' },
     { value: 'sonstiges', label: 'Anderer Untergrund (bitte unten beschreiben)' },
   ],
 
