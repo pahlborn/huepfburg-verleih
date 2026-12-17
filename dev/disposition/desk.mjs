@@ -153,9 +153,9 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
       return {history:result}
     }
     if(action==='list') return {orders:result.map(present)}
-    const order=present(result)
-    if(action!=='read' && !replay) project(order,action)
-    return {order}
+    // Authorization narrows the response, never the persisted projection.
+    if(action!=='read' && !replay) project(decorate(result),action)
+    return {order:present(result)}
   }
 
   async function run(input) {

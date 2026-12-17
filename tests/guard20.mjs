@@ -64,6 +64,20 @@ test('RA21-1 · Keine Kontakt-, Freitext- oder Rechnungsdaten über die Leseroll
   assert.ok(!Object.hasOwn(inquiry.values,'street'))
   const {order}=await owner.run({action:'convertInquiry',ref,key:'proof',version:1,slot,
     site:'Privat-Ort',reason:'Privat-Grund',verified:true,alternative:'fixed'})
+  const inspector=openDesk(path,{now:()=>received,rights:['read','inspect'],actor:'inspector'})
+  t.after(()=>inspector.close())
+  const verified=await inspector.run({action:'verify',ref:order.ref,version:1,key:'verify',
+    site:'Privat-Ort',reason:'Privat-Prüfung',model:'M',safety:true})
+  assert.equal(verified.ok,true)
+  assert.equal(verified.order.safety.site,undefined)
+  const db=new DatabaseSync(path,{readOnly:true})
+  try {
+    const record=table=>JSON.parse(db.prepare('SELECT body FROM '+table+' WHERE ref=?').get(order.ref).body)
+    const projected=record('business')
+    assert.deepEqual(projected.safety,record('dis_orders').safety)
+    assert.equal(projected.safety.reason,'Privat-Prüfung')
+    assert.equal(projected.inquiryRef,ref)
+  } finally {db.close()}
   for(const cmd of [{action:'inquiry',ref},{action:'inquiries'},{action:'list'},
     {action:'read',ref:order.ref},{action:'history',ref:order.ref},{action:'calendar',from:slot.pack,to:slot.ready}]) {
     const result=await reader.run(cmd)
