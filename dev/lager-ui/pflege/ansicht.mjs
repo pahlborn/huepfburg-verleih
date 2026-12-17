@@ -97,14 +97,13 @@ import {titles} from './formulare.mjs'
 const btn=(action,title,primary=false)=>`<button class="btn${primary?' primary':''}" data-action="${action}">${title}</button>`
 const formButton=(kind,primary=false)=>btn(kind,titles[kind],primary)
 const warning=s=>s.warning?`<span class="minimum-note">${esc(t.warning(s.ready,s.minimum))}</span>`:''
-const nameOf=(data,id)=>data.catalog.articles.find(a=>a.id===id)?.name??id
-const options=(items,key)=>items.map(([id,text])=>`<option value="${esc(id)}" ${id===key?'selected':''}>${esc(text)}</option>`).join('')
+export const options=(items,key)=>items.map(([id,text])=>`<option value="${esc(id)}" ${id===key?'selected':''}>${esc(text)}</option>`).join('')
 const value=n=>n??t.unknown
 
-export function header(){
+export function header(label){
   return `<header class="mast pflege-header"><div class="wrap">
     <strong>${icon('layers',30)} Ahlborn <span>Vermietung</span></strong>
-    <span class="sample">Lokal · DEV</span>
+    <span class="sample">${esc(label)}</span>
     ${btn('help',t.help)}${btn('reload','Neu laden')}
   </div></header>`
 }
@@ -117,30 +116,8 @@ export function listing({rows,query,criterion}){
     ${found.map(articleRow).join('')}`
 }
 
-function examples({data,example,demand}){
-  const {articles}=data.catalog
-  const has=id=>articles.some(a=>a.id===id)
-  const choices=[['none','Ohne zusätzlichen Bedarf']]
-  if(has('mat')) choices.push(['R1','R1 · Ohne Ausfall'],['R6','R6 · Mit Ausfall'])
-  for(const id of ['M','P','C'].filter(has)){
-    for(const set of ['','S1','S2']) choices.push([id+'-'+set,nameOf(data,id)+' · '+(set||'ohne Set')])
-  }
-  if(has('reserve')) choices.push(['MIN','Mindestbestand · 5 vermietet'])
-  choices.push(['extra','Eigenen Bedarf prüfen'])
-  return `<form id="simulation" class="case-options">
-    <label class="pflege-case">Beispiel für den Mietzeitraum
-    <select name="example" class="pflege-select">${options(choices,example)}</select></label>
-    <label class="pflege-case" ${example==='extra'?'':'hidden'}>Artikel
-      <select name="article" ${example==='extra'?'':'disabled'}>${options(articles.map(a=>[a.id,a.name+' · '+a.number]),demand.id)}</select></label>
-    <label class="pflege-case" ${example==='extra'?'':'hidden'}>Bedarf
-      <input type="number" min="1" step="1" required name="qty" ${example==='extra'?'':'disabled'} value="${demand.qty}"></label>
-    <button class="btn">Bedarf prüfen</button>
-    <span>${['R1','R6'].includes(example)?'Belegung am 10.06.2027. ':''}Keine Reservierung.</span>
-  </form>`
-}
-
-export function overview(view){
-  const {data,rows,query,criterion,example}=view
+export function overview(view,controls=''){
+  const {data,rows,query,criterion}=view
   const filters=[['all','Alle Artikel'],['short','Engpässe'],['warning','Unter Mindestbestand'],['check','Prüfbedarf'],
     ['single','Einzelstücke'],['bulk','Mengenartikel'],['unknown','Bestand unbekannt']]
   const focus=spotlight(rows)
@@ -148,7 +125,7 @@ export function overview(view){
   const issues=data.preview.issues.map(esc)
   return `<div class="home-top"><h1>Lagerverwaltung</h1>${rows.length?formButton('new',true):''}</div>
     ${period(data.scenario)}
-    ${rows.length?`${examples(view)}
+    ${rows.length?`${controls}
     ${needs.length||issues.length?`<div class="pflege-note" role="status"><b>Bedarf</b> · ${needs.join(' / ')} ${issues.join(' · ')}</div>`:''}
     ${focus?focusCard(focus,data.scenario,data.catalog.articles):''}
     <section class="panel inventory">

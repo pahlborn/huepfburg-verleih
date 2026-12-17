@@ -1,5 +1,7 @@
 # Netcup-Testinstallation
 
+[Interne Paketbestandteile, Sitzungen und Prüfablauf](../../docs/ep-03/netcup23.md) ergänzen die nachstehenden Schritte. Eine Bereitstellung setzt den gemeinsamen geprüften Stand mit dem Adapter aus #72 voraus.
+
 Zuerst das [Paket aus einem neuen Checkout bauen und isoliert testen](../../README.md). Die folgenden Angaben beschreiben den Betrieb. Für HB-DEV-001 ist kein Upload vorgesehen.
 
 Vor jedem späteren Austausch den aktiven Anwendungsstamm und die Node-Version feststellen. Dateien mit Prüfsummen, Hostkonfiguration samt Berechtigungen und einen konsistenten Datenbankexport getrennt geschützt sichern. Keine Schlüssel oder Buchungsdaten in Git übernehmen. Die Sicherung in einer isolierten Umgebung ohne externe Aufrufe prüfen. Zur Rückkehr das bisherige Verzeichnis und seine Konfiguration reaktivieren. Bei Datenänderungen zuerst neue Buchungen abgleichen, keinen alten Datenbestand blind zurückspielen.
