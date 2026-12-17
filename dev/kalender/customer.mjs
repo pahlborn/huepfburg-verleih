@@ -27,8 +27,12 @@ export async function customer(service,offers){
       if('http://'+req.headers.host!==origin||url.origin!==origin||
         (req.headers.origin&&req.headers.origin!==origin))return reply(403,{})
       if(req.method==='GET'&&url.pathname==='/api/termine'){
-        // No external calendar in DEV. A date selection is only a request.
-        return reply(200,{mode:'test',days:[],winter:[],directAvailable:false,offers:offers.read().times})
+        const slug=url.searchParams.get('burg')
+        const view=await service.submit(false,{action:'availability',slug})
+        if(!view.ok||!Array.isArray(view.days)||!Array.isArray(view.winter))
+          return reply(503,{message:'Die Termine konnten nicht geladen werden.'})
+        return reply(200,{mode:'test',days:view.days,winter:view.winter,
+          directAvailable:false,offers:offers.read().times})
       }
       if(req.method==='GET'&&!url.pathname.startsWith('/api/')){
         const response=await site.fetch(new Request(url),{})
@@ -49,6 +53,7 @@ export async function customer(service,offers){
       if(payload?.paymentMethod!=='reserve'||payload.slot||payload.action)return reply(400,{message:failures.INVALID})
       const result=await service.submit(false,{action:'online',payload})
       if(result.ok&&result.receipt?.reference)return reply(200,result.receipt)
+      if(result.code==='CONFLICT')return reply(409,{code:'availability',message:failures.CONFLICT})
       return Object.hasOwn(failures,result.code)?reply(400,{message:failures[result.code]}):unknown()
     }catch{unknown()}
   })

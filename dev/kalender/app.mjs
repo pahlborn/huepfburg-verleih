@@ -113,7 +113,7 @@ async function save(input,retry=false){
     if(!result.order&&!result.block)throw Object.assign(Error(),{code:'UNKNOWN'})
     unresolved=null;sessionStorage.removeItem(pendingKey)
     const conflicts=result.block?.conflicts
-    const note=retry?'Stand abgeglichen.':cmd.action==='plan'?'Zeitplan gespeichert. Die Buchung ist noch nicht bestätigt.':conflicts?.length?'Sperre gespeichert. Konflikt mit '+conflicts.join(', '):
+    const note=retry?'Stand abgeglichen.':cmd.action==='plan'?'Zeitplan gespeichert.':conflicts?.length?'Sperre gespeichert. Konflikt mit '+conflicts.join(', '):
       'Gespeichert.'
     const next=result.order
     dialog.inert=false

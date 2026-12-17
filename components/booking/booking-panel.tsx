@@ -242,7 +242,7 @@ export function BookingPanel({ offers, directAvailable, winter, mode, castle, bo
     <form noValidate onSubmit={handleSubmit} className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-x-12">
       <fieldset disabled={locked} className="flex min-w-0 flex-col gap-10">
         <Step number={1} title="Zeitraum wählen">
-          <RentalDates today={today} from={date || ''} to={endDate || ''} calendars={[booked]} winter={new Set(calendar.winter)} castleName={castle.name}
+          <RentalDates today={today} from={date || ''} to={endDate || ''} calendars={[booked]} winter={new Set(calendar.winter)} castleName={castle.name} requestOnly={!!offers}
             change={(start,end) => { setNotice(''); setDate(start); setEndDate(end || undefined) }} />
           <div aria-live="polite" className="space-y-2 text-sm">
             {date && rangeOK && <p className="rounded-xl bg-secondary p-3 font-semibold">{castle.name} {offers ? 'anfragen' : 'ist frei'} · {formatRange(date, endDate || date)}</p>}
@@ -532,7 +532,7 @@ export function BookingPanel({ offers, directAvailable, winter, mode, castle, bo
           )}
           <button type="submit" disabled={!selection || busy || price?.status !== 'ok' || price.totalCents == null}
             className="min-h-12 w-full rounded-full bg-primary px-4 py-3 font-heading font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
-            {busy ? (ownSafety ? 'Anfrage wird gespeichert …' : 'Buchung wird gespeichert …') : unresolved ? 'Denselben Vorgang erneut aufrufen' : ownSafety ? (confirmed ? 'Anfrage senden' : 'Anfrage prüfen') : !confirmed ? 'Buchung prüfen' : paymentMethod === 'direct' ? 'Verbindlich buchen und Testzahlung starten' : mode === 'test' ? 'Testbuchung abschließen' : 'Zahlungspflichtig bestellen'}
+            {busy ? (ownSafety || offers ? 'Anfrage wird gespeichert …' : 'Buchung wird gespeichert …') : unresolved ? 'Denselben Vorgang erneut aufrufen' : ownSafety || offers ? (confirmed ? 'Anfrage senden' : 'Anfrage prüfen') : !confirmed ? 'Buchung prüfen' : paymentMethod === 'direct' ? 'Verbindlich buchen und Testzahlung starten' : mode === 'test' ? 'Testbuchung abschließen' : 'Zahlungspflichtig bestellen'}
           </button>
         </div>
       </aside>
