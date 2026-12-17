@@ -60,7 +60,7 @@ function tickClock(c, now) {
       calendar:to==='operator' || (to==='trusted' && kind==='preparation')})
   }
   const call = 'Bitte rufen Sie uns' + (c.phone ? ' unter '+c.phone : '') +
-    ' an, damit wir gemeinsam klären können, ob wir Ihren Wunschtermin noch ermöglichen können.'
+    ' an. Wir klären mit Ihnen, ob Ihr Wunschtermin möglich ist.'
   if (c.personal) return events
   if (now >= c.prepareAt) {
     c.personal = true
@@ -82,7 +82,9 @@ function tickClock(c, now) {
     c.extensions++
     add('extension','operator',at,'Prüffrist verlängert',deadline())
     add('delay','customer',at,'Wir prüfen Ihre Anfrage weiterhin',
-      'Vielen Dank für Ihre Geduld. Wir melden uns, sobald wir Ihnen verbindlich antworten können. Sie müssen nichts weiter tun.')
+      c.short
+        ? 'Wir prüfen Ihre Anfrage noch. ' + call + ' Falls wir die Rückfrage bereits geklärt haben, müssen Sie nicht erneut anrufen.'
+        : 'Vielen Dank für Ihre Geduld. Wir melden uns, sobald wir Ihnen verbindlich antworten können. Sie müssen nichts weiter tun.')
     if (c.extensions === 2)
       add('trusted','trusted',at,'Anfrage weiterhin offen','Bitte nehmen Sie mit der zuständigen Person Kontakt auf.')
   }

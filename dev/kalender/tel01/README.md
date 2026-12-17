@@ -1,34 +1,44 @@
-# TEL-01 · Vorbefund zu HB-DEV-017
+# TEL-01 · Wann bitten wir um einen Anruf?
 
-Sentinel · 16.12.2026 · EP-03 · #36 und #56 · bestehender Kundenweg auf f94e8b6a59cd9b539404d302e0350a22b68ed628, vor Änderungen in #55/#56.
+HB-DEV-019 · EP-03 mit PK-07 · 17.12.2026 · [F01 in #63](https://github.com/pahlborn/huepfburg-verleih/issues/63) · [Vorbefund in #36](https://github.com/pahlborn/huepfburg-verleih/issues/36#issuecomment-7777134866) · [Prüfstand vor der Änderung](https://github.com/pahlborn/huepfburg-verleih/blob/0f64aef0bc4ce7832746336ec2c54619b4e4bf32/dev/kalender/tel01/README.md).
 
-**Befund bestätigt.** Die Bestellantwort fordert bei anderem Untergrund und bei Rasen mit „Nach telefonischer Absprache“ zum Anruf auf. Die Eingangsseite zeigt diese Aufforderung in beiden Fällen nicht. Der lokale Versand erhält sie. Bei einer auf 24 Stunden verkürzten Prüffrist sendet der Dienst nach einem Tag auch bei ausstehendem Anruf „Sie müssen nichts weiter tun.“ Dieser zweite Befund betrifft zusätzlich die Eigenabsicherung. Bei der Standardfrist von drei Tagen tritt im Beispiel die Vorbereitungsgrenze früher ein. Die 24-Stunden-Mail ist daher kein Nachweis eines Fehlers unter Standardkonfiguration.
+Die Kundin oder der Kunde soll auf der Eingangsseite und in den Nachrichten denselben nächsten Schritt erkennen. Eine Wunschzeit ist keine Zusage. Die Uhrzeiten für Selbstabholung und Rückgabe bzw. die Zeitfenster für Lieferung und Abholung beim Kunden sind noch abzustimmen.
 
-| Abholung Mini-Zirkus · 10. Juni 2027 | Anruf in Antwort und lokaler Mail | Angezeigt |
+## Welche Nachricht gilt?
+
+Die Eingangsseite verwendet die Anrufbitte aus der Bestellantwort (`callRequested`). Sie hängt vom laufenden Prüfverfahren ab. Der Browser rechnet weder Fristen noch den Materialbedarf nach. Eine übermittelte Telefonnummer steht direkt bei der Bitte. Bei eigener Absicherung nennt die Seite zusätzlich die erforderliche Prüfung.
+
+Die Eingangsbestätigung nennt den Wunsch und die offene Abstimmung. Bei einer kurzfristigen Rückfrage folgt wie bisher eine eigene Nachricht mit der Anrufbitte. Verzögert sich die Prüfung, erinnert die Folgemail bei einer solchen Rückfrage an den Anruf. Wer sie bereits geklärt hat, braucht nicht erneut anzurufen. Ohne Anrufbedarf bleibt die Information erhalten, dass gerade nichts zu tun ist.
+
+## Sollfälle für die lokale Prüfung
+
+Beispiel mit Selbstabholung der Mini-Zirkus am 10. Juni 2027, Eingang am 8. Juni 2027 um 10 Uhr in Berlin. Übergabestunde 10, zwei Stunden Vorbereitung. Für die Folgemail beträgt die Prüffrist in diesem Beispiel 24 Stunden.
+
+| Untergrund und Wunsch | Anruf bei Eingang auf Seite und per Mail | Anrufhinweis nach 24 Stunden |
 |---|---|---|
-| Anderer Untergrund, vormittags | Ja | Nein |
-| Rasen, nach Absprache | Ja | Nein |
+| Anderer Untergrund, vormittags | Ja | Ja |
+| Rasen, nach telefonischer Absprache | Ja | Ja |
 | Rasen, vormittags | Nein | Nein |
 | Hartfläche ohne Set 2, vormittags | Ja | Ja |
 | Hartfläche mit Set 2, vormittags | Nein | Nein |
 
-Die Oberfläche prüft zusätzlich zur Anrufanforderung das Merkmal der Eigenabsicherung in components/booking/booking-panel.tsx. Das Uhrmodul worker/review-clock.js erzeugt den Entwarnungstext pauschal bei Verlängerung. Die fachliche Entscheidung über die gewünschte Korrektur liegt bei der Projektleitung.
+Die reguläre Frist bleibt bei drei Kalendertagen. Die Uhrprobe vergleicht beide Fristen und prüft das Verhalten an der Vorbereitungsgrenze. Am Beispieltermin hat die Vorbereitung Vorrang vor der regulären Verlängerung. Die Gegenprobe mit Set 2 betrifft ausschließlich den Kundenhinweis im isolierten Bestellmodul. Sie erteilt keine Freigabe zur Materialbindung. Im gemeinsamen Dispositionsdienst bleibt die automatische Bindung bei ungeklärtem Ballastbedarf gesperrt.
 
 ## Reproduktion
 
-In beiden gebauten Projektstämmen ausführen. Pfade anpassen. Node 24.24.0 und 26.15.0, Chromium 153.0.8010.0, Playwright 1.62.0. Der Export out und das installierte Testpaket gehören zum selben Build.
+Je Laufzeit im Projektstamm nach dem Bau der Kundenseite und der Installation der Paketabhängigkeiten ausführen. `PAKET` bezeichnet den absoluten Pfad zum entpackten Testpaket desselben Builds, `CHROMIUM` den absoluten Browserpfad. Playwright wird für Node.js und Python benötigt.
 
 ~~~sh
-V=$(node -p 'process.versions.node.split(".")[0]')
-mkdir -p "$D/$V"
-node "$D/clock.mjs"
-CHROMIUM="$BROWSER" V="$V" python "$D/probe.py" "$PAKET"
-for t in a04 a04-rights review-clock
+set -eu
+export CHROMIUM
+export V="$(mktemp -d)"
+echo "$V"
+node dev/kalender/tel01/clock.mjs
+python dev/kalender/tel01/probe.py "$PAKET"
+for t in tel16 a04 a04-rights review-clock review-delivery
 do
   node "tests/$t.mjs" "$PAKET"
 done
 ~~~
 
-D ist das Verzeichnis der drei Prüfdateien. BROWSER ist der Chromium-Pfad und PAKET das entpackte Testpaket. Die Anfrage wird am 8. Juni 2027 um 10 Uhr Berlin mit Übergabestunde 10, zwei Stunden Vorbereitung und 24 Stunden Prüffrist ausgelöst. Die isolierte Uhrprobe vergleicht 24 Stunden mit der Standardfrist. Der Browser übergibt den unveränderten Formularinhalt an den paketierten Bestellhandler über tests/fixture.mjs. Dessen tatsächliche Antwort geht an die Seite. Nach 24 Stunden ruft der Test review-tick auf. Der Terminlesezugriff ist simuliert. SQLite im Speicher, Kalender, Zahlungsadapter und Mailtransport sind lokale Testkomponenten. Keine externe Zustellung, keine reale Zahlung. Je Fall eigene Datenbank. Die Bildschirmfotos enthalten zufällige synthetische Referenzen.
-
-Je Laufzeit 5 Fälle bei 360 und 1366 px, 10 Uhrvarianten und zusätzlich 31/31 bestehende Tests in a04, a04-rights und review-clock. In allen fünf Varianten blieb die Anfrage offen, die Bestellantwort lieferte dieselbe Referenz wie die Bestätigung, es gab keinen Zahlungsstart. Bei Entnahme von Set 2 wechselte die Zahlungsart auf Anfrage, der direkte Weg war gesperrt. Die bestehenden Tests prüfen auch den direkten Altaufruf. Die Browserprobe protokolliert Abweichungen zwischen Antwort, Anzeige und Mail als Beobachtung. Ihr Exitcode allein ist kein Abnahmeurteil.
+Die Browserprobe prüft bei 360 und 1366 Pixeln den unveränderten Formularinhalt gegen den gebauten Bestellhandler. Für jeden Fall vergleicht sie Referenz, Prüfstatus, Anrufbitte, Nummer und Folgemail. Die Prüffälle in `tests/tel16.mjs` ergänzen den Weg ohne konfigurierte Rufnummer und prüfen den wiederholten Fristlauf. Die Bildschirmfotos in `V` enthalten synthetische Referenzen. Terminleser, Speicherung, Kalender, Zahlungsadapter und Mailtransport sind lokale Testkomponenten. Es gibt keine externe Zustellung oder Zahlung.
