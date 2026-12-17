@@ -9,6 +9,28 @@ export function provisional(wish) {
   return {from:midnight(requestedStart(wish)),to:midnight(shift(wish.endDate,1))}
 }
 
+function minutes(wish) {
+  const values={}
+  for(const [key,date] of [['start',requestedStart(wish)],['party',wish.date],['end',wish.endDate]]) {
+    if(Object.hasOwn(wish,key)) values[key]=instant(date+'T'+wish[key])
+  }
+  return values
+}
+
+export function requested(selection,times={}) {
+  check(times && typeof times==='object' && !Array.isArray(times) &&
+    Object.entries(times).every(([k,v])=>['start','party','end'].includes(k) &&
+      typeof v==='string' && /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(v)),
+    'Zeitwünsche als Berliner Uhrzeit HH:mm angeben.')
+  const wish={...selection,...times}
+  const {start,party,end}=minutes(wish)
+  check((start===undefined || party===undefined || start<=party) &&
+    (party===undefined || end===undefined || party<end) &&
+    (start===undefined || end===undefined || start+(wish.delivery?7200000:1)<=end),
+    'Reihenfolge der Zeitwünsche prüfen.')
+  return wish
+}
+
 const windows=new Map([['vormittag',['08','12']],['mittag',['12','15']],['nachmittag',['15','18']]])
 export function appointment(wish,plan,agreed=false) {
   const {pack,start,party,end,ready,delivery,collection=false}=plan
@@ -17,6 +39,8 @@ export function appointment(wish,plan,agreed=false) {
   check(delivery===wish.delivery && collection===delivery &&
     day(start)===requestedStart(wish) && day(party)===wish.date && day(end)===wish.endDate,
     'Übergabezeiten passen nicht zur Buchung.')
+  check(agreed===true || Object.entries(minutes(wish)).every(([k,v])=>slot[k]===v),
+    'Abweichende Wunschzeit bitte ausdrücklich abstimmen.','CONFLICT')
   const window=windows.get(wish.timeSlot)
   if(window && agreed!==true) {
     const [from,to]=window.map(h=>instant(wish.date+'T'+h+':00'))

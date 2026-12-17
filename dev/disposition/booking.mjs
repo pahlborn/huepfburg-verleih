@@ -1,6 +1,6 @@
 // Only called for the worker's validated, server-side DEV order. No customer
-// form fields except catalogue selectors cross into dispatch.
-import {appointment} from './plan.mjs'
+// form fields except catalogue selectors and time wishes cross into dispatch.
+import {appointment,requested} from './plan.mjs'
 import {catalog,pack} from '../lager/catalog.mjs'
 import {withCurrentBom,currentBomVersion} from '../lager/current-bom.mjs'
 import {requireThat as check} from './capacity.mjs'
@@ -8,7 +8,7 @@ import {requireThat as check} from './capacity.mjs'
 const models=new Map([['mini-zirkus','M'],['partyburg','P'],['clown-standard','C']])
 const known=new Map([['safety-set-1','S1'],['safety-set-2','S2'],['schallschutz','noise']])
 
-export function onlineCommand(order,plan) {
+export function onlineCommand(order,plan,times) {
   const {reference,s,v}=order
   const model=models.get(s?.slug)
   check(order.test===true && order.status==='ausstehend' &&
@@ -22,7 +22,7 @@ export function onlineCommand(order,plan) {
   check(['rasen','hartflaeche','sonstiges'].includes(surface) &&
     ['vormittag','mittag','nachmittag','absprache','vortag'].includes(timeSlot),
     'Untergrund oder Wunschzeit ungeklärt.')
-  const wish={date:s.date,endDate:s.endDate,timeSlot,delivery:s.fulfilment==='delivery'}
+  const wish=requested({date:s.date,endDate:s.endDate,timeSlot,delivery:s.fulfilment==='delivery'},times)
   const slot=plan==null?null:appointment(wish,plan)
   const bill=pack(withCurrentBom(catalog),{model,version:currentBomVersion,offers,surface})
   check(!bill.issues.length,bill.issues.join(' '),'BOM')

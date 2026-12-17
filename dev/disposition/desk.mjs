@@ -79,7 +79,7 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
         receipt=JSON.parse(saved.body)
       } else {
         const result=await submit(db,payload,worker=>{
-          const command=onlineCommand(worker,slot)
+          const command=onlineCommand(worker,slot,payload.wish)
           dispatch.run({...command,r02:true,source:'online',workerClock:entryClock(worker,at,slot)})
         },at)
         receipt=result.receipt

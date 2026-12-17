@@ -98,7 +98,7 @@ function transports(db) {
   }
 }
 
-const reviewTimes={preparationHours:2,handoverHour:10}
+const reviewTimes={preparationHours:2,handoverHour:10,phone:'00000000'}
 export function entryClock(order,now,slot) {
   // A direct checkout has no review. Keep its booking protected while unpaid.
   return order.review?.clock??(slot?undefined:clockService.createClock(order,reviewTimes,now))
@@ -136,6 +136,7 @@ export async function submit(db,payload,accept,now) {
   const orderKey='test/orders/'+createHash('sha256').update(payload.key).digest('hex')
   const {reference}=read(db,orderKey)
   const receipt={reference,test:true,callRequested:body.callRequested===true,
+    ...(body.callRequested===true && body.callPhone && {callPhone:body.callPhone}),
     ...(body.mail && {mail:body.mail}),...(body.checkout && {checkout:true})}
   return {receipt,reference,orderKey}
 }
