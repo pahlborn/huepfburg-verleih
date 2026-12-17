@@ -51,8 +51,10 @@ test('Netcup-Startdatei verlangt MySQL mit Zertifikats- und Hostnamenprüfung', 
   const source = readFileSync(resolve(root,'app.js'),'utf8')
   const config = Promise.withResolvers()
   const env = {PUBLIC_ORIGIN:origin, DB_HOST:'db.example.invalid', DB_NAME:'test', DB_USER:'test', DB_PASSWORD:'dummy'}
-  runInNewContext(source.replace("await import('./website.mjs')", "({default:{}})"), {
-    URL, process:{env}, console,
+  runInNewContext(source.replace("await import('./website.mjs')", "({default:{}})")
+    .replace("await import('./adapter.mjs')", "({connect:async()=>({bucket:{},hooks:{}})})")
+    .replace("await import('./routes.mjs')", "({createRoutes:()=>()=>{}})"), {
+    URL, process:{env,once(){},argv:[]}, console,
     require(name) {
       if(name==='mysql2/promise') return {createPool(options){config.resolve(options);return {}}}
       if(name==='node:http') return {createServer:()=>({listen(){}})}

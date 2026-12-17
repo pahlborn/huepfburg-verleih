@@ -1,8 +1,10 @@
-// Separate loopback origin. Only the built public assets and the two customer
-// routes are reachable here. Never forward a client-supplied command or slot.
+// Separate loopback origin. Only public assets, customer APIs and the local
+// payment stand-in. Never forward a client-supplied command or slot.
 import {createServer} from 'node:http'
 import {resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
+import {getCastle} from '../../lib/castles.ts'
+import {esc} from './common.mjs'
 
 const failures={
   RESELECT:'Bitte prüfen Sie Ihre Auswahl und wählen Sie den passenden Weg erneut. Es wurde nichts gebucht oder bezahlt.',
@@ -14,6 +16,8 @@ const failures={
 }
 
 export async function customer(service,offers,directAvailable=false){
+  // Keep the simulated payment page entirely outside the distributable build.
+  const checkouts=new Map()
   const site=(await import(pathToFileURL(resolve(process.env.HB_DEV_PACKAGE?
     process.env.HB_DEV_PACKAGE+'/booking-site.mjs':'dist/server/index.js')))).default
   const server=createServer(async(req,res)=>{
@@ -34,6 +38,13 @@ export async function customer(service,offers,directAvailable=false){
           return reply(503,{message:'Die Termine konnten nicht geladen werden.'})
         return reply(200,{mode:'test',days:view.days,winter:view.winter,
           directAvailable,offers:offers.read().times})
+      }
+      if(req.method==='GET'&&url.pathname==='/zahlung/'&&directAvailable){
+        const page=checkouts.get(url.searchParams.get('vorgang'))
+        if(!page)return reply(404,{})
+        res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
+          'Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'"})
+        return res.end(page)
       }
       if(req.method==='GET'&&!url.pathname.startsWith('/api/')){
         const response=await site.fetch(new Request(url),{})
@@ -56,6 +67,18 @@ export async function customer(service,offers,directAvailable=false){
       if(directAvailable)allowed.push('direct')
       if(!allowed.includes(payload?.paymentMethod)||'slot' in payload||'action' in payload)return reply(400,{message:failures.INVALID})
       const result=await service.submit(false,{action:'online',payload})
+      if(result.ok&&result.receipt?.checkout===true&&result.receipt.reference&&payload.paymentMethod==='direct'){
+        const {reference}=result.receipt
+        const model=getCastle(payload.selection.slug).name
+        const times=Object.values(payload.wish??{}).map(esc).join(' · ')
+        checkouts.set(payload.key,`<!doctype html><html lang="de"><meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>Lokale Testzahlung</title><main>
+          <h1 id="bestaetigt" tabindex="-1" autofocus>Sofortzahlung simuliert</h1>
+          <p>Kein Geld wurde eingezogen. Dies ist keine Buchungsbestätigung.</p>
+          <p>${esc(model)} · ${esc(reference)}</p><p>${times}</p></main></html>`)
+        return reply(200,{reference,checkout:origin+'/zahlung/?vorgang='+encodeURIComponent(payload.key)})
+      }
       if(result.ok&&result.receipt?.reference)return reply(200,result.receipt)
       if(result.code==='RESELECT')return reply(409,{code:'RESELECT',message:failures.RESELECT})
       if(result.code==='KEY')return reply(409,{code:'KEY',message:failures.KEY})

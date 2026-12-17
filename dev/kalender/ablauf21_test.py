@@ -99,10 +99,20 @@ def customer(page, origin, day, slug='mini-zirkus', surface='hartflaeche', extra
         expect(page.locator('[name=payment]')).to_have_count(0)
     act(submit, mobile)
     expect(submit).to_have_text('Unverbindlich anfragen' if ask else
-                                'Testzahlung simulieren' if direct else 'Reservierung anfragen')
+                                'Verbindlich buchen und Testzahlung starten' if direct else 'Reservierung anfragen')
     if ask:
         check_notice(cart.inner_text())
-    with page.expect_response(origin + '/api/bestellen') as event:
+    endpoint = origin + '/api/bestellen'
+    captured = []
+    if direct:
+        # Chromium discards the original response body after checkout navigation.
+        # Capture the actual local response once before forwarding it unchanged.
+        def capture(route):
+            response = route.fetch(max_redirects=0)
+            captured.append(response.json())
+            route.fulfill(response=response)
+        page.route(endpoint, capture, times=1)
+    with page.expect_response(endpoint) as event:
         act(submit, mobile)
     response = event.value
     assert response.ok, (response.status, response.text()[:300])
@@ -115,8 +125,13 @@ def customer(page, origin, day, slug='mini-zirkus', surface='hartflaeche', extra
     if legacy or unclear:
         assert req['values']['anchoringUnclear'] is True
     assert req.get('wish', {}) == (wish or {})
-    body = response.json()
-    assert body.get('checkout', False) is direct and body.get('inquiry', False) is ask
+    body = captured[0] if direct else response.json()
+    assert body.get('inquiry', False) is ask
+    if direct:
+        assert body['checkout'] == origin + '/zahlung/?vorgang=' + req['key']
+        expect(page).to_have_url(body['checkout'])
+    else:
+        assert not body.get('checkout')
     ref = body['reference']
     heading = page.locator('#bestaetigt')
     expect(heading).to_be_focused()

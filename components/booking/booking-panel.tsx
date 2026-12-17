@@ -70,6 +70,14 @@ function Step({ number, title, children }: { number: number; title: string; chil
 
 const inquiryNotice = 'Es erfolgt keine Zahlung. Wir reservieren weder Hüpfburg noch Zubehör. Der Termin bleibt für andere frei buchbar.'
 
+// Run when React has mounted the target. A pending smooth scroll can swallow
+// the next tap on the review screen or leave a message behind the sticky header.
+function focusResult(element: HTMLElement | null) {
+  if (!element) return
+  element.focus({ preventScroll: true })
+  element.scrollIntoView({ block: 'start', behavior: 'instant' })
+}
+
 function showInquiry(values: BookingFormValues, extras: string[]) {
   // An empty required field alone is not a request from the customer.
   return Boolean(values.surface || values.anchoringUnclear) && requiresInquiry(values, extras)
@@ -88,8 +96,8 @@ export function BookingPanel({ anchoringUnclear, offers, directAvailable, winter
   const [keyConflict, setKeyConflict] = useState(false)
   const locked = busy || unresolved || keyConflict
   const clearDialog = useRef<HTMLDialogElement>(null)
-  const [notice, setNotice] = useState('')
-  const [receipt, setReceipt] = useState<{reference:string;mail?:string;inquiry?:boolean;checkout?:boolean;callRequested?:boolean;callPhone?:string} | null>(null)
+  const [notice, setNotice] = useState<string | { calendar: string }>('')
+  const [receipt, setReceipt] = useState<{reference:string;mail?:string;inquiry?:boolean;callRequested?:boolean;callPhone?:string} | null>(null)
   const attempt = useRef({key:'', payload:''})
 
   const [calendar, setCalendar] = useState({ days: bookedDates, winter })
@@ -184,7 +192,6 @@ export function BookingPanel({ anchoringUnclear, offers, directAvailable, winter
     if (unresolved && attempt.current.payload !== payload) return
     if (!confirmed) {
       setReviewed(payload)
-      window.requestAnimationFrame(() => document.getElementById('review-selection')?.focus())
       return
     }
     if (attempt.current.payload !== payload) attempt.current = {key:crypto.randomUUID(),payload}
@@ -196,11 +203,6 @@ export function BookingPanel({ anchoringUnclear, offers, directAvailable, winter
       if (result.status === 409 && data.code === 'KEY') {
         setKeyConflict(true)
         setUnresolved(false)
-        window.requestAnimationFrame(() => {
-          const hint = document.getElementById('order-conflict')
-          hint?.focus({ preventScroll: true })
-          hint?.scrollIntoView({ block: 'center', behavior: 'instant' })
-        })
         return
       }
       if (!result.ok && data.code === 'RESELECT') {
@@ -216,11 +218,10 @@ export function BookingPanel({ anchoringUnclear, offers, directAvailable, winter
         try {
           setCalendar(await getCalendar(castle.slug))
         } catch {
-          setNotice('Bitte laden Sie den Kalender erneut.')
+          setNotice({ calendar: 'Der Kalender konnte nicht aktualisiert werden. Bitte laden Sie die Seite erneut.' })
           return
         }
-        setNotice(data.message)
-        document.getElementById('step-1')?.scrollIntoView()
+        setNotice({ calendar: data.message || 'Bitte prüfen Sie den Zeitraum und Ihre Auswahl erneut.' })
         return
       }
       if (!result.ok) {
@@ -233,19 +234,20 @@ export function BookingPanel({ anchoringUnclear, offers, directAvailable, winter
       if (inquiry !== (data.inquiry === true) || (inquiry && data.checkout)) {
         throw new Error('Der Eingang ist unklar. Bitte prüfen Sie denselben Vorgang erneut.')
       }
-      if (data.checkout && !(data.checkout === true && offers && mode === 'test' && paymentMethod === 'direct')) {
-        if (typeof data.checkout !== 'string') throw new Error('Zahlungsstatus unklar.')
+      if (paymentMethod === 'direct' || data.checkout) {
+        if (paymentMethod !== 'direct' || typeof data.checkout !== 'string' || !data.checkout.trim()) {
+          throw new Error('Zahlungsstatus unklar.')
+        }
+        const target = new URL(data.checkout, window.location.origin)
+        if (target.protocol !== 'https:' && target.origin !== window.location.origin) {
+          throw new Error('Zahlungsstatus unklar.')
+        }
         setUnresolved(true)
-        window.location.assign(data.checkout)
+        window.location.assign(target.href)
         return
       }
       if (!data.reference) throw new Error('Bestätigung fehlt.')
       setReceipt(data)
-      window.requestAnimationFrame(() => {
-        const heading = document.getElementById('bestaetigt')
-        heading?.focus({ preventScroll: true })
-        heading?.scrollIntoView({ block: 'start', behavior: 'instant' })
-      })
     } catch (error) {
       setUnresolved(true)
       setNotice(error instanceof Error ? error.message : 'Der Eingang konnte nicht bestätigt werden.')
@@ -267,14 +269,14 @@ export function BookingPanel({ anchoringUnclear, offers, directAvailable, winter
 
   if (receipt) return (
     <section className="space-y-5 rounded-3xl bg-secondary p-6">
-      <h3 id="bestaetigt" tabIndex={-1} className="scroll-mt-24 font-heading text-2xl font-semibold">
-        {receipt.checkout ? 'Sofortzahlung simuliert' : receipt.inquiry ? 'Vielen Dank für Ihre Anfrage' : 'Vielen Dank für Ihre Reservierung'}
+      <h3 id="bestaetigt" ref={focusResult} tabIndex={-1} className="scroll-mt-24 font-heading text-2xl font-semibold">
+        {receipt.inquiry ? 'Vielen Dank für Ihre Anfrage' : 'Vielen Dank für Ihre Reservierung'}
       </h3>
       <p>{castle.name} · {selection && formatRange(selection.date, selection.endDate)}</p>
-      <p>{receipt.inquiry ? 'Anfragenummer' : receipt.checkout ? 'Vorgangsnummer' : 'Reservierungsnummer'}{' '}
+      <p>{receipt.inquiry ? 'Anfragenummer' : 'Reservierungsnummer'}{' '}
         <strong className="inline-block max-w-full wrap-anywhere">{receipt.reference}</strong>
       </p>
-      {receipt.checkout ? <p>Der Zahlungsstart wurde lokal simuliert. Kein Geld wurde eingezogen. Dies ist keine Buchungsbestätigung.</p> : receipt.inquiry ? <>
+      {receipt.inquiry ? <>
         <p><strong>Ihre Anfrage ist unverbindlich.</strong> {inquiryNotice}</p>
         {!receipt.callRequested && <p>Wir prüfen, ob der Aufbau möglich ist, und melden uns bei Ihnen.</p>}
       </> : <p>Wir prüfen Ihre Angaben. Dies ist noch keine Buchungsbestätigung.</p>}
@@ -299,6 +301,11 @@ export function BookingPanel({ anchoringUnclear, offers, directAvailable, winter
     <form noValidate onSubmit={handleSubmit} className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-x-12">
       <fieldset disabled={locked} className="flex min-w-0 flex-col gap-10">
         <Step number={1} title="Zeitraum wählen">
+          {typeof notice !== 'string' && (
+            <p role="alert" ref={focusResult} tabIndex={-1} className="rounded-xl bg-secondary p-4">
+              {notice.calendar}
+            </p>
+          )}
           <RentalDates today={today} from={date || ''} to={endDate || ''} calendars={[booked]} winter={new Set(calendar.winter)} castleName={castle.name} requestOnly={!!offers}
             change={(start,end) => { setNotice(''); setDate(start); setEndDate(end || undefined) }} />
           <div aria-live="polite" className="space-y-2 text-sm">
@@ -567,7 +574,7 @@ export function BookingPanel({ anchoringUnclear, offers, directAvailable, winter
               <p className="text-sm text-muted-foreground">{fulfilment === 'pickup' ? 'Selbstabholung' : 'Lieferung mit Aufbau und Abbau'}</p>
             </div>
           </div>
-          {confirmed && <div id="review-selection" tabIndex={-1} className="grid scroll-mt-24 gap-2 border-y py-3 text-sm wrap-anywhere" role="status">
+          {confirmed && <div id="review-selection" ref={focusResult} tabIndex={-1} className="grid scroll-mt-24 gap-2 border-y py-3 text-sm wrap-anywhere" role="status">
             <p><strong>{values.business ? values.company : values.firstName + ' ' + values.lastName}</strong><br />{values.deliveryStreet}, {values.addressPostal} {values.deliveryCity}<br />{values.business && <>{values.firstName} {values.lastName}<br /></>}{values.email} · {values.phone}</p>
             {values.separateBilling && <p><strong>Rechnung an</strong><br />{values.recipient}, {values.street}, {values.postalCode} {values.city}{values.billingEmail && <><br />{values.billingEmail}</>}{values.billingPhone && <><br />{values.billingPhone}</>}</p>}
             {fulfilment === 'delivery' && values.otherDelivery && <p><strong>Lieferort</strong><br />{values.venueStreet}, {values.venuePostal} {values.venueCity}</p>}
@@ -594,18 +601,18 @@ export function BookingPanel({ anchoringUnclear, offers, directAvailable, winter
             <label className="flex items-start gap-3"><input type="radio" name="payment" checked={paymentMethod === 'reserve'} onChange={() => setPaymentMethod('reserve')} />
               <span>Reservierung anfragen<small className="block">Wir prüfen Ihre Anfrage persönlich.</small></span></label>
             <label className="flex items-start gap-3"><input type="radio" name="payment" checked={paymentMethod === 'direct'} onChange={() => setPaymentMethod('direct')} />
-              <span>Sofort online bezahlen<small className="block">{offers && mode === 'test'
-                ? 'Lokale Simulation. Es wird kein Geld eingezogen.'
-                : 'Kartenzahlung mit Mollie. Mit erfolgreicher Zahlung ist Ihre Hüpfburg verbindlich gebucht. Im Testmodus wird kein Geld eingezogen.'}</small></span></label>
+              <span>Sofort online bezahlen<small className="block">{mode === 'test'
+                ? 'Testzahlung mit Mollie. Es wird kein Geld eingezogen.'
+                : 'Kartenzahlung mit Mollie. Mit erfolgreicher Zahlung ist Ihre Hüpfburg verbindlich gebucht.'}</small></span></label>
           </fieldset>}
           {keyConflict && (
-            <p id="order-conflict" role="alert" tabIndex={-1} className="rounded-xl bg-secondary p-4">
+            <p id="order-conflict" ref={focusResult} role="alert" tabIndex={-1} className="rounded-xl bg-secondary p-4">
               Zu diesem Vorgang liegen bereits andere Angaben vor. Bitte senden Sie keine neue Anfrage oder Buchung.{' '}
               <a className="font-semibold underline" href="/kontakt/" target="_blank" rel="noopener">Kontaktieren Sie uns</a>,
               damit wir den Stand klären können.
             </p>
           )}
-          {notice && <p role="alert" className="text-destructive">{notice}</p>}
+          {typeof notice === 'string' && notice && <p role="alert" className="text-destructive">{notice}</p>}
           {unresolved && !busy && (
             <p role="status">Bitte starten Sie {inquiry ? 'keine neue Anfrage' : 'keine neue Buchung'}. Sie können denselben Vorgang erneut aufrufen oder{' '}
               <a className="underline" href="/kontakt/" target="_blank" rel="noopener">uns zur Klärung kontaktieren</a>.
@@ -616,10 +623,9 @@ export function BookingPanel({ anchoringUnclear, offers, directAvailable, winter
             {keyConflict ? 'Klärung erforderlich' : busy ? (inquiry ? 'Anfrage wird gespeichert …' : 'Buchung wird gespeichert …')
               : unresolved ? 'Denselben Vorgang erneut aufrufen'
               : inquiry ? (confirmed ? 'Unverbindlich anfragen' : 'Anfrage prüfen')
-              : offers && paymentMethod === 'direct' ? (confirmed ? 'Testzahlung simulieren' : 'Buchung prüfen')
+              : paymentMethod === 'direct' ? (!confirmed ? 'Buchung prüfen' : mode === 'test' ? 'Verbindlich buchen und Testzahlung starten' : 'Zahlungspflichtig bestellen')
               : offers ? (confirmed ? 'Reservierung anfragen' : 'Reservierung prüfen')
               : !confirmed ? 'Buchung prüfen'
-              : paymentMethod === 'direct' ? 'Verbindlich buchen und Testzahlung starten'
               : mode === 'test' ? 'Testbuchung abschließen' : 'Zahlungspflichtig bestellen'}
           </button>
         </div>

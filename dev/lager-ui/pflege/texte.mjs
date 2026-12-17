@@ -4,7 +4,7 @@ export const texte = {
   empty: 'Noch keine Artikel',
   emptyHint: 'Lege den ersten Artikel an. Den Bestand kannst du anschließend erfassen.',
   noResults: 'Keine Treffer. Ändere den Suchbegriff oder den Filter.',
-  loadError: 'Das Lager konnte nicht geladen werden. Prüfe, ob der lokale Lagerdienst läuft.',
+  loadError: 'Das Lager konnte nicht geladen werden. Prüfe die Verbindung und lade die Daten erneut.',
   retry: 'Erneut laden',
   preview: 'Änderungen prüfen',
   save: 'Speichern',
@@ -48,5 +48,4 @@ export const hilfe = `<div class="lager-hilfe">
   </dl>
   <h3>Änderungen speichern</h3>
   <p>Prüfe die Vorschau und speichere die Änderung. Fehlt die Bestätigung, wähle „Stand prüfen“. Mit „Vorgang erneut senden“ kannst du die Bestätigung anfordern. Bei „Gelesenen Stand übernehmen“ bleibt die Änderung unbestätigt. Prüfe den Verlauf und erfasse dieselbe Bewegung nicht neu.</p>
-  <p>Weitere Beispiele findest du im Handbuch zur Lagerverwaltung unter „Speichern und wiederöffnen“ in <code>docs/ep-03/hb-dev-013/handbuch.md</code>.</p>
 </div>`
