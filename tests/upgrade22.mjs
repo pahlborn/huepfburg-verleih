@@ -74,7 +74,7 @@ test('022 · unresolved legacy records cannot activate an empty inventory',async
     const before=await objects(c)
     await assert.rejects(upgrade22(c,{database}),/Altbestand|Falscher Datenbestand/)
     assert.deepEqual(await objects(c),before)
-    await assert.rejects(verify22(c),/nicht aktiviert/)
+    assert.equal((await c.query("SHOW TABLES"))[0].length,1)
     await c.execute('DELETE FROM booking_objects WHERE object_key=?',[key])
   }
   await upgrade22(c,{database})

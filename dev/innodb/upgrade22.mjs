@@ -79,68 +79,123 @@ export async function verify22(c) {
   check(await gate(c)===1,'Datenhaltung nicht aktiviert.')
 }
 
-// No inferred allocation from old prices or calendar text. A released order
-// is preserved byte for byte. Everything unresolved needs operator review.
-async function inventory(c) {
+import {classify,stage} from './legacy24.mjs'
+import {isDeepStrictEqual} from 'node:util'
+
+const tablesSet=new Set(tables)
+async function inventory(c,lock=false) {
+  const [objects]=await c.query('SELECT object_key,body,etag FROM booking_objects ORDER BY object_key'+
+    (lock?' LOCK IN SHARE MODE':''))
   const hash=createHash('sha256')
-  let rows=0
-  const [objects]=await c.query('SELECT object_key,body,etag FROM booking_objects ORDER BY object_key LOCK IN SHARE MODE')
-  for(const {object_key,body,etag} of objects) {
-    const key=object_key.toString('utf8')
-    check(!key.startsWith('live/'),'Falscher Datenbestand.')
-    const issue='Altbestand vor Aktivierung abgleichen.'
-    if(key.startsWith('test/orders/')||key.startsWith('test/holds/')) {
-      let value
-      try { value=JSON.parse(body.toString('utf8')) } catch { throw Error(issue) }
-      if(key.startsWith('test/orders/')) {
-        check(value?.test===true && value.reference?.startsWith?.('TEST-') &&
-          value.status==='aufgehoben' && !value.releasePending && !value.paymentIssue &&
-          (!value.payment||['failed','expired','canceled'].includes(value.payment.status)),issue)
-      } else {
-        check(value?.version===2 && Array.isArray(value.entries) && !value.entries.length,issue)
-      }
-    }
-    if(key.startsWith('submission-lock/')) {
-      check(key.startsWith('submission-lock/test/orders/') && body.toString('utf8')==='{}',issue)
-    }
-    check(!key.startsWith('test/inquiries/'),issue)
+  for(const {object_key,body,etag} of objects)
     for(const field of [object_key,body,etag]) hash.update(String(Buffer.byteLength(field))+':').update(field)
-    rows++
-  }
-  return {rows,fingerprint:hash.digest('hex')}
+  return {objects,fingerprint:hash.digest('hex')}
 }
 
-async function switchGate(c,{database,fingerprint},enable) {
+async function compare(c,present,plan,lock=false) {
+  for(const table of emptyTables) {
+    const expected=plan.get(table)??[]
+    const rows=present.has(table)?(await c.query('SELECT * FROM '+table+' ORDER BY 1,2'+
+      (lock?' LOCK IN SHARE MODE':'')))[0]:[]
+    const plain=r=>Object.fromEntries(Object.entries(r).map(([k,v])=>[k,Buffer.isBuffer(v)?v.toString():v]))
+    check(isDeepStrictEqual(rows.map(plain),expected.map(plain)),'Bestandsänderungen vor Umschaltung abgleichen.')
+  }
+}
+
+function signature(database,fingerprint,plan) {
+  return createHash('sha256').update(JSON.stringify([database,fingerprint,...plan])).digest('hex')
+}
+
+async function prepare(c,options,present,version) {
+  const {objects,fingerprint}=await inventory(c)
+  const {active,cases,issues}=classify(objects,options)
+  let plan=new Map()
+  if(!issues.length) {
+    try {
+      plan=stage(active,options,emptyTables)
+      await compare(c,present,version===0?plan:new Map())
+    } catch(e) {issues.push({reason:e.code?.startsWith('ER_')?'Datenbankprüfung fehlgeschlagen':e.message})}
+  }
+  const planHash=signature(options.database,fingerprint,plan)
+  return {plan,report:{rows:objects.length,fingerprint,planHash,cases,issues,ok:!issues.length}}
+}
+
+async function target(c,database) {
   const [[state]]=await c.query('SELECT DATABASE() AS db, @@autocommit AS ac')
   const [status]=await c.query('DO 0')
   check(database && database===state.db && Number(state.ac)===1 && !(status.serverStatus&1),
     'Zieldatenbank und Transaktionszustand prüfen.')
+}
+
+async function inspect(c,partial) {
+  const present=await schema(c,partial)
+  const [triggers]=await c.query('SELECT EVENT_OBJECT_TABLE AS tbl FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()')
+  check(!triggers.some(t=>tables.includes(t.tbl)),'Trigger vor Migration prüfen.')
+  const version=present.has('hb_gate')?await gate(c):undefined
+  return {present,version}
+}
+
+export async function preflight24(c,options) {
+  await target(c,options.database)
+  const {present,version}=await inspect(c,true)
+  check(version!==1,'Bereits aktiv.')
+  return (await prepare(c,options,present,version)).report
+}
+
+async function switchGate(c,options,enable) {
+  const {database,fingerprint,planHash}=options
+  await target(c,database)
   const lock='hb22:'+createHash('sha256').update(database).digest('hex').slice(0,40)
   const [[{acquired}]]=await c.execute('SELECT GET_LOCK(?,0) AS acquired',[lock])
   check(Number(acquired)===1,'Migration bereits aktiv.')
   try {
-    const present=await schema(c,enable)
-    const [triggers]=await c.query('SELECT EVENT_OBJECT_TABLE AS tbl FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()')
-    check(!triggers.some(t=>tables.includes(t.tbl)),'Trigger vor Migration prüfen.')
-    if(enable && present.has('hb_gate')) check(await gate(c)!==1,'Bereits aktiv.')
+    const {present,version:initial}=await inspect(c,enable)
+    check(enable?initial!==1:initial===1,enable?'Bereits aktiv.':'Aktivierung prüfen.')
+    let prepared
     if(enable) {
-      // DDL commits implicitly. Never alter, drop or truncate a table. Only
-      // switch the application on in the final transaction, after all checks.
+      prepared=await prepare(c,options,present,initial)
+      const r=prepared.report
+      if(!r.ok) throw Object.assign(Error('Altbestand vor Aktivierung abgleichen: '+r.issues[0].reason),{report:r})
+      if(prepared.plan.size||r.cases.some(x=>x.kind==='conflict')||planHash!==undefined)
+        check(planHash===r.planHash,'Freigegebenen Prüfstand abgleichen.')
+      if(fingerprint!==undefined) check(fingerprint===r.fingerprint,'Buchungsänderungen abgleichen.')
+      // Only missing tables. The writer freeze must cover all implicit commits.
       const sql=readFileSync(new URL('./schema.sql',import.meta.url),'utf8')
-      for(const statement of sql.split(';')) if(statement.trim()) await c.query(statement)
-      await schema(c)
+      for(const statement of sql.split(';')) {
+        const name=statement.match(/CREATE TABLE IF NOT EXISTS (\w+)/)?.[1]
+        if(!name||present.has(name)) continue
+        check((await inventory(c)).fingerprint===r.fingerprint,'Altbestand geändert.')
+        await c.query(statement)
+      }
+      await inspect(c,false)
     }
     await c.query('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE')
     await c.beginTransaction()
     try {
       const version=await gate(c,true)
-      check(enable?version!==1:version===1,'Aktivierung prüfen.')
-      for(const table of emptyTables) {
-        const [rows]=await c.query('SELECT 1 FROM '+table+' LIMIT 1 LOCK IN SHARE MODE')
-        check(!rows.length,'Bestandsänderungen vor Umschaltung abgleichen.')
+      check(version===initial,'Aktivierung prüfen.')
+      const current=await inventory(c,true)
+      const result={fingerprint:current.fingerprint,rows:current.objects.length}
+      if(enable) {
+        check(result.fingerprint===prepared.report.fingerprint,'Altbestand geändert.')
+        const {plan}=prepared
+        await compare(c,tablesSet,version===0?plan:new Map(),true)
+        if(version===undefined) for(const [table,rows] of plan) {
+          const columns=Object.keys(rows[0])
+          const sql='INSERT INTO '+table+' ('+columns.map(k=>'`'+k+'`').join()+') VALUES ('+columns.map(()=>'?').join()+')'
+          for(const row of rows) await c.execute(sql,columns.map(k=>row[k]))
+        }
+        await compare(c,tablesSet,plan,true)
+        result.planHash=prepared.report.planHash
+      } else {
+        const {active,issues}=classify(current.objects,options)
+        const plan=issues.length?new Map():stage(active,options,emptyTables)
+        await compare(c,tablesSet,plan,true)
+        check(fingerprint===result.fingerprint,'Buchungsänderungen vor Rückweg abgleichen.')
+        check(!issues.length,'Altbestand prüfen.')
+        if(plan.size||planHash!==undefined) check(planHash===signature(database,fingerprint,plan),'Migrationsstand prüfen.')
       }
-      const result=await inventory(c)
-      if(!enable) check(fingerprint===result.fingerprint,'Buchungsänderungen vor Rückweg abgleichen.')
+      check((await inventory(c,true)).fingerprint===current.fingerprint,'Altbestand geändert.')
       if(version===undefined) await c.query('INSERT INTO hb_gate (id,version) VALUES (1,1)')
       else await c.execute('UPDATE hb_gate SET version=? WHERE id=1',[enable?1:0])
       check(await gate(c)===(enable?1:0),'Umschaltung fehlgeschlagen.')
