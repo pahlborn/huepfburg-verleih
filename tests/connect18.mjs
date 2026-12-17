@@ -78,6 +78,10 @@ test('R1 · nur Leseverbindung, gemeinsames Budget, keine Wiederholung von SQL o
   assert.equal((await run('retry',read,2,1)).order.version,1)
   assert.ok(calls[0]<=1500 && calls[1]>0 && calls[1]<2970)
   assert.match((await run('double',read,2,0,'STORAGE')).message,/erneut lesen/)
+  const mutable={...read}
+  const pending=desk.run(mutable)
+  mutable.ref='changed-after-submit'
+  assert.equal((await pending).ref,ref)
   for(const mode of ['spent','other','isolation']) await run(mode,read,1,0,'STORAGE')
   for(const cmd of [plan,{...plan,preview:true}]) await run('double',cmd,1,0,'STORAGE')
   await run('lost',plan,1,1,'UNKNOWN')

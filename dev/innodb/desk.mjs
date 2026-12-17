@@ -75,7 +75,8 @@ export async function openInnoDesk({socket=process.env.HB_DEV_SOCKET,actor='dev'
     } finally {c.destroy()}
   }
   async function submit(method,input) {
-    const job=transact(method,structuredClone(input))
+    const snapshot=structuredClone(input)
+    const job=transact(method,snapshot)
     active.add(job)
     try {return await job}
     catch(e) {
@@ -83,7 +84,7 @@ export async function openInnoDesk({socket=process.env.HB_DEV_SOCKET,actor='dev'
       const err=known.includes(e.code)?e:storageFailure(e)
       if(method==='stock') throw err
       return {ok:false,revision:'R02',code:err.code,message:err.message,
-        ...(['UNKNOWN','STORAGE'].includes(err.code) && typeof input?.ref==='string' && {ref:input.ref})}
+        ...(['UNKNOWN','STORAGE'].includes(err.code) && typeof snapshot?.ref==='string' && {ref:snapshot.ref})}
     } finally {active.delete(job)}
   }
   return {run:input=>submit('run',input),stock:input=>submit('stock',input),
