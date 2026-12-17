@@ -128,7 +128,7 @@ export function createInternal(env,adapter,review) {
         return json(await adapter.offers.save(input))
       }
       if(typeof input.action!=='string'||['online','availability'].includes(input.action))return fail(400,'INVALID')
-      if(path==='/api/lager'&&input.action!=='read'&&!rights.includes('stock'))return fail(403)
+      if(path==='/api/lager'&&input.action!=='read'&&!rights.includes('stock'))return failure({code:'DENIED'})
       if(path==='/api/dispo'&&!['calendar','list','read','history','inquiry','inquiries'].includes(input.action)
           && !rights.some(right=>right!=='read'))return fail(403)
       const result=await adapter.submit(path==='/api/lager',input,structuredClone(session.principal))

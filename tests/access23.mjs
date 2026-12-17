@@ -114,3 +114,27 @@ test('Review requires both authenticated session and previous review permission'
   assert.equal((await list('wrong')).status,403)
   assert.equal((await list(f.adminKey)).status,200)
 })
+test('A denied warehouse edit is a definite rejection, not an ambiguous write',async()=>{
+  const {call,login,calls}=harness({OWNER_RIGHTS:'read'})
+  const {headers}=await login()
+  const response=await call('/api/lager',{...submit,headers,body:'{"action":"write"}'})
+  assert.equal(response.status,403)
+  assert.deepEqual(await response.json(),{ok:false,code:'DENIED',message:'Für diese Aktion fehlt die Berechtigung.'})
+  assert.equal(calls.length,0)
+})
+test('Idle expiry at 30 minutes and absolute expiry at eight hours despite activity',async t=>{
+  let now=Date.now()
+  t.mock.method(Date,'now',()=>now)
+  const {call,login}=harness()
+  const idle=await login(), active=await login()
+  const status=async session=>(await call('/api/zeiten',{headers:session.headers})).status
+  const interval=30*60*1000
+  now+=interval-1
+  assert.equal(await status(active),200)
+  now++
+  assert.equal(await status(idle),401)
+  for(let i=0;i<30;i++){
+    now+=interval/2
+    assert.equal(await status(active),i===29?401:200)
+  }
+})
