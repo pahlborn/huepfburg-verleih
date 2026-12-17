@@ -20,7 +20,7 @@ def probe(browser, db):
         day = '2027-06-10'
         wish = dict(start='09:00', party='11:00', end='17:00')
         shopper = ctx.new_page()
-        ref = customer(shopper, shop, day, 'partyburg', False, wish)
+        ref = customer(shopper, shop, day, 'clown-standard', False, wish)
         shopper.close()
         page = ctx.new_page()
         dialog = page.locator('dialog[open]')
