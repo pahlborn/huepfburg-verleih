@@ -1,6 +1,6 @@
 # Übergabe, Zahlung und Zustellung
 
-[Kundenwege](README.md) · [Disposition](disposition.md) · [Prüfindex](pruefindex.md)
+[Kundenwege](README.md) · [Mandate und Rechnungen](mandate.md) · [Disposition](disposition.md) · [Prüfindex](pruefindex.md)
 
 **Ablauf im Zielbild** · [PK-23](#pk-23) Bar oder [PK-24](#pk-24) digital → bei digitaler Zahlung [PK-25](#pk-25) Status abgleichen → [PK-26](#pk-26) Kalender und Zustellung prüfen.
 
@@ -10,7 +10,7 @@
 
 **Bar kassieren** · Kunde möchte bei Übergabe bar zahlen. Offene Einzüge ausschließen, Betrag quittieren und weitere Belastung sperren.
 
-**Softwarestand** · Gemeinsamer Barweg im Ziel. Schon bezahlte Miete niemals nochmals kassieren.
+**Softwarestand** · Im Ziel bei Abholung oder Lieferung den Barerhalt mit Betrag, Zeitpunkt und Person erfassen, quittieren und das eigene Mandat beenden (M19). Schon bezahlte Miete niemals nochmals kassieren.
 
 - **PK-23-P** · Kein offener Einzug, Gesamtbetrag erhalten → Eine Quittung, Einzug gesperrt, exklusives Mandat beenden.
 - **PK-23-N** · Einzug läuft oder Widerruf scheitert → Bei offenem Einzug keine zweite Zahlung, bei Widerrufsfehler Sperre behalten und nachverfolgen.

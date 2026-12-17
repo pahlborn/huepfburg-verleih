@@ -1,8 +1,8 @@
 # Prüfindex für V1.0.0
 
-[Kundenwege](README.md) · [Disposition](disposition.md)
+[Kundenwege](README.md) · [Mandate und Rechnungen](mandate.md) · [Disposition](disposition.md)
 
-Der Index verknüpft Anforderungen, keine Ergebnisse. Ein Verweis kann nur einen Teilschritt betreffen. Zum Beispiel prüft TC-023 die Kartenzahlung im Direktweg, keine Einrichtung über 0 €. TC-006 betrifft die Ablehnung vor Vertragsschluss, kein Storno. TC-027 prüft doppelte Rückmeldungen, keinen getrennten Mandatswiderruf. Für Mandat, Erstattung, Nichtabholung und Kassieren bei Übergabe fehlen eigene EP-02-Fälle.
+Der Index verknüpft Anforderungen, keine Ergebnisse. Ein Verweis kann nur einen Teilschritt betreffen. Zum Beispiel prüft TC-023 die Kartenzahlung im Direktweg, keine Einrichtung über 0 €. TC-006 betrifft die Ablehnung vor Vertragsschluss, kein Storno. TC-027 prüft doppelte Rückmeldungen, keinen getrennten Mandatswiderruf. Der [Zusatzkatalog M01–M23 und SM-M00–11](../ep-02/mandatstests.md) ergänzt Mandate, Kassieren, Rechnung und Erstattung. M21 behandelt Nichtabholung. Die integrierte Abnahme steht aus.
 
 ## EP-02
 

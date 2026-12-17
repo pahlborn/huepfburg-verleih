@@ -1,6 +1,6 @@
 # Umbuchung, Absage und Nichtabholung
 
-[Kundenwege](README.md) · [Disposition](disposition.md) · [Prüfindex](pruefindex.md)
+[Kundenwege](README.md) · [Mandate und Rechnungen](mandate.md) · [Disposition](disposition.md) · [Prüfindex](pruefindex.md)
 
 **Ablauf im Zielbild** · [PK-18](#pk-18) Umbuchung erhält die Buchung. Bei Absage [PK-19](#pk-19) Staffel → [PK-20](#pk-20) Aufwand → [PK-21](#pk-21) Abrechnung. Bei Nichtabholung zuerst [PK-22](#pk-22) Ursache klären, dann [PK-21](#pk-21) abrechnen.
 
@@ -43,10 +43,10 @@
 
 **Storno abrechnen** · Verleih bestätigt wirksame Absage. Ressourcen lösen, Vorzahlungen verrechnen, Rest getrennt verfolgen.
 
-**Softwarestand** · Automatische Stornoabrechnung über Mandat fehlt. Zahlungsabbruch ist kein Vertragsstorno.
+**Softwarestand** · Mandatseinzug bei Storno und Nichtabholung ist ausgeschlossen. [Rechnung mit Zahlungslink](mandate.md#rechnung-mit-neuem-zahlungslink) ist vorgesehen. Zahlungsabbruch ist kein Vertragsstorno.
 
-- **PK-21-P** · Bestätigte Stornierung und freigegebene Forderung → Storno bestätigen, Bestand freigeben und nur offenen Betrag über erlaubten Weg abrechnen.
-- **PK-21-N** · Fehlendes Mandat oder Einzug unklar → Bei sicher fehlender Deckung nach endgültigem Fehlschlag Rechnung, bei unklarem Status abwarten.
+- **PK-21-P** · Bestätigte Stornierung und freigegebene Forderung → Storno bestätigen, Bestand freigeben und nur den offenen fälligen Rest per Rechnung mit neuem Mollie-Zahlungslink abrechnen.
+- **PK-21-N** · Gültiges Mandat oder Zahlung ungeklärt → Kein Mandatseinzug. Bei ungeklärtem Status vor Rechnung und Linkversand abgleichen.
 
 [Storno und Nichtabholung](https://github.com/pahlborn/huepfburg-verleih/issues/12#issuecomment-7667866764) und [Stichtage](disposition.md) · TC-Bezug kein eigener Fall · EP-03 A11
 
@@ -56,7 +56,7 @@
 
 **Softwarestand** · Manuelle Einzelfallprüfung gemäß Bedingungen.
 
-- **PK-22-P** · Eigenverschulden geklärt → Miete abzüglich ersparter Aufwendungen und Wiedervermietung manuell prüfen.
+- **PK-22-P** · Eigenverschulden geklärt → Miete abzüglich ersparter Aufwendungen und Wiedervermietung manuell prüfen. Nur bei fälligem Rest Rechnung mit neuem Zahlungslink senden, keine Kaution.
 - **PK-22-N** · Ursache unbekannt oder Verleih verhindert → Keine automatische Belastung oder Anwendung der 70-Prozent-Stufe.
 
 [Storno und Nichtabholung](https://github.com/pahlborn/huepfburg-verleih/issues/12#issuecomment-7667866764) und [Stichtage](disposition.md) · TC-Bezug kein eigener Fall · EP-03 kein direkter Bezug
