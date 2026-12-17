@@ -89,16 +89,7 @@ body:has(.pflege-help[open]) {overflow:hidden}
   .pflege-header .btn:first-of-type {grid-column:2}
   .pflege-header .btn:last-of-type {grid-column:3}
 }
-.pflege-case[hidden] {display:none}
-#simulation {flex-wrap:wrap;row-gap:10px}
-#simulation .pflege-case {min-width:0;margin:0}
-#simulation [name=qty] {max-width:100px}
 .article-view .stock-values+.minimum-note {display:block}
-@media(max-width:767px){
-  #simulation .pflege-case {width:100%;display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
-  #simulation .pflege-case[hidden] {display:none}
-}
-
 @media(min-width:768px){
   .pflege-main .stock-columns,.pflege-main .stock-row {
     grid-template-columns:minmax(0,1fr) max(112px,11%) max(83px,12%) 15% 19% 20px

@@ -199,7 +199,11 @@ function run(admin) {
     if (admin) form.querySelector('button').disabled = true
     try {
       const headers = {'Content-Type':'application/json'}
-      if (admin) headers['X-Review-Key'] = secret
+      if (admin) {
+        headers['X-Review-Key'] = secret
+        const csrf = document.querySelector('meta[name="hb-csrf"]')
+        if (csrf) headers['X-HB-CSRF'] = csrf.content
+      }
       const response = await fetch(admin?'/api/review':'/api/invite',{
         method:'POST', redirect:'error', headers,
         body:JSON.stringify(admin?{action,...extra}:{action,token})

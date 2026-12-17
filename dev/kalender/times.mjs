@@ -1,3 +1,4 @@
+import {request} from './http.mjs'
 import {esc} from './common.mjs'
 import {errorText} from './texte.mjs'
 
@@ -7,7 +8,7 @@ export async function times({show,error}){
   const title=d.querySelector('h2')
   let data
   try{
-    const res=await fetch('/api/zeiten')
+    const res=await request('/api/zeiten')
     if(!res.ok)throw Error()
     data=await res.json()
   }catch{if(title.isConnected)error(errorText('NETWORK'));return}
@@ -33,7 +34,7 @@ export async function times({show,error}){
     }
     f.inert=true
     try{
-      const response=await fetch('/api/zeiten',{method:'POST',headers:{'Content-Type':'application/json'},
+      const response=await request('/api/zeiten',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({version:data.version,times})})
       const result=await response.json()
       if(!f.isConnected)return
