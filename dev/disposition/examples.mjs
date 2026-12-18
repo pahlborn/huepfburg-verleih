@@ -23,9 +23,10 @@ export function seed(path,{mats=4}={}) {
   }
   function article(id,name,parts,inspection=null) {
     const single=Array.isArray(parts)
-    add(id,'article',{fields:{number:id,name,mode:single?'single':'bulk',unit:'Stück',kind:'DEV',inspection}})
+    add(id,'article',{fields:{bookingRole:id,number:id,name,mode:single?'single':'bulk',unit:'Stück',kind:'DEV',inspection}})
     for (const part of single?parts:[id+'-1']) {
-      add(id,'in',{part,qty:single?1:parts,reason:'Testbestand',...single&&{inventory:'INV-'+part}})
+      add(id,'in',{part,qty:single?1:parts,reason:'Testbestand',...single&&{inventory:'INV-'+part,...id==='bag'&&{equipment:[part.at(-1)+'-bag']},
+        ...id==='fan'&&{equipment:part==='fan-1'?['P-fan','C-fan']:['M-fan','P-spare','C-spare']}}})
       if (inspection && single) add(id,'inspect',{part,result:'pass'})
     }
     if (inspection && !single) add(id,'inspect',{part:null,result:'pass'})

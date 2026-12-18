@@ -1,3 +1,4 @@
+import {layout} from '../dev/lager-journal/schema.mjs'
 // #72 · Only synthetic private MariaDB instances, never a configured host.
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -43,7 +44,7 @@ test('022 · isolated old database, additive migration, restart, logical rollbac
   const {fingerprint,rows}=await upgrade22(c,{database})
   assert.equal(rows,4)
   c=await reconnect()
-  assert.equal((await c.query('SHOW TABLES'))[0].length,13)
+  assert.equal((await c.query('SHOW TABLES'))[0].length,13+Object.keys(layout).length)
   await verify22(c)
   assert.deepEqual(await objects(c),before)
   await assert.rejects(upgrade22(c,{database}),/Bereits aktiv/)

@@ -21,10 +21,10 @@ for(const date of ['2027-03-28','2027-10-31','2028-02-29']) {
   if(lastBookable(Date.parse(date+'T00:00:00+01:00'))!==expected) throw Error('Buchungshorizont abweichend.')
 }
 const modules={
-  'dev/innodb':['persistent','transaction','command','statements','upgrade22'],
-  'dev/disposition':['binding','booking','capacity','channel','desk','handover','inquiries','ledger','plan','service','stock','time'],
+  'dev/innodb':['verify-lag','persistent','transaction','command','statements','upgrade22'],
+  'dev/disposition':['reservations','binding','booking','capacity','channel','desk','handover','inquiries','ledger','plan','service','stock','time'],
   'dev/lager':['berlin','catalog','current-bom','engine'],
-  'dev/lager-journal':['adapter','inspection','journal','service'],
+  'dev/lager-journal':['schema','values','links','adapter','inspection','journal','service'],
   lib:['booking-time']
 }
 
@@ -58,7 +58,12 @@ function source(file) {
     if([...code.matchAll(pattern)].length!==count) throw Error('Adaptergrenze prüfen: '+file+' '+pattern)
     code=code.replace(pattern,replacement)
   }
+  if(file==='dev/lager-journal/schema.mjs') {
+    code=code.slice(0,code.indexOf('export function ddl'))+code.slice(code.indexOf('export function definitions'),code.indexOf('export function initLocal'))+
+      "export function initLocal(){}\n"
+  }
   if(file==='dev/innodb/upgrade22.mjs') {
+    code=code.replace('layout,ddl,definitions,insert','layout,definitions')
     replace(/^import .* from 'node:(?:crypto|fs)'\n/gm,'',2)
     replace(/^(export async function verify22\(c\) \{[^}]*\})[\s\S]+$/gm,'$1\n')
   }

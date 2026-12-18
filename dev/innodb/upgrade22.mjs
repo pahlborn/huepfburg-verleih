@@ -1,5 +1,7 @@
 // Offline only. Caller supplies a dedicated, authenticated mysql2 connection.
 // The application account needs no DDL. Keep old writers stopped throughout.
+import {layout,ddl,definitions,insert} from '../lager-journal/schema.mjs'
+import {verifyLag} from './verify-lag.mjs'
 import {createHash} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 
@@ -19,7 +21,7 @@ const layouts={
   web_receipts:'id digest? body?'
 }
 const tables=Object.keys(layouts)
-const emptyTables=tables.slice(2)
+const emptyTables=[...tables.slice(2),...Object.keys(layout).filter(n=>!definitions()[n])]
 function check(ok,message) {
   if(!ok) throw Error(message)
 }
@@ -70,13 +72,14 @@ async function schema(c,partial=false) {
 
 async function gate(c,lock=false) {
   const [rows]=await c.query('SELECT id,version FROM hb_gate'+(lock?' FOR UPDATE':''))
-  check(rows.length<=1 && (!rows.length || rows[0].id===1 && [0,1].includes(rows[0].version)),
+  check(rows.length<=1 && (!rows.length || rows[0].id===1 && [0,1,2].includes(rows[0].version)),
     'Unbekannte Schemaversion.')
   return rows[0]?.version
 }
 export async function verify22(c) {
   await schema(c)
-  check(await gate(c)===1,'Datenhaltung nicht aktiviert.')
+  await verifyLag(c)
+  check(await gate(c)===2,'Datenhaltung nicht aktiviert.')
 }
 
 // No inferred allocation from old prices or calendar text. A released order
@@ -121,29 +124,37 @@ async function switchGate(c,{database,fingerprint},enable) {
   try {
     const present=await schema(c,enable)
     const [triggers]=await c.query('SELECT EVENT_OBJECT_TABLE AS tbl FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()')
-    check(!triggers.some(t=>tables.includes(t.tbl)),'Trigger vor Migration prüfen.')
-    if(enable && present.has('hb_gate')) check(await gate(c)!==1,'Bereits aktiv.')
+    check(!triggers.some(t=>(tables.includes(t.tbl)||layout[t.tbl])),'Trigger vor Migration prüfen.')
+    if(enable && present.has('hb_gate')) check(!await gate(c),'Bereits aktiv.')
     if(enable) {
       // DDL commits implicitly. Never alter, drop or truncate a table. Only
       // switch the application on in the final transaction, after all checks.
       const sql=readFileSync(new URL('./schema.sql',import.meta.url),'utf8')
       for(const statement of sql.split(';')) if(statement.trim()) await c.query(statement)
+      for(const sql of ddl(true)) await c.query(sql)
       await schema(c)
     }
+    await verifyLag(c)
     await c.query('SET TRANSACTION ISOLATION LEVEL SERIALIZABLE')
     await c.beginTransaction()
     try {
       const version=await gate(c,true)
-      check(enable?version!==1:version===1,'Aktivierung prüfen.')
+      check(enable?!version:version===2,'Aktivierung prüfen.')
       for(const table of emptyTables) {
         const [rows]=await c.query('SELECT 1 FROM '+table+' LIMIT 1 LOCK IN SHARE MODE')
         check(!rows.length,'Bestandsänderungen vor Umschaltung abgleichen.')
       }
+      if(enable) for(const [name,rows] of Object.entries(definitions())) {
+        const [existing]=await c.query('SELECT * FROM '+name)
+        if(!existing.length) for(const row of rows) await c.execute(insert(name,row),row)
+        else check(existing.length===rows.length&&existing.every(r=>rows.some(row=>
+          JSON.stringify(Object.values(r).map(x=>Buffer.isBuffer(x)?x.toString():x))===JSON.stringify(row))),'Angebotsdefinition prüfen.')
+      }
       const result=await inventory(c)
       if(!enable) check(fingerprint===result.fingerprint,'Buchungsänderungen vor Rückweg abgleichen.')
-      if(version===undefined) await c.query('INSERT INTO hb_gate (id,version) VALUES (1,1)')
-      else await c.execute('UPDATE hb_gate SET version=? WHERE id=1',[enable?1:0])
-      check(await gate(c)===(enable?1:0),'Umschaltung fehlgeschlagen.')
+      if(version===undefined) await c.query('INSERT INTO hb_gate (id,version) VALUES (1,2)')
+      else await c.execute('UPDATE hb_gate SET version=? WHERE id=1',[enable?2:0])
+      check(await gate(c)===(enable?2:0),'Umschaltung fehlgeschlagen.')
       await c.commit()
       return result
     } catch(error) {

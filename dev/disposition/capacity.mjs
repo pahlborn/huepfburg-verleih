@@ -102,16 +102,19 @@ export function assign(o,cap,config,planFan) {
   requireThat(!bill.issues.length,bill.issues.join(' '))
   o.bom=selection
   for (const {id,qty} of bill.lines) {
-    if (id==='mat') {
+    if (id===cap.catalog.roles.mat) {
       requireThat(Number.isSafeInteger(o.mats) && o.mats>=0 && o.mats<=qty,'Mietmenge für Matten prüfen.')
       o.need=qty
       allocate(id,o.mats)
     } else allocate(id,qty)
   }
   if (o.kit) {
-    allocate('bag',1,config.bag)
-    if (planFan && !o.fan && cap.free('fan',config.fan)) o.fan=config.fan
-    if (o.fan) allocate('fan',1,o.fan)
+    const {bag,fan}=cap.catalog.roles
+    requireThat(bag && config.bag,'Zuordnung der Tasche fehlt.','CONFLICT')
+    requireThat(fan && config.fan,'Zuordnung des Gebläses fehlt.','CONFLICT')
+    allocate(bag,1,config.bag)
+    if (planFan && !o.fan && cap.free(fan,config.fan)) o.fan=config.fan
+    if (o.fan) allocate(fan,1,o.fan)
     else requireThat(o.allowMissingFan,'Ein Gebläse fehlt. Teilvormerkung ausdrücklich bestätigen.','CONFLICT')
   }
   o.lines=lines

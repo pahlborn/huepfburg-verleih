@@ -56,7 +56,7 @@ export function transactionDesk({acquire,actor,rights,now,lockTimeout=3,persiste
       // A single gate covers all cross-model components and empty intervals.
       // No stock or key reads before the gate. Short, serializable DEV writes.
       const [gate]=await c.query('SELECT version FROM hb_gate WHERE id=1 FOR UPDATE')
-      if(gate[0]?.version!==1) throw failure('STORAGE','Schema prüfen.')
+      if(gate[0]?.version!==2) throw failure('STORAGE','Schema prüfen.')
       const {result,outcome}=await command(c,{method,input,actor,rights,at:now(),persistent})
       if(outcome==='COMMIT' && result?.ok && !(method==='stock' ? input.action==='preview' : input.preview)) {
         committing=true

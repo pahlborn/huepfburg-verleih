@@ -1,12 +1,12 @@
 // HB-DEV-016 · DEV stock projections on the same connection as dispatch.
+import {orders} from './reservations.mjs'
 import {openJournal} from '../lager-journal/journal.mjs'
 import {execute} from '../lager-journal/service.mjs'
 import {active,interval,day,requireThat as check} from './capacity.mjs'
 
 function commitments(db,at) {
   const bindings=[]
-  for (const {body} of db.prepare('SELECT body FROM dis_orders ORDER BY ref').all()) {
-    const order=JSON.parse(body)
+  for (const order of orders(db)) {
     if (!active(order)) continue
     const {ref,lines}=order
     const {from:pack,to:ready}=interval(order)
