@@ -42,18 +42,29 @@ export function formular(kind,ctx,root){
   const article=ctx.article??{}
   const single=article.mode==='single'
   const models={M:'Mini-Zirkus',P:'Partyburg',C:'Clown Standard'}
-  const purposes={'':'Keine Zuordnung',M:'Mini-Zirkus · Hüpfburg',P:'Partyburg · Hüpfburg',C:'Clown Standard · Hüpfburg',
-    bag:'Transporttasche',fan:'Gebläse',mat:'Set 1 · Fallschutzmatten',vest:'Set 1 · Warnwesten',wind:'Set 1 · Windmesser',noise:'Schallschutz'}
-  const targets=Object.entries({S1:'Set 1',S2:'Set 2 · nur Anfrage',noise:'Schallschutz',...models})
+  const targets=Object.entries({...models,kit:'Grundausstattung der Burgen',S1:'Set 1',S2:'Set 2 · nur Anfrage',noise:'Schallschutz'})
+  const optionsByTarget={
+    M:{M:'Hüpfburg'},P:{P:'Hüpfburg'},C:{C:'Hüpfburg'},
+    kit:{bag:'Transporttasche',fan:'Gebläse'},
+    S1:{mat:'Fallschutzmatten',vest:'Warnwesten',wind:'Windmesser'},S2:{},noise:{noise:'Schallschutz'}
+  }
+  const quantities={mat:'Mini-Zirkus 5 · Partyburg 6 · Clown Standard 6',vest:'2 Stück',wind:'1 Stück',
+    bag:'1 Tasche je Burg',fan:'1 Gebläse je Burg'}
   function memberships(){
-    return group('Weitere Zuordnungen im Lager',
-      hint('Mehrfachauswahl für die Lagerpflege. Diese Angaben ändern die reservierten Mengen der Stückliste nicht.')+
+    return group('Sets und Burgen',
+      hint('Wähle die passenden Burgen und Sets. Die Buchung reserviert die angezeigte Stücklistenmenge. Set 2 enthält Set 1 und bleibt unverbindlich.')+
       targets.map(([id,label])=>{
         const old=article.assignments?.find(x=>x.id===id)
-        return '<div class="lf-all">'+check('use-'+id,label,!!old)+
-          '<div class="lf-grid" data-use="'+id+'">'+number('amount-'+id,'Menge',old?.qty??'')+
+        const fixed=optionsByTarget[id]
+        const current=Object.hasOwn(fixed,article.bookingRole)?article.bookingRole:old?'other':''
+        const options={'':'Bitte wählen',...fixed,...id==='kit'?{}:{other:'Weitere Verwendung · nur Lager'}}
+        return '<div class="lf-all">'+check('use-'+id,label,!!current)+
+          '<div data-use="'+id+'">'+(id==='S2'?'':select('component-'+id,'Verwendungszweck',options,current))+
+          '<p data-quantity="'+id+'"></p>'+
+          (id==='kit'?hint('Wähle die passenden Burgen je Einzelstück beim Zugang oder über die Inventarnummer.'):
+          '<div class="lf-grid" data-extra="'+id+'">'+number('amount-'+id,'Menge',old?.qty??'')+
           field('purpose-'+id,'Zweck',old?.purpose??'','text','maxlength="255"')+
-          check('compatible-'+id,'Nur kompatibel',old?.compatibleOnly)+'</div></div>'
+          check('compatible-'+id,'Nur kompatibel',old?.compatibleOnly)+'</div>')+'</div></div>'
       }).join(''))
   }
   const accessories=['bag','fan'].includes(article.bookingRole)
@@ -79,9 +90,6 @@ export function formular(kind,ctx,root){
       return field('name','Bezeichnung',article.name)+field('number','Artikelnummer',article.number)+
         field('kind','Artikelart',article.kind??'Zubehör')+field('unit','Mengeneinheit',article.unit??'Stück')+
         select('mode','Bestandsführung',{bulk:'Menge',single:'Einzelstücke'},article.mode)+when+
-        group('Sets und Burgen',select('bookingRole','Bestand für Buchungen',purposes,article.bookingRole)+
-          hint('Set 1 enthält je nach Burg 5 oder 6 Matten, 2 Warnwesten und 1 Windmesser. Set 2 enthält Set 1 und ist nur auf Anfrage erhältlich.')+
-          hint('Bei Taschen und Gebläsen wählst du die passenden Burgen je Einzelstück beim Zugang oder über die Inventarnummer.'))+
         memberships()+group('Planwerte · optional',number('target','Sollbestand',article.target)+number('minimum','Mindestbestand',article.minimum)+
           hint('Planwerte ändern den Bestand nicht. Lass den Mindestbestand leer, wenn du keine Warnung möchtest.'))+
         group('Preise · optional',price('rentCents','Mietpreis in €')+price('depositCents','Kaution in €'))+
@@ -147,7 +155,15 @@ export function formular(kind,ctx,root){
         input('mode').disabled=true
         input('unit').readOnly=!!parts.length
       }
-      for(const [id] of targets) root.querySelector('[data-use="'+id+'"]').hidden=!checked('use-'+id)
+      for(const [id] of targets){
+        root.querySelector('[data-use="'+id+'"]').hidden=!checked('use-'+id)
+        const component=id==='S2'?'other':val('component-'+id)
+        const extra=root.querySelector('[data-extra="'+id+'"]')
+        if(extra) extra.hidden=component!=='other'
+        const note=root.querySelector('[data-quantity="'+id+'"]')
+        note.hidden=!component||component==='other'
+        note.textContent=quantities[component]??'1 Stück'
+      }
       root.querySelector('[data-policy]').hidden=val('policy')!=='rule'
       const timed=val('interval')!=='none'
       const one=val('mode')==='single'
@@ -279,19 +295,29 @@ export function formular(kind,ctx,root){
     if(creating||kind==='edit'){
       const fields={name:required('name'),number:required('number'),kind:required('kind'),unit:required('unit'),
         mode:val('mode'),target:plan('target'),minimum:plan('minimum'),rentCents:price('rentCents'),depositCents:price('depositCents')}
-      const role=val('bookingRole')
-      if(role!==(article.bookingRole??'')) fields.bookingRole=role
-      if(role){
-        const bulk=['mat','vest','noise'].includes(role)
-        if(bulk!==(fields.mode==='bulk')) fail('mode',bulk?'Bitte Menge wählen.':'Bitte Einzelstücke wählen.')
-      }
-      add('Bestand für Buchungen',purposes[role])
+      let role=''
       const assignments=[]
       for(const [id,label] of targets){
         if(!checked('use-'+id)) continue
+        const component=id==='S2'?'other':required('component-'+id)
+        if(component!=='other'){
+          if(role) fail('component-'+id,'Ein Artikel kann nur eine feste Stücklistenposition belegen. Wähle für weitere Zuordnungen „Weitere Verwendung“.')
+          role=component
+          const bulk=['mat','vest','noise'].includes(role)
+          if(bulk!==(fields.mode==='bulk')) fail('mode',bulk?'Bitte Menge wählen.':'Bitte Einzelstücke wählen.')
+          add(label,optionsByTarget[id][role]+' · '+(quantities[role]??'1 Stück'))
+          continue
+        }
         const qty=integer('amount-'+id),purpose=required('purpose-'+id),compatibleOnly=checked('compatible-'+id)
         assignments.push({type:Object.hasOwn(models,id)?'model':'set',id,qty,purpose,compatibleOnly})
         add(label,qty+' × '+purpose+(compatibleOnly?' · Nur kompatibel':''))
+      }
+      if(role!==(article.bookingRole??'')){
+        fields.bookingRole=role
+        if(article.bookingRole) for(const [id,label] of targets){
+          const removed=optionsByTarget[id][article.bookingRole]
+          if(removed) add('Stückliste lösen',label+' · '+removed)
+        }
       }
       const old=article.assignments??[]
       if(old.length!==assignments.length||assignments.some(x=>!old.some(y=>y.id===x.id&&y.qty===x.qty&&

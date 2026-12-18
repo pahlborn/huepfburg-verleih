@@ -310,3 +310,25 @@ test('Rückdatierter Mengenabgang trotz späterem Mengenabgang möglich',t=>{
   send(2,'out',{part:'p',qty:-2,reason:'Test'})
   assert.equal(j.snapshot('2027-01-03').scenario.stock.x[0].qty,7)
 })
+
+test('Verspätetes Wecksignal ist keine SQL-Antwort', {timeout:10000},async t=>{
+  const {Worker}=await import('node:worker_threads')
+  const {once}=await import('node:events')
+  const signal=new Int32Array(new SharedArrayBuffer(4))
+  const worker=new Worker(new URL('../dev/innodb/command.mjs',import.meta.url),{
+    workerData:{at:received,method:'stock',input:{action:'read',scenario:{asOf:'2027-05-01'}},signal}})
+  t.after(()=>worker.terminate())
+  const [request]=await once(worker,'message')
+  assert.ok(request.statement,JSON.stringify(request))
+  const reply=once(worker,'message')
+  const {setTimeout:pause}=await import('node:timers/promises')
+  for(let i=0;i<5;i++){
+    await pause(5)
+    Atomics.notify(signal,0)
+  }
+  worker.postMessage({error:{code:'TEST',message:'Geprüfte Antwort'}})
+  Atomics.store(signal,0,1)
+  Atomics.notify(signal,0)
+  const [response]=await reply
+  assert.match(JSON.stringify(response),/Geprüfte Antwort/)
+})

@@ -35,10 +35,15 @@ def enter(page, url, key, pieces, qty=1):
     field('number').fill('Frei-872-'+key)
     field('policy').select_option('free')
     field('mode').select_option('bulk' if qty>1 else 'single')
-    field('bookingRole').select_option(key)
+    assert field('bookingRole').count()==0
+    target='kit' if key in ['bag','fan'] else 'S1' if key in ['mat','vest','wind'] else key
+    field('use-'+target).check()
+    field('component-'+target).select_option(key)
     if key=='mat':
-        for name in ['S1','S2','M','P','C']:
+        for name in ['S2','M','P','C']:
             field('use-'+name).check()
+            if name!='S2':
+                field('component-'+name).select_option('other')
             field('amount-'+name).fill('5' if name=='M' else '6')
             field('purpose-'+name).fill('Eingang')
         field('compatible-C').check()
@@ -182,13 +187,14 @@ def run():
         ids = dict(sql(env,'SELECT purpose,article FROM lag_assignment'))
         totals = dict(sql(env,'SELECT article,SUM(qty)+0e0 FROM lag_stock GROUP BY article'))
         with server(db) as (url,shop):
-            assert sql(env,'SELECT COUNT(*) FROM lag_set_use')==[[2]]
+            assert sql(env,'SELECT COUNT(*) FROM lag_set_use')==[[1]]
             assert sql(env,'SELECT COUNT(*) FROM lag_product_use')==[[3]]
             page.goto(url+'/lager')
             page.locator('[data-id="'+ids['mat']+'"]:visible').first.click()
             page.locator('[data-action=edit]').click()
             for name in ['S1','S2','M','P','C']:
                 expect(page.locator('[name=use-'+name+']')).to_be_checked()
+            expect(page.locator('[name=component-S1]')).to_have_value('mat')
             expect(page.locator('[name=compatible-C]')).to_be_checked()
             page.goto('about:blank')
             for case in cases:
