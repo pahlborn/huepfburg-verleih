@@ -35,8 +35,16 @@ export function capacity(journal,orders,order,now) {
     cuts.add(interval(o).to)
   }
   const slices=[...cuts].filter(t=>t>=from && t<to).sort((a,b)=>a-b)
-    .map(t=>({t,stock:journal.snapshot(day(t)).scenario.stock}))
+    .map(t=>({t,stock:journal.snapshot(day(t),false).scenario.stock}))
   function free(id,part) {
+    const role=Object.keys(first.catalog.roles).find(key=>first.catalog.roles[key]===id)
+    if(!role || ![order.model,'mat','wind','vest','bag','fan','noise'].includes(role)) return 0
+    if(dated.some(s=>s.catalog.roles[role]!==id)) return 0
+    if(role==='bag'||role==='fan') {
+      const assignment=catalog=>catalog.equipment.find(g=>g.model===order.model&&g.part===part&&g.purpose===role)
+      const slot=assignment(first.catalog)?.slot_id
+      if(!slot || dated.some(s=>assignment(s.catalog)?.slot_id!==slot)) return 0
+    }
     // No anticipated purchase or unresolved defect may cover a reservation.
     function qty(stock) {
       const p=stock[id]?.find(p=>p.id===part)

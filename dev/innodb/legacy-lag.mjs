@@ -75,7 +75,9 @@ function stage(db,events,records,mapping) {
     check(o.ref===decode(r.ref)&&Array.isArray(o.lines),'Alte Bindung prüfen.')
     for(const l of o.lines) {
       const match=mapping.find(m=>m.article===l.id)
-      check(match?.role&&[o.model,'fan','bag','mat','vest','wind','noise'].includes(match.role),'Gebundene Rolle ungeklärt.')
+      // Version 1 used the role itself as the article identifier.
+      // Only the offline conversion may interpret these legacy keys.
+      check(match?.role===l.id&&[o.model,'fan','bag','mat','vest','wind','noise'].includes(match.role),'Gebundene Rolle ungeklärt.')
       if(['fan','bag'].includes(match.role)) check(match.equipment?.some(x=>x.part===l.part &&
         x.slots.some(slot=>slot.startsWith(o.model+'-'))),'Gebundene Ausrüstung ungeklärt.')
     }

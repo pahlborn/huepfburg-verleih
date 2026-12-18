@@ -85,6 +85,9 @@ test('Version 1 · Sicherung, Kopie, Abbruch, Übernahme, Neustart und Rückweg'
   const options={database,digest:original.digest,mapping}
   await assert.rejects(migrateLegacy(c,{...options,mapping:[]}),/Altartikel/)
   assert.deepEqual(await proof(c,database),original)
+  const swapped=mapping.map(m=>({...m,role:({P:'wind',wind:'P'})[m.role]??m.role}))
+  await assert.rejects(migrateLegacy(c,{...options,mapping:swapped}),/Rolle/)
+  assert.deepEqual(await proof(c,database),original)
   const report=await migrateLegacy(c,options)
   assert.equal(report.orders,1)
   assert.equal(report.events,backup.events.length)
@@ -198,4 +201,26 @@ test('B03-A-01 · MySQL, freie Nummern, fehlender und gemeinsam knapper Windmess
   at=slot.ready+1
   const after=await b.stock({action:'read',scenario:{asOf:'2027-06-10',from:at,to:at+60000}})
   assert.equal(after.summary[ids.wind].free,1)
+})
+
+test('Argus · Zuordnung am Packtag muss über das gesamte Mietfenster gelten',async t=>{
+  const {seed}=await import('../dev/disposition/examples.mjs')
+  const {mkdtempSync,rmSync}=await import('node:fs')
+  const {tmpdir}=await import('node:os')
+  const folder=mkdtempSync(join(tmpdir(),'lag-window-'))
+  const file=join(folder,'window.db')
+  seed(file)
+  const db=new DatabaseSync(file)
+  t.after(()=>{db.close();rmSync(folder,{recursive:true})})
+  const j=openJournal(db,{a:['catalog']})
+  const bind=(date,n,equipment)=>j.write('a',{id:date+n,articleId:'fan',date,kind:'inventory',part:'fan-'+n,
+    number:'INV-fan-'+n,equipment})
+  bind('2027-06-01',1,['C-fan'])
+  bind('2027-06-01',2,['M-fan','P-fan','C-spare'])
+  const d=openDispatch(db,{now:()=>received})
+  const request={action:'reserve',ref:'P',key:'P',model:'P',kit:true,slot}
+  assert.equal(d.preview(request).fan,'fan-2')
+  bind('2027-06-11',2,['M-fan','C-spare'])
+  assert.throws(()=>d.preview({...request,slot:{...slot,end:slot.end+86400000,ready:slot.ready+86400000}}),{code:'CONFLICT'})
+  assert.equal(d.run(request).fan,'fan-2')
 })

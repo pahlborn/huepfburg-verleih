@@ -50,12 +50,17 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     }
     const rows=table=>db.prepare('SELECT body FROM '+table+' ORDER BY ref').all().map(row=>JSON.parse(row.body))
     const orders=loadOrders(db),blocks=rows('dis_blocks')
-    const {roles,equipment:gear,components}=links(db,day(at))
-    const devices=model=>gear.filter(g=>g.model===model)
-    const alternatives=model=>devices(model).filter(g=>g.slot_id==='spare').map(g=>g.part)
+    const {components}=links(db,day(at))
+    function equipmentFor(model,catalog) {
+      const devices=catalog.equipment.filter(g=>g.model===model)
+      return {...Object.fromEntries(devices.map(g=>[g.slot_id,g.part])),
+        alternatives:devices.filter(g=>g.slot_id==='spare').map(g=>g.part)}
+    }
     const getCap=o=>capacity(journal,orders,o,at)
     function view(o,warn=true) {
       const cap=getCap(o)
+      const {roles}=cap.catalog
+      const {alternatives}=equipmentFor(o.model,cap.catalog)
       const relevant=active(o) && (at<interval(o).to || o.lines.some(l=>l.issued>l.cleared))
       const conflict=relevant && (blocked(o,blocks,warn) || o.lines.some(l=>cap.free(l.id,l.part)<l.held))
       const canIssue=permissions.has('handover') && o.status==='booked' && !conflict &&
@@ -70,7 +75,7 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
         const a=cap.catalog.articles.find(x=>x.id===l.id)
         return {...presentLine(l,canIssue),name:a?.name,inventory:names[l.part]??a?.number}
       }
-      return {...o,alternativeNames:Object.fromEntries(alternatives(o.model).map(p=>[p,names[p]??p])),alternatives:alternatives(o.model),conflict,mat,dueAt:o.status==='held'?o.clock.dueAt:null,
+      return {...o,alternativeNames:Object.fromEntries(alternatives.map(p=>[p,names[p]??p])),alternatives,conflict,mat,dueAt:o.status==='held'?o.clock.dueAt:null,
         missingFan:o.kit && !o.fan?1:0,lines:o.lines.map(describe)}
     }
     if (action==='list') return orders.map(o=>view(o))
@@ -120,7 +125,9 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     check(at>=(o.updatedAt??at),'Zeit liegt vor der letzten Änderung.')
     if(o.pendingPlan) check(create || ['plan','cancel','reject','tick'].includes(action),
       'Bitte erst den Termin abstimmen und planen.','CONFLICT')
-    const config={...Object.fromEntries(devices(o.model).map(g=>[g.slot_id,g.part])),alternatives:alternatives(o.model)}
+    const catalog=links(db,day(interval(o)?.from??at))
+    const {roles}=catalog
+    const config=equipmentFor(o.model,catalog)
     if(c.fullSet) c.mats=components.find(r=>r.model===o.model && r.purpose==='mat')?.qty
     if (o.status==='held' && !['cancel','reject','confirm'].includes(action)) o.notices.push(...tick(o.clock,at))
     if (['plan','edit','confirm','own','verify','propose','replace','tick'].includes(action))
