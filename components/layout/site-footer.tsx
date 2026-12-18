@@ -25,6 +25,14 @@ export function SiteFooter() {
                   </Link>
                 </li>
               ))}
+              {process.env.HB_GUIDE_PREVIEW === '1' && process.env.SITES_STATIC_EXPORT === '1' && process.env.GITHUB_PAGES !== '1' && (
+                <li>
+                  <a href="/anleitungen/" className="text-footer-foreground/85 underline-offset-4 hover:underline">
+                    Hüpfburg-Anleitungen
+                    <span className="block text-sm">In Entwicklung, noch nicht freigegeben.</span>
+                  </a>
+                </li>
+              )}
             </ul>
           </nav>
 
