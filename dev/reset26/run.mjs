@@ -5,7 +5,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {dirname,resolve} from 'node:path'
 import {readFileSync,existsSync,lstatSync,realpathSync,openSync,closeSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
-import {hash,check,analyze} from './graph.mjs'
+import {hash,check,analyze,confirmed} from './graph.mjs'
 import {inspect,project,apply} from './database.mjs'
 
 const liveHash='f80b32bcf3578a8cbb54f7b1965a8f77aeb693f7dbc273b8274d0e90934e088e'
@@ -89,10 +89,14 @@ async function snapshot(p) {
   check(page.calendar===calendar&&page.complete===true&&Array.isArray(page.events)&&
     Array.isArray(page.gone)&&page.gone.every(nonempty)&&
     page.events.every(e=>nonempty(e.id)&&e.calendar===calendar&&!page.gone.includes(e.id)),'CALENDAR')
-  return {events:ordered(page.events),gone:[...new Set(page.gone)].sort()}
+  const cancellations=page.cancellations??[]
+  check(Array.isArray(cancellations)&&cancellations.length===page.gone.length&&
+    new Set(page.gone).size===page.gone.length&&page.gone.every(id=>
+      cancellations.some(row=>confirmed(row,calendar,id))),'DELETION_PROOF')
+  return {events:ordered(page.events),gone:[...page.gone].sort(),cancellations}
 }
 
-const options=(p,s)=>({...p.scope,creator:p.pins.creator,gone:s.gone})
+const options=(p,s)=>({...p.scope,creator:p.pins.creator,calendar:p.pins.calendar,gone:s.gone,cancellations:s.cancellations})
 const identity=p=>sign(p.key,[p.pins,p.scope])
 function plan(p,db,s) {
   const result=project(db,s.events,options(p,s))
@@ -105,7 +109,7 @@ function plan(p,db,s) {
   }
   const effects=changes.map(({name,row,body,etag})=>({name,key:hash(row),body,etag}))
   const data={version:1,software,identity:identity(p),before:hash(db),after:hash(after),
-    calendarBefore:hash(s),kept:hash(rest),gone:s.gone,tasks,effects,remaining,releases,groups}
+    calendarBefore:hash({events:s.events,gone:s.gone}),kept:hash(rest),gone:s.gone,tasks,effects,remaining,releases,groups}
   const fingerprint=sign(p.key,data)
   return {...data,fingerprint}
 }
