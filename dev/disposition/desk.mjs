@@ -72,7 +72,7 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
       check(model,'Burg prüfen.')
       // Day rental. The final request still checks exact times and all material.
       const last=lastBookable(at),spans=[],winter=[],days=[]
-      const {roles}=links(db)
+      const {roles}=links(db,day(at))
       for(const o of loadOrders(db)) {
         if(!active(o) || o.model!==model) continue
         const {from,to}=interval(o)

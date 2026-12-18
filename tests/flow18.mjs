@@ -1,4 +1,4 @@
-import {legacyModule} from './legacy20.mjs'
+import {legacyOrder} from './legacy20.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
@@ -70,13 +70,24 @@ test('Sechs S2-Ablehnungen ohne Nebeneffekt, getrennte Prüfung der Eigenabsiche
     await run({action:'online',payload},'RESELECT')
     assert.deepEqual(await snapshot(),before)
   }
-  const old=await (await legacyModule('innodb/desk')).openInnoDesk({socket,now:()=>received})
-  const {order:{ref}}=await old.run({action:'online',payload:await sample('P',slot,[],options)})
-  await old.close()
-  await run({action:'plan',ref,slot,key:'plan',reason:'DEV',version:1})
-  await run({action:'confirm',ref,key:'confirm',version:2},'CONFLICT')
-  await run({action:'verify',ref,key:'proof',version:2,safety:true,site:'DEV',model:'P',reason:'DEV'})
-  assert.equal((await run({action:'confirm',ref,key:'confirm',version:3})).status,'booked')
+  const file=join(dirname(socket),'converted.db')
+  const {ref}=await legacyOrder(file,{action:'online',payload:await sample('P',slot,[],options)},12)
+  const fresh=await startLocal()
+  t.after(()=>fresh.close())
+  const db=await connection(fresh.socket)
+  try {await install(db);await importFixture(db,file)} finally {db.destroy()}
+  const migrated=await openInnoDesk({socket:fresh.socket,now:()=>received})
+  t.after(()=>migrated.close())
+  async function checkOld(cmd,code) {
+    const r=await migrated.run(cmd)
+    assert.equal(r.code,code,r.message)
+    assert.equal(r.ok,!code)
+    return r.order
+  }
+  await checkOld({action:'plan',ref,slot,key:'plan',reason:'DEV',version:1})
+  await checkOld({action:'confirm',ref,key:'confirm',version:2},'CONFLICT')
+  await checkOld({action:'verify',ref,key:'proof',version:2,safety:true,site:'DEV',model:'P',reason:'DEV'})
+  assert.equal((await checkOld({action:'confirm',ref,key:'confirm',version:3})).status,'booked')
 })
 
 test('Online · gescheiterte Umbuchung bewahrt Ursprung, Storno gibt genau einmal frei',async t=>{

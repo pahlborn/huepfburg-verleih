@@ -81,10 +81,22 @@ export function change(db,e,apply,legacy=false) {
   for(const x of s.inspections) put(db,'inspection',[e.id,id,e.part,day,x.result,x.due])
   link(db,e,s.articles.find(a=>a.id===id))
   save(db,s,id,day)
+  // Explicit field boundaries distinguish a later edit to the same value
+  // from a carried value on a day when another property changed.
+  const fields=kind==='edit'?Object.keys(e.fields):[kind,...e.locations&&kind!=='place'?['place']:[]]
+  if(e.equipment!==undefined||e.qty<0) fields.push('equipment')
+  const target=e.part??''
+  for(const key of fields) {
+    if(!db.prepare('SELECT 1 FROM lag_override WHERE article=? AND on_day=? AND target_id=? AND field_id=?').get(id,day,target,key))
+      put(db,'override',[id,day,target,key])
+  }
+  const pending=new Set(fields)
   const later=db.prepare('SELECT DISTINCT on_day FROM lag_master WHERE on_day>? ORDER BY on_day').all(day)
   for(const {on_day:d} of later) {
     const next=readValues(db,d)
     if(db.prepare('SELECT 1 FROM lag_master WHERE article=? AND on_day=?').get(id,d)) {
+      for(const row of db.prepare('SELECT field_id FROM lag_override WHERE article=? AND on_day=? AND target_id=?').all(id,d,target))
+        pending.delete(row.field_id)
       const old=before.parts.find(p=>p.id===e.part)
       const part=next.parts.find(p=>p.id===e.part)
       if(old&&part&&['out','correction'].includes(kind)) {
@@ -93,12 +105,13 @@ export function change(db,e,apply,legacy=false) {
         check(part.qty>=0&&Number.isSafeInteger(part.qty)&&(a.mode!=='single'||part.qty<=1)&&
           part.locations.reduce((n,x)=>n+x.qty,0)<=part.qty,'Rückdatierung verletzt einen späteren Bestand.')
         if(e.qty>0 && (!part.last||part.last<day)) part.needsCheck=true
-      } else {
+      } else if(pending.has(kind)||kind==='edit'&&pending.size) {
         check(!next.parts.some(p=>p.articleId===id && p.last>=d && (!e.part||e.part===p.id)),
           'Rückdatierung würde eine spätere Prüfung verändern.')
         check(['in','expected','inventory','place','state','edit'].includes(kind),
           'Spätere Änderung vor Rückdatierung prüfen.')
-        apply(next,e)
+        const patch=kind==='edit'?{...e,fields:Object.fromEntries(Object.entries(e.fields).filter(([key])=>pending.has(key)))}:e
+        apply(next,patch)
       }
       save(db,next,id,d)
     }

@@ -1,11 +1,11 @@
-import {legacyModule} from './legacy20.mjs'
+import {legacyOrder} from './legacy20.mjs'
 // #55 · packaged POST /api/bestellen through openDesk, no adapter shortcut.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {join,dirname} from 'node:path'
 import {openDesk} from '../dev/disposition/desk.mjs'
 import {sample} from '../dev/disposition/online.mjs'
 import {received,seed,slot} from '../dev/disposition/examples.mjs'
@@ -67,18 +67,28 @@ test('A04 · alte Eigenabsicherung bleibt geschützt, neuer Direktwunsch erforde
   const payload=await sample('P',slot,[],{surface:'hartflaeche',paymentMethod:'direct'})
   await run({action:'online',payload,slot},'RESELECT')
   assert.deepEqual(rows('test/orders/'),[])
-  const old=(await legacyModule('disposition/desk')).openDesk(path,{now:()=>received})
-  const {order}=await old.run({action:'online',payload,slot})
-  old.close()
+  const migrated=join(dirname(path),'converted.db')
+  const order=await legacyOrder(migrated,{action:'online',payload,slot})
+  const migratedDesk=openDesk(migrated,{now:()=>received})
+  t.after(()=>migratedDesk.close())
+  async function checkOld(cmd,code) {
+    const r=await migratedDesk.run(cmd)
+    assert.equal(r.code,code,r.message)
+    assert.equal(r.ok,!code)
+    return r
+  }
+
+  const db=new DatabaseSync(migrated,{readOnly:true})
+  t.after(()=>db.close())
   const {ref,version}=order
   assert.equal(order.safety.verified,false)
-  assert.equal(rows('dev/payment/').length,0)
-  await run({action:'confirm',key:'early',ref,version},'CONFLICT')
-  const proof=await run({action:'verify',safety:true,key:'inspect',ref,version,site:'DEV',model:'P',reason:'DEV-Beleg'})
+  assert.equal(db.prepare("SELECT * FROM booking_objects WHERE object_key GLOB 'dev/payment/*'").all().length,0)
+  await checkOld({action:'confirm',key:'early',ref,version},'CONFLICT')
+  const proof=await checkOld({action:'verify',safety:true,key:'inspect',ref,version,site:'DEV',model:'P',reason:'DEV-Beleg'})
   assert.equal(proof.order.safety.verified,true)
-  const done=await run({action:'confirm',key:'go',ref,version:proof.order.version})
+  const done=await checkOld({action:'confirm',key:'go',ref,version:proof.order.version})
   assert.equal(done.order.status,'booked')
-  assert.equal(rows('test/orders/')[0].status,'gebucht')
+  assert.equal(JSON.parse(db.prepare("SELECT body FROM booking_objects WHERE object_key GLOB 'test/orders/*'").get().body).status,'gebucht')
 })
 
 test('Ungeklärter Ballast bei Set 2 stoppt Auftrag, Bestandsbindung und Folgeaufträge',async t=>{

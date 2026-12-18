@@ -1,3 +1,4 @@
+import {convertLocal} from '../innodb/legacy-lag.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -355,8 +356,16 @@ test('J04-R1 · übermittelte Altfälligkeit ist kein Anker für den Sammelturnu
     .run(old.id,old.date,'owner',new Date().toISOString(),JSON.stringify(old))
   legacy.close()
   f.restart()
-  assert.equal(f.read().inspections.at(-1).due,'2030-01-01')
-  assert.throws(()=>f.db.write('owner',{...old,id:'another'}),/Fälligkeit/)
-  f.inspect('2028-03-01')
-  assert.equal(f.read().inspections.at(-1).due,'2030-01-01')
+  assert.equal(f.read().inspections.at(-1).due,'2029-01-01')
+  const src=new DatabaseSync(f.path,{readOnly:true}),target=new DatabaseSync(':memory:')
+  const result=convertLocal(src,target,[{article:'mat',role:''}])
+  src.close()
+  assert.deepEqual(result.exceptions,['legacy'])
+  const imported=openJournal(target,rights)
+  t.after(()=>imported.close())
+  assert.equal(imported.snapshot('2030-01-01').inspections.at(-1).due,'2030-01-01')
+  assert.throws(()=>imported.write('owner',{...old,id:'another'}),/Fälligkeit/)
+  const {due,...again}=old
+  imported.write('owner',{...again,date:'2028-03-01',id:'again'})
+  assert.equal(imported.snapshot('2031-01-01').inspections.at(-1).due,'2030-01-01')
 })

@@ -25,7 +25,7 @@ function setup(t,settings={}) {
 
 test('K01 · Dienst verwendet neue Stückliste und erhält explizite historische Auswahl',t=>{
   const {event,read,write}=setup(t)
-  write(...['M','P','C','mat','vest','wind','water'].map(id=>event(id,'article',{fields:fields(id)})))
+  write(...['M','P','C','mat','vest','wind','water'].map(id=>event(id,'article',{fields:{...fields(id,['mat','vest','water'].includes(id)?'bulk':'single'),...id!=='water'&&{bookingRole:id}}})))
   function lines(selection) {
     const {preview}=read('',{request:{ref:'Probe',selection}})
     return Object.fromEntries(preview.rows.map(row=>[row.id,row.gross]))

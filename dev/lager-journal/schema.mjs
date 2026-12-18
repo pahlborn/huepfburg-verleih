@@ -15,6 +15,7 @@ define('part','part:i article:i origin:i?','part',[article,'article,origin>part:
 define('master',`article:i on_day:d number_id:i label:t category:t unit_name:t tracking:c exchange_name:t?
   rent:n? deposit:n? target_qty:n? minimum_qty:n? known policy:c rule_days:n? months_n:n? uses_n:n? counter:c?
   fixed_cycle:n? allowed:n? custom_notice bulk_due:d?`,'article,on_day',[article],['on_day,number_id'],["tracking IN ('single','bulk')"])
+define('override','article:i on_day:d target_id:i field_id:c','article,on_day,target_id,field_id',[article])
 define('reminder','article:i on_day:d idx days_n','article,on_day,idx',[master])
 define('stock',`article:i on_day:d part:i idx qty bought:d inventory:i? condition_id:c planned_end:d? needs_check:n?
   last_day:d? result_id:c? due_day:d? used_n:n?`,'article,on_day,part',[master,part],['on_day,inventory'],['qty>=0'])
@@ -27,9 +28,10 @@ define('set','offer:c edition','offer,edition')
 define('role','purpose:c','purpose')
 define('component','model:c rev purpose:c offer:c? edition:n? qty','model,rev,purpose',
   ['model,rev>product','purpose>role','offer,edition>set'],[],['qty>0','(offer IS NULL)=(edition IS NULL)'])
-define('assignment','purpose:c article:i','purpose',['purpose>role',article],['article','purpose,article'])
-define('equipment','model:c rev slot_id:c purpose:c article:i part:i','model,rev,slot_id',
-  ['model,rev,purpose>component','purpose,article>assignment',part],['model,rev,part'])
+define('links','on_day:d','on_day')
+define('assignment','on_day:d purpose:c article:i','on_day,purpose',['on_day>links','purpose>role',article],['on_day,article','on_day,purpose,article'])
+define('equipment','on_day:d model:c rev slot_id:c purpose:c article:i part:i','on_day,model,rev,slot_id',
+  ['model,rev,purpose>component','on_day,purpose,article>assignment',part],['on_day,model,rev,part'])
 define('reservation','ref:i model:c rev start_ms end_ms enabled','ref',['ref>dis_orders','model,rev>product'],[],['end_ms>start_ms'])
 define('line','ref:i part:i article:i idx held issued returned checked cleared issued_ms:n? returned_ms:n?','ref,part',
   ['ref>reservation',part],['ref,idx'],['held>0','held>=issued','issued>=returned','returned>=checked','checked>=cleared','cleared>=0'])

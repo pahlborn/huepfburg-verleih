@@ -78,7 +78,7 @@ export function capacity(journal,orders,order,now) {
       }
     }
   }
-  return {free,options,checkTime,catalog:withCurrentBom(first.catalog),expected:current.scenario.expected}
+  return {free,options,checkTime,parts:Object.values(first.scenario.stock).flat(),catalog:withCurrentBom(first.catalog),expected:current.scenario.expected}
 }
 
 export function assign(o,cap,config,planFan) {

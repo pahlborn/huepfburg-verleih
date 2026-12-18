@@ -5,7 +5,7 @@ import {verifyLag} from './verify-lag.mjs'
 import {createHash} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 
-const layouts={
+export const layouts={
   booking_objects:'object_key body etag',
   hb_gate:'id version',
   events:'seq id effective actor recorded body',
@@ -36,7 +36,7 @@ function shape(table,col) {
   if(col==='etag'||col==='digest') return ['char',col==='etag'?36:64,'ascii_bin']
   return [col==='actor'||col==='recorded'?'text':'mediumtext',null,'utf8mb4_bin']
 }
-async function schema(c,partial=false) {
+export async function schema(c,partial=false) {
   const [cols]=await c.query(`SELECT t.TABLE_NAME AS tbl,t.ENGINE AS engine,
       c.COLUMN_NAME AS col,c.DATA_TYPE AS typ,c.CHARACTER_MAXIMUM_LENGTH AS len,
       c.COLLATION_NAME AS coll,c.IS_NULLABLE AS nullable,c.EXTRA AS extra,c.COLUMN_TYPE AS fullType

@@ -23,7 +23,7 @@ function blocked({slot,hold,wish},blocks,warn=true) {
 }
 
 export function openDispatch(path,{actor='dev',rights=['read','plan','handover','inspect','stock'],
-  now=Date.now,equipment}={}) {
+  now=Date.now}={}) {
   check(text(actor) && Array.isArray(rights),'Rolle prüfen.')
   const permissions=new Set(rights)
   const db=path?.dialect==='innodb' || path instanceof DatabaseSync?path:new DatabaseSync(path)
@@ -34,6 +34,7 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     CREATE TABLE IF NOT EXISTS dis_blocks(ref TEXT PRIMARY KEY,body TEXT NOT NULL);
 `)
   function process(c,at) {
+    const originalRequest=encode(c)
     const {action,ref,key}=c
     const grant=grants.get(action)
     check(permissions.has('read') && (!grant || permissions.has(grant)),'Keine Berechtigung.','DENIED')
@@ -49,7 +50,7 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     }
     const rows=table=>db.prepare('SELECT body FROM '+table+' ORDER BY ref').all().map(row=>JSON.parse(row.body))
     const orders=loadOrders(db),blocks=rows('dis_blocks')
-    const {roles,equipment:gear,components}=links(db)
+    const {roles,equipment:gear,components}=links(db,day(at))
     const devices=model=>gear.filter(g=>g.model===model)
     const alternatives=model=>devices(model).filter(g=>g.slot_id==='spare').map(g=>g.part)
     const getCap=o=>capacity(journal,orders,o,at)
@@ -64,8 +65,13 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
         free:Math.max(0,cap.options(roles.mat).reduce((sum,p)=>sum+p.free,0)-(active(o)?o.mats:0)),
         expected:cap.expected.filter(e=>e.articleId===roles.mat && e.qty>0)
           .map(e=>({...e,late:e.expectedAt<day(at)}))}
-      return {...o,alternatives:alternatives(o.model),conflict,mat,dueAt:o.status==='held'?o.clock.dueAt:null,
-        missingFan:o.kit && !o.fan?1:0,lines:o.lines.map(l=>presentLine(l,canIssue))}
+      const names=Object.fromEntries(cap.parts.map(p=>[p.id,p.inventory??p.id]))
+      const describe=l=>{
+        const a=cap.catalog.articles.find(x=>x.id===l.id)
+        return {...presentLine(l,canIssue),name:a?.name,inventory:names[l.part]??a?.number}
+      }
+      return {...o,alternativeNames:Object.fromEntries(alternatives(o.model).map(p=>[p,names[p]??p])),alternatives:alternatives(o.model),conflict,mat,dueAt:o.status==='held'?o.clock.dueAt:null,
+        missingFan:o.kit && !o.fan?1:0,lines:o.lines.map(describe)}
     }
     if (action==='list') return orders.map(o=>view(o))
     if (action==='history') return db.prepare('SELECT * FROM dis_log WHERE ref=? ORDER BY seq').all(ref)
@@ -78,8 +84,8 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     check(grant,'Aktion unbekannt.')
     function record(before,after,result) {
       db.prepare('INSERT INTO dis_log(ref,at,actor,request,before,after) VALUES (?,?,?,?,?,?)')
-        .run(ref,at,actor,encode(c),encode(before??null),encode(after))
-      db.prepare('INSERT INTO dis_keys VALUES (?,?,?,?)').run(key,actor,encode(c),encode(result))
+        .run(ref,at,actor,originalRequest,encode(before??null),encode(after))
+      db.prepare('INSERT INTO dis_keys VALUES (?,?,?,?)').run(key,actor,originalRequest,encode(result))
       return result
     }
     const restriction=blocks.find(b=>b.ref===ref)

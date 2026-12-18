@@ -95,7 +95,7 @@ test('HB22 · gepackter Adapter mit eigenem TLS-Server und getrennten Rollen', a
       ['SELECT, INSERT',['events','batch_members','dis_log','dis_keys','web_receipts']],
       ['SELECT, INSERT, UPDATE',['booking_objects','dis_orders','business','local_calendar','local_mail','local_reminders']],
       ['SELECT',['lag_product','lag_set','lag_role','lag_component']],
-      ['SELECT, INSERT',['lag_article','lag_part','lag_movement','lag_inspection']],
+      ['SELECT, INSERT',['lag_override','lag_links','lag_article','lag_part','lag_movement','lag_inspection']],
       ['SELECT, INSERT, UPDATE',['lag_reservation']],
       ['SELECT, INSERT, DELETE',['dis_blocks','lag_assignment','lag_equipment','lag_stock','lag_master','lag_line','lag_place','lag_expected','lag_reminder']]
     ]) for(const table of tables)

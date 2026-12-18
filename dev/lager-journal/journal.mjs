@@ -56,7 +56,7 @@ function master({articles,bulkDue},a,e,parts) {
   Object.assign(a,next)
 }
 
-function apply(s,e) {
+export function apply(s,e) {
   const {kind,articleId:id,part,qty}=e
   const a=s.articles.find(x=>x.id===id)
   const parts=s.parts.filter(p=>p.articleId===id)
@@ -240,7 +240,7 @@ export function openJournal(path,rights={}) {
     },
     snapshot(asOf) {
       const s=readValues(db,date(asOf),true)
-      const catalog=attach(db,s,{...structuredClone(reference),articles:s.articles})
+      const catalog=attach(db,s,asOf,{...structuredClone(reference),articles:s.articles})
       const stock=Object.fromEntries([...s.known].map(id=>[id,[]]))
       const locations=[]
       for (const {articleId,locations:places,...p} of s.parts) {

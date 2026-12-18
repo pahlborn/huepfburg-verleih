@@ -22,7 +22,7 @@ export function onlineCommand(order,plan,times) {
     'Untergrund oder Wunschzeit ungeklärt.')
   const wish=requested({date:s.date,endDate:s.endDate,timeSlot,delivery:s.fulfilment==='delivery'},times)
   const slot=plan==null?null:appointment(wish,plan)
-  check(!offers.includes('S2'),'Set 2 nur als unverbindliche Anfrage.','BOM')
+  check(!offers.includes('S2'),'Bedarf ungeklärt · Set 2 nur als unverbindliche Anfrage.','BOM')
   return {action:'reserve',ref:reference,key:'online-hold/'+reference,
     model,slot,wish,...offers.includes('S1') && {fullSet:true},kit:true,surface,timeSlot,
     noise:offers.includes('noise'),reason:'DEV · Onlineanfrage'}
