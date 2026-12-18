@@ -11,7 +11,18 @@ export async function verifyLag(c) {
     k.REFERENCED_TABLE_NAME AS target,k.REFERENCED_COLUMN_NAME AS dest,r.DELETE_RULE AS del,r.UPDATE_RULE AS upd
     FROM information_schema.KEY_COLUMN_USAGE k JOIN information_schema.REFERENTIAL_CONSTRAINTS r
     USING(CONSTRAINT_SCHEMA,CONSTRAINT_NAME,TABLE_NAME) WHERE k.TABLE_SCHEMA=DATABASE() ORDER BY k.ORDINAL_POSITION`)
-  const [checks]=await c.query("SELECT TABLE_NAME AS tbl FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA=DATABASE() AND CONSTRAINT_TYPE='CHECK'")
+  const [[{version}]]=await c.query('SELECT VERSION() AS version')
+  const maria=/mariadb/i.test(version)
+  const [checks]=await c.query(`SELECT t.TABLE_NAME AS tbl,c.CHECK_CLAUSE AS expr,
+    ${maria?"'YES'":"t.ENFORCED"} AS enforced
+    FROM information_schema.TABLE_CONSTRAINTS t JOIN information_schema.CHECK_CONSTRAINTS c
+    ON t.CONSTRAINT_SCHEMA=c.CONSTRAINT_SCHEMA AND t.CONSTRAINT_NAME=c.CONSTRAINT_NAME
+    ${maria?'AND t.TABLE_NAME=c.TABLE_NAME':''}
+    WHERE t.TABLE_SCHEMA=DATABASE() AND t.CONSTRAINT_TYPE='CHECK'`)
+  // These rules contain only individual comparisons, IN lists and a single OR.
+  const norm=s=>s.replaceAll('`','').replaceAll("_utf8mb4","").replaceAll("\\'","'")
+    .replace(/'[^']*'|[^']+/g,x=>x.startsWith("'")?x:x.toLowerCase().replace(/[\s()]/g,''))
+  const signatures=rules=>JSON.stringify(rules.map(norm).sort())
   for(const [table,{fields,pk,relations,unique,checks:rules}] of Object.entries(layout)) {
     const rows=columns.filter(r=>r.tbl===table)
     const indexes=keys.filter(r=>r.tbl===table&&!Number(r.n))
@@ -31,6 +42,7 @@ export async function verifyLag(c) {
       uniques.sort().join('|')!==[pk,...unique].sort().join('|')||
       fks.some(r=>![r.del,r.upd].every(v=>['RESTRICT','NO ACTION'].includes(v)))||
       links.sort().join(';')!==relations.map(s=>foreign(s).join('|')).sort().join(';')||
-      checks.filter(r=>r.tbl===table).length!==rules.length) throw Error('Schema abweichend: '+table)
+      checks.some(r=>r.tbl===table&&r.enforced!=='YES')||
+      signatures(checks.filter(r=>r.tbl===table).map(r=>r.expr))!==signatures(rules)) throw Error('Schema abweichend: '+table)
   }
 }

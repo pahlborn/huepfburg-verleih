@@ -64,9 +64,11 @@ function stage(db,events,records,mapping) {
     const matches=mapping.filter(x=>x.article===a.id)
     check(matches.length===1 && typeof matches[0].role==='string','Artikelzuordnung ungeklärt.')
     const {role,equipment=[]}=matches[0]
+    check(Array.isArray(equipment)&&new Set(equipment.map(x=>x.part)).size===equipment.length&&
+      equipment.every(x=>Array.isArray(x.slots)&&x.slots.length),'Einzelzuordnung doppelt oder unklar.')
     link(db,{date:result.days[0],kind:'edit',fields:{bookingRole:role}},a)
     for(const {part,slots} of equipment) {
-      check(s.parts.some(p=>p.articleId===a.id&&p.id===part),'Fremdes Einzelstück.')
+      check(s.parts.some(p=>p.articleId===a.id&&p.id===part&&p.qty>0),'Fremdes oder ausgebuchtes Einzelstück.')
       link(db,{date:result.days[0],kind:'inventory',part,equipment:slots},a)
     }
   }

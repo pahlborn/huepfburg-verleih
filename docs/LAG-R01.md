@@ -1,12 +1,12 @@
 # LAG-R01 · Relationales Lager · 18.12.2026
 
-[Auftrag #72](https://github.com/pahlborn/huepfburg-verleih/issues/72) · DEV a4236b9 · #39, #46, #50, #73. Peter hat die klassische relationale Speicherung freigegeben. Dieses Modell beschreibt den Sollstand vor der Implementierung.
+[Auftrag #72](https://github.com/pahlborn/huepfburg-verleih/issues/72) · DEV a4236b9 · #39, #46, #50, #73. Peter hat die klassische relationale Speicherung freigegeben. Die erste Fassung dokumentierte das Zielmodell vor der Implementierung. Diese Fassung enthält auch die Mehrfachzuordnung.
 
 ## Ausgangsfall und Machbarkeit
 
 B03-A-01 reproduzieren auf leerer Kopie. Im Vermieterbereich unter eigenen Nummern Mini-Zirkus, Tasche, Gebläse, fünf Matten, zwei Westen und einen Windmesser erfassen, prüfen und neu starten. Alle sechs Positionen sind frei, der Termindienst antwortet 200 mit leerer Tagesliste. Die Kundenbestellung scheitert mit 400 INVALID. Das Formular erzeugt UUIDs, die Stückliste erwartet z. B. M und mat und die Disposition bag-M und fan-2. Ein erfolgreicher Test mit vorbereiteten Kennungen belegt diesen Weg nicht.
 
-Umsetzbar im vorhandenen Transaktionsrahmen. Die Prüfregeln aus journal und inspection, die Zeitfenster und Kapazitätsprüfung sowie die Pflegeoberfläche bleiben. SQL liefert den gültigen Stand direkt. Das bisherige replay entfällt aus dem Betrieb. Die bisherige Bestellreferenz bleibt die Verbindung zur Buchung. Die Zuordnung wird ausdrücklich erfasst, ohne Nummernzwang oder Namensvergleich. Bedienvorlage siehe [#72](https://github.com/pahlborn/huepfburg-verleih/issues/72#issuecomment-7848561867).
+Umsetzbar im vorhandenen Transaktionsrahmen. Die Prüfregeln aus journal und inspection, die Zeitfenster und Kapazitätsprüfung sowie die Pflegeoberfläche bleiben. SQL liefert den gültigen Stand direkt. Das bisherige replay entfällt aus dem Betrieb. Die bisherige Bestellreferenz bleibt die Verbindung zur Buchung. Die Zuordnung wird ausdrücklich erfasst, ohne Nummernzwang oder Namensvergleich. Die Pflege verwendet den Abschnitt „Sets und Burgen“ im Artikeldialog und die Auswahl der Burgen am Einzelstück.
 
 ## Beziehungen und Schlüssel
 
@@ -20,6 +20,10 @@ erDiagram
   lag_links ||--o{ lag_assignment : gilt_ab
   lag_assignment ||--o{ lag_equipment : zugeordnet
   lag_article ||--|{ lag_master : hat
+  lag_master ||--o{ lag_set_use : zugeordnet
+  lag_master ||--o{ lag_product_use : zugeordnet
+  lag_set ||--o{ lag_set_use : umfasst
+  lag_product ||--o{ lag_product_use : umfasst
   lag_master ||--o{ lag_reminder : erinnert
   lag_article ||--o{ lag_part : besitzt
   lag_part ||--|{ lag_stock : hat
@@ -49,6 +53,7 @@ Die neuen Relationen verwenden Fremdschlüssel mit Löschschutz. Die bestehende 
 |---|---|
 | lag_article, lag_part | Artikel-ID bzw. Positions-ID aus Anlage und Zugang. Teil gehört dauerhaft zu einem Artikel. Eindeutiges Paar Artikel und Teil, Ursprung bei Teilung. |
 | lag_master | Artikel und Gültigkeitstag. Freie Nummer eindeutig im gültigen Stand, Name, Art, Einheit, Einzel/Menge, Austauschgruppe, Miete, Kaution, Soll, Minimum aus Pflege. Bestand bekannt erst mit Zugang oder Nullbestätigung. Prüfart unbekannt, prüffrei oder Regel mit Tagen/Monaten, Nutzungsgrenze und Zählweise, festem Turnus und Zulassung. Gemeinsame Fälligkeit aus erfolgreicher Mengenprüfung. |
+| lag_set_use, lag_product_use | Zusätzliche Lagerzuordnungen je Artikelstammfassung und Set bzw. Modell. Zielversion per Fremdschlüssel, positive Menge, Zweck und Kennzeichen „Nur kompatibel“ aus der Mehrfachauswahl. Diese Angaben ändern keine freigegebene Stückliste. |
 | lag_reminder | Stammfassung und laufende Nummer, Tage aus Prüfregel. Fehlende Liste nutzt Standard, leere Liste deaktiviert. |
 | lag_stock | Stammfassung und Teil. Bestand aus Zugang, Abgang, Korrektur oder Teilung ab null, einzeln höchstens eins. Inventarnummer eindeutig im gültigen Stand. Einkauf, Zustand, Reparaturende aus Pflege, Kontrollbedarf, letzte Prüfung, Ergebnis, Fälligkeit und Nutzung aus Prüfung und Rücklauf. |
 | lag_place, lag_expected | Positionsfassung und laufende Nummer mit Standort, Platz und Menge aus Verteilung bis zur Gesamtmenge. Stammfassung und Ankündigungs-ID mit Meldetag, Liefertermin und offener Menge nach Teilzugängen. |
@@ -203,6 +208,32 @@ PRIMARY KEY(model,rev)) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8
 CREATE TABLE IF NOT EXISTS lag_set (offer VARBINARY(32) NOT NULL,
 edition BIGINT NOT NULL,
 PRIMARY KEY(offer,edition)) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS lag_set_use (article VARBINARY(1024) NOT NULL,
+on_day CHAR(10) NOT NULL,
+offer VARBINARY(32) NOT NULL,
+edition BIGINT NOT NULL,
+qty BIGINT NOT NULL,
+description TEXT NOT NULL,
+compatible BIGINT NOT NULL,
+PRIMARY KEY(article,on_day,offer),
+FOREIGN KEY(article,on_day) REFERENCES lag_master(article,on_day),
+FOREIGN KEY(offer,edition) REFERENCES lag_set(offer,edition),
+CHECK(qty>0),
+CHECK(compatible IN (0,1))) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS lag_product_use (article VARBINARY(1024) NOT NULL,
+on_day CHAR(10) NOT NULL,
+model VARBINARY(32) NOT NULL,
+rev BIGINT NOT NULL,
+qty BIGINT NOT NULL,
+description TEXT NOT NULL,
+compatible BIGINT NOT NULL,
+PRIMARY KEY(article,on_day,model),
+FOREIGN KEY(article,on_day) REFERENCES lag_master(article,on_day),
+FOREIGN KEY(model,rev) REFERENCES lag_product(model,rev),
+CHECK(qty>0),
+CHECK(compatible IN (0,1))) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
 
 CREATE TABLE IF NOT EXISTS lag_role (purpose VARBINARY(32) NOT NULL,
 PRIMARY KEY(purpose)) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;

@@ -11,7 +11,7 @@ export function link(db,e,a) {
   const previous=boundary(db,d)
   const {roles,equipment}=links(db,d)
   const role=Object.keys(roles).find(k=>roles[k]===a.id)
-  const release=e.qty<0 && equipment.some(x=>x.part===e.part)
+  const release=['out','correction'].includes(e.kind)&&e.qty<0 && equipment.some(x=>x.part===e.part)
   if(e.fields?.bookingRole===undefined && !release && e.equipment===undefined) {
     if(role) check(a.mode===(['mat','vest','noise'].includes(role)?'bulk':'single'),'Bestandsführung prüfen.')
     return
@@ -43,14 +43,14 @@ function assign(db,e,a,d) {
       check(!db.prepare('SELECT 1 FROM lag_equipment WHERE on_day=? AND article=?').get(d,a.id),'Zuerst die Zuordnung der Einzelstücke lösen.')
       if(current) db.prepare('DELETE FROM lag_assignment WHERE on_day=? AND article=?').run(d,a.id)
       if(role!=='') {
-        check(typeof role==='string' && db.prepare('SELECT 1 FROM lag_role WHERE purpose=?').get(role),'Buchungsrolle prüfen.')
-        check(!db.prepare('SELECT 1 FROM lag_assignment WHERE on_day=? AND purpose=?').get(d,role),'Buchungsrolle bereits vergeben.')
+        check(typeof role==='string' && db.prepare('SELECT 1 FROM lag_role WHERE purpose=?').get(role),'Verwendungszweck prüfen.')
+        check(!db.prepare('SELECT 1 FROM lag_assignment WHERE on_day=? AND purpose=?').get(d,role),'Verwendungszweck bereits vergeben.')
         db.prepare('INSERT INTO lag_assignment VALUES (?,?,?)').run(d,role,a.id)
       }
     }
   }
   const purpose=db.prepare('SELECT purpose FROM lag_assignment WHERE on_day=? AND article=?').get(d,a.id)?.purpose
-  if(purpose) check(a.mode===(['mat','vest','noise'].includes(purpose)?'bulk':'single'),'Bestandsführung passt nicht zur Buchungsrolle.')
+  if(purpose) check(a.mode===(['mat','vest','noise'].includes(purpose)?'bulk':'single'),'Bestandsführung passt nicht zum Verwendungszweck.')
   if(e.equipment===undefined) return
   check(['in','out','inventory','correction'].includes(e.kind)&&Array.isArray(e.equipment)&&['bag','fan'].includes(purpose),
     'Zuordnung erfordert Tasche oder Gebläse.')

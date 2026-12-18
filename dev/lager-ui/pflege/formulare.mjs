@@ -32,7 +32,7 @@ function ruleFields(rule){
 
 export const titles={
   new:'Artikel anlegen', edit:'Artikel bearbeiten', move:'Bewegung erfassen',
-  inventory:'Inventarnummer ändern', location:'Lagerplätze ändern', split:'Teilmenge abtrennen',
+  inventory:'Inventarnummer und Zuordnung ändern', location:'Lagerplätze ändern', split:'Teilmenge abtrennen',
   state:'Zustand ändern', inspection:'Prüfung erfassen', use:'Nutzung erfassen',
   zero:'Nullbestand bestätigen', expected:'Zugang ankündigen'
 }
@@ -41,6 +41,26 @@ export function formular(kind,ctx,root){
   const {parts=[],locations=[],asOf,articleId}=ctx
   const article=ctx.article??{}
   const single=article.mode==='single'
+  const models={M:'Mini-Zirkus',P:'Partyburg',C:'Clown Standard'}
+  const purposes={'':'Keine Zuordnung',M:'Mini-Zirkus · Hüpfburg',P:'Partyburg · Hüpfburg',C:'Clown Standard · Hüpfburg',
+    bag:'Transporttasche',fan:'Gebläse',mat:'Set 1 · Fallschutzmatten',vest:'Set 1 · Warnwesten',wind:'Set 1 · Windmesser',noise:'Schallschutz'}
+  const targets=Object.entries({S1:'Set 1',S2:'Set 2 · nur Anfrage',noise:'Schallschutz',...models})
+  function memberships(){
+    return group('Weitere Zuordnungen im Lager',
+      hint('Mehrfachauswahl für die Lagerpflege. Diese Angaben ändern die reservierten Mengen der Stückliste nicht.')+
+      targets.map(([id,label])=>{
+        const old=article.assignments?.find(x=>x.id===id)
+        return '<div class="lf-all">'+check('use-'+id,label,!!old)+
+          '<div class="lf-grid" data-use="'+id+'">'+number('amount-'+id,'Menge',old?.qty??'')+
+          field('purpose-'+id,'Zweck',old?.purpose??'','text','maxlength="255"')+
+          check('compatible-'+id,'Nur kompatibel',old?.compatibleOnly)+'</div></div>'
+      }).join(''))
+  }
+  const accessories=['bag','fan'].includes(article.bookingRole)
+  const choices=accessories?Object.entries(models).flatMap(([key,name])=>[
+    [key+'-'+article.bookingRole,name],...(article.bookingRole==='fan'&&key!=='M'?[[key+'-spare',name+' · Ersatz']]:[])
+  ]):[]
+  const equipment=accessories?'<div class="lf-all" data-equipment>'+group('Passende Burgen',choices.map(([k,label])=>check(k,label,false)).join(''))+'</div>':''
   const position=p=>p.inventory||'Teilmenge '+(parts.indexOf(p)+1)
   const options=Object.fromEntries(parts.map(p=>[p.id,position(p)+' · '+p.qty+' '+article.unit]))
   const pick=select('part',single?'Einzelstück':'Teilmenge',options)
@@ -59,7 +79,10 @@ export function formular(kind,ctx,root){
       return field('name','Bezeichnung',article.name)+field('number','Artikelnummer',article.number)+
         field('kind','Artikelart',article.kind??'Zubehör')+field('unit','Mengeneinheit',article.unit??'Stück')+
         select('mode','Bestandsführung',{bulk:'Menge',single:'Einzelstücke'},article.mode)+when+
-        group('Planwerte · optional',number('target','Sollbestand',article.target)+number('minimum','Mindestbestand',article.minimum)+
+        group('Sets und Burgen',select('bookingRole','Bestand für Buchungen',purposes,article.bookingRole)+
+          hint('Set 1 enthält je nach Burg 5 oder 6 Matten, 2 Warnwesten und 1 Windmesser. Set 2 enthält Set 1 und ist nur auf Anfrage erhältlich.')+
+          hint('Bei Taschen und Gebläsen wählst du die passenden Burgen je Einzelstück beim Zugang oder über die Inventarnummer.'))+
+        memberships()+group('Planwerte · optional',number('target','Sollbestand',article.target)+number('minimum','Mindestbestand',article.minimum)+
           hint('Planwerte ändern den Bestand nicht. Lass den Mindestbestand leer, wenn du keine Warnung möchtest.'))+
         group('Preise · optional',price('rentCents','Mietpreis in €')+price('depositCents','Kaution in €'))+
         ruleFields(article.inspection)+(creating?hint('Erfasse den ersten Zugang nach dem Anlegen als eigene Bewegung.'):'')
@@ -69,12 +92,12 @@ export function formular(kind,ctx,root){
     if(kind==='move'){
       const order=pending.length?select('expectedId','Angekündigter Zugang',{'':'Ohne Ankündigung',...Object.fromEntries(
         pending.map(e=>[e.id,anzeigen(e.expectedAt)+' · '+e.qty+' '+article.unit]))}):''
-      return select('movement','Bewegungsart',parts.length?movements:{in:'Zugang'})+when+pick+inventory+amount+reason+
+      return select('movement','Bewegungsart',parts.length?movements:{in:'Zugang'})+when+pick+inventory+equipment+amount+reason+
         day('bought','Einkauf · optional')+order+places+'<p data-hint></p>'+distribution
     }
     if(kind==='state') return pick+when+select('state','Technischer Zustand',states)+reason+
       day('plannedEnd','Geplantes Reparaturende · optional')+hint('Nach der Reparatur erst den Zustand ändern und anschließend die Kontrolle erfassen.')
-    if(kind==='inventory') return pick+inventory+when
+    if(kind==='inventory') return pick+inventory+equipment+when
     if(kind==='location') return pick+when+distribution
     if(kind==='split') return pick+when+amount+group('Lagerplatz für die neue Teilmenge · optional',places)+distribution
     if(kind==='inspection') return (single?pick:hint('Die gemeinsame Prüfung betrifft die funktionsfähigen Teilmengen.'))+
@@ -124,6 +147,7 @@ export function formular(kind,ctx,root){
         input('mode').disabled=true
         input('unit').readOnly=!!parts.length
       }
+      for(const [id] of targets) root.querySelector('[data-use="'+id+'"]').hidden=!checked('use-'+id)
       root.querySelector('[data-policy]').hidden=val('policy')!=='rule'
       const timed=val('interval')!=='none'
       const one=val('mode')==='single'
@@ -138,7 +162,10 @@ export function formular(kind,ctx,root){
       root.querySelector('[data-limits]').hidden=!(timed&&one&&checked('hasUses'))
     }
     if(!key||key==='part'){
-      if(kind==='inventory') input('inventory').value=part().inventory
+      if(kind==='inventory'){
+        input('inventory').value=part().inventory
+        for(const [k] of choices) input(k).checked=part().equipment?.includes(k)??false
+      }
       if(kind==='state'){
         input('state').value=part().state
         input('plannedEnd').value=part().plannedEnd??''
@@ -151,6 +178,7 @@ export function formular(kind,ctx,root){
       const correction=val('movement')==='correction'
       show('part',!adding&&!extraLot())
       show('inventory',single&&adding)
+      if(accessories) root.querySelector('[data-equipment]').hidden=!adding
       for(const k of ['bought','expectedId']) show(k,adding)
       for(const k of ['site','place']) show(k,adding||extraLot())
       root.querySelector('[data-hint]').textContent=correction?
@@ -239,11 +267,38 @@ export function formular(kind,ctx,root){
     const summary=[]
     const add=(k,v)=>summary.push([k,String(v)])
     add('Datum',anzeigen(event.date))
+    function assignPiece(previous=[]){
+      if(!accessories) return
+      const selected=choices.filter(([k])=>checked(k))
+      if(selected.length!==previous.length||selected.some(([k])=>!previous.includes(k)))
+        event.equipment=selected.map(([k])=>k)
+      add('Passende Burgen',selected.map(([,label])=>label).join(', ')||'Keine Zuordnung')
+    }
     if(!creating) add('Artikel',article.number+' · '+article.name)
     const describePlaces=(key,items)=>add(key,items.map(l=>l.qty+' × '+l.site+' · '+l.place).join(', ')||'Kein Platz zugeordnet')
     if(creating||kind==='edit'){
       const fields={name:required('name'),number:required('number'),kind:required('kind'),unit:required('unit'),
         mode:val('mode'),target:plan('target'),minimum:plan('minimum'),rentCents:price('rentCents'),depositCents:price('depositCents')}
+      const role=val('bookingRole')
+      if(role!==(article.bookingRole??'')) fields.bookingRole=role
+      if(role){
+        const bulk=['mat','vest','noise'].includes(role)
+        if(bulk!==(fields.mode==='bulk')) fail('mode',bulk?'Bitte Menge wählen.':'Bitte Einzelstücke wählen.')
+      }
+      add('Bestand für Buchungen',purposes[role])
+      const assignments=[]
+      for(const [id,label] of targets){
+        if(!checked('use-'+id)) continue
+        const qty=integer('amount-'+id),purpose=required('purpose-'+id),compatibleOnly=checked('compatible-'+id)
+        assignments.push({type:Object.hasOwn(models,id)?'model':'set',id,qty,purpose,compatibleOnly})
+        add(label,qty+' × '+purpose+(compatibleOnly?' · Nur kompatibel':''))
+      }
+      const old=article.assignments??[]
+      if(old.length!==assignments.length||assignments.some(x=>!old.some(y=>y.id===x.id&&y.qty===x.qty&&
+          y.purpose===x.purpose&&y.compatibleOnly===x.compatibleOnly))) {
+        fields.assignments=assignments
+        for(const y of old) if(!assignments.some(x=>x.id===y.id)) add('Zuordnung entfernen',targets.find(([id])=>id===y.id)[1])
+      }
       const rule=inspection()
       if((creating||signature()!==initialRule)&&rule!==undefined) fields.inspection=rule
       if(!creating) for(const k of Object.keys(fields)){
@@ -295,6 +350,7 @@ export function formular(kind,ctx,root){
           if(single){
             event.inventory=required('inventory')
             add('Inventarnummer',event.inventory)
+            assignPiece()
           }
           if(val('expectedId')){
             event.expectedId=val('expectedId')
@@ -314,6 +370,7 @@ export function formular(kind,ctx,root){
       } else if(kind==='inventory'){
         event.number=required('inventory')
         add('Neue Inventarnummer',event.number)
+        assignPiece(p.equipment)
       } else if(kind==='state'){
         event.state=required('state')
         event.reason=required('reason')

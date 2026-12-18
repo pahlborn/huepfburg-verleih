@@ -123,8 +123,20 @@ export function overview(view,controls=''){
   const focus=spotlight(rows)
   const needs=rows.filter(r=>r.need!=null&&r.need!==0).map(r=>esc(r.article.name)+' · '+(r.need??'ungeklärt'))
   const issues=data.preview.issues.map(esc)
+  const {roles,equipment}=data.catalog
+  const gaps=[]
+  if(roles){
+    for(const [key,name] of Object.entries({M:'Mini-Zirkus',P:'Partyburg',C:'Clown Standard'})){
+      if(!roles[key]) gaps.push(name)
+      else for(const [slot,label] of [['bag','Tasche'],['fan','Gebläse']])
+        if(!equipment.some(x=>x.model===key&&x.slot_id===slot)) gaps.push(name+' · '+label)
+    }
+    for(const [key,name] of Object.entries({mat:'Matten',vest:'Warnwesten',wind:'Windmesser',noise:'Schallschutz'}))
+      if(!roles[key]) gaps.push(name)
+  }
   return `<div class="home-top"><h1>Lagerverwaltung</h1>${rows.length?formButton('new',true):''}</div>
     ${period(data.scenario)}
+    ${rows.length&&gaps.length?`<details class="pflege-note" data-gaps><summary>Offene Zuordnungen für Buchungen (${gaps.length})</summary><p>${gaps.join(' · ')}</p></details>`:''}
     ${rows.length?`${controls}
     ${needs.length||issues.length?`<div class="pflege-note" role="status"><b>Bedarf</b> · ${needs.join(' / ')} ${issues.join(' · ')}</div>`:''}
     ${focus?focusCard(focus,data.scenario,data.catalog.articles):''}

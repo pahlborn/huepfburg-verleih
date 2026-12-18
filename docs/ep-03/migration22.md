@@ -70,7 +70,7 @@ Nach der Migration das Migrationskonto aus dem Anwendungskontext entfernen. Der 
 | `lag_product`, `lag_set`, `lag_role`, `lag_component` | keine |
 | `lag_article`, `lag_part`, `lag_override`, `lag_links`, `lag_movement`, `lag_inspection` | `INSERT` |
 | `lag_reservation` | `INSERT`, `UPDATE` |
-| `dis_blocks`, `lag_assignment`, `lag_equipment`, `lag_master`, `lag_stock`, `lag_place`, `lag_reminder`, `lag_expected`, `lag_line` | `INSERT`, `DELETE` |
+| `dis_blocks`, `lag_set_use`, `lag_product_use`, `lag_assignment`, `lag_equipment`, `lag_master`, `lag_stock`, `lag_place`, `lag_reminder`, `lag_expected`, `lag_line` | `INSERT`, `DELETE` |
 
 Keine Schema-, Administrations- oder Vergaberechte für die Anwendung. Bei unvollständigem Schema, fehlender Zertifikatsprüfung oder fehlerhaftem Gate bleibt der Dienst gesperrt.
 
@@ -105,7 +105,7 @@ Diesen Speicher auch für Mailer, Webhooks, Statusabfragen und Hintergrundläufe
 
 B ermittelt actor und rights ausschließlich aus der geschützten Sitzung. read ist erforderlich. plan, handover, stock und inspect gezielt vergeben. Zeitverwaltung separat autorisieren. Fehlerabbildung für HTTP ist DENIED/FORBIDDEN 403, INVALID 400, NOT_FOUND 404, KEY/VERSION/CONFLICT/BOM 409 und BUSY/STORAGE/UNKNOWN 503. Bei ungewissem Commit den Stand mit der ursprünglichen Referenz abgleichen. Keine neue Kennung und keine ungeprüfte Wiederholung.
 
-Für den Anfangsbestand eigene Artikelnummern und Inventarnummern verwenden. Die explizite Buchungsrolle stellt die Beziehung zum Angebot her. Tasche und Gebläse benötigen zusätzlich eine Zuordnung des jeweiligen Einzelstücks. Ein gemeinsames Gebläse kann mehreren Modellen dienen. Vor der ersten Buchung die tatsächlich verfügbaren Komponenten und Prüfungen mit dem [Datenmodell](../LAG-R01.md) abgleichen. Der manuelle Ersteinrichtungsweg ist bis zur vollständigen Oberflächenprüfung gesperrt.
+Für den Anfangsbestand eigene Artikelnummern und Inventarnummern verwenden. Unter „Sets und Burgen“ den Bestand für Buchungen auswählen. Weitere Zuordnungen mit Menge und Zweck dienen der Lagerpflege und ändern keine Reservierung. Tasche und Gebläse benötigen zusätzlich eine Zuordnung des jeweiligen Einzelstücks. Ein gemeinsames Gebläse kann mehreren Modellen dienen. Vor der ersten Buchung die tatsächlich verfügbaren Komponenten und Prüfungen mit dem [Datenmodell](../LAG-R01.md) abgleichen. Nur in isoliertem DEV prüfen. Vor einer Umstellung ist die separate Freigabe erforderlich.
 
 ## Grenzen der Nachweise
 

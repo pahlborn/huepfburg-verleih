@@ -25,6 +25,11 @@ define('movement','id:i article:i part:i on_day:d kind:c qty reason:t','id',[par
 define('inspection','id:i article:i part:i? on_day:d result_id:c due_day:d?','id',[article,part,'id>events'])
 define('product','model:c rev','model,rev')
 define('set','offer:c edition','offer,edition')
+for(const [target,key] of [['set','edition'],['product','rev']]){
+  const code=target==='set'?'offer':'model'
+  define(target+'_use','article:i on_day:d '+code+':c '+key+' qty description:t compatible',
+    'article,on_day,'+code,[master,code+','+key+'>'+target],[],['qty>0','compatible IN (0,1)'])
+}
 define('role','purpose:c','purpose')
 define('component','model:c rev purpose:c offer:c? edition:n? qty','model,rev,purpose',
   ['model,rev>product','purpose>role','offer,edition>set'],[],['qty>0','(offer IS NULL)=(edition IS NULL)'])

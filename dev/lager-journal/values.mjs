@@ -27,6 +27,14 @@ export function readValues(db,day,history=false) {
     if(r.bulk_due) s.bulkDue.set(a.id,r.bulk_due)
     s.articles.push(a)
   }
+  for(const table of ['set_use','product_use']){
+    for(const r of current(db,table,day)){
+      const a=s.articles.find(x=>x.id===r.article)
+      a.assignments??=[]
+      a.assignments.push({type:r.offer?'set':'model',id:r.offer??r.model,qty:r.qty,
+        purpose:r.description,compatibleOnly:!!r.compatible})
+    }
+  }
   for(const r of current(db,'reminder',day)) s.articles.find(a=>a.id===r.article).inspection.reminders.push(r.days_n)
   const origins=new Map(db.prepare('SELECT part,origin FROM lag_part WHERE origin IS NOT NULL').all().map(r=>[r.part,r.origin]))
   for(const r of current(db,'stock',day)) {
@@ -51,11 +59,15 @@ function save(db,s,id,day) {
   const a=s.articles.find(a=>a.id===id)
   const rule=a.inspection
   const parts=s.parts.filter(p=>p.articleId===id)
-  for(const table of ['place','stock','reminder','expected','master'])
+  for(const table of ['set_use','product_use','place','stock','reminder','expected','master'])
     db.prepare('DELETE FROM lag_'+table+' WHERE article=? AND on_day=?').run(id,day)
   put(db,'master',[id,day,a.number,a.name,a.kind,a.unit,a.mode,a.exchangeGroup,a.rentCents,a.depositCents,a.target,a.minimum,
     Number(s.known.has(id)),rule===undefined?'unknown':rule===null?'free':'rule',rule?.days,rule?.months,rule?.uses,rule?.count,
     bit(rule?.fixed),bit(rule?.fixedAllowed),Number(!!rule?.reminders),s.bulkDue.get(id)])
+  for(const x of a.assignments??[]){
+    const set=x.type==='set'
+    put(db,set?'set_use':'product_use',[id,day,x.id,set?1:3,x.qty,x.purpose,bit(x.compatibleOnly)])
+  }
   rule?.reminders?.forEach((days,i)=>put(db,'reminder',[id,day,i,days]))
   for(const [idx,p] of parts.entries()) {
     put(db,'stock',[id,day,p.id,idx,p.qty,p.bought,p.inventory,p.state,p.plannedEnd,bit(p.needsCheck),p.last,p.result,p.due,p.uses])
@@ -71,6 +83,11 @@ export function change(db,e,apply,legacy=false) {
   if(kind==='split'||(e.qty<0&&['out','correction'].includes(kind)))
     if(db.prepare('SELECT 1 FROM lag_line WHERE part=? AND issued>cleared LIMIT 1').get(e.part))
       throw Object.assign(Error('Offene Ausgabe zuerst zurücknehmen und freigeben.'),{code:'CONFLICT'})
+  if(e.qty<0&&['out','correction'].includes(kind))
+    check(!db.prepare(`SELECT 1 FROM lag_equipment q JOIN lag_override o
+      ON o.article=q.article AND o.target_id=q.part AND o.on_day=q.on_day AND o.field_id='equipment'
+      WHERE q.article=? AND q.part=? AND q.on_day>? LIMIT 1`).get(id,e.part,day),
+      'Spätere Einzelzuordnung vor Rückdatierung prüfen.')
   const s=readValues(db,day)
   const before=structuredClone(s)
   apply(s,e)

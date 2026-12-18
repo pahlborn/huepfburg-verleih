@@ -29,8 +29,21 @@ function place(p,locations) {
 function master({articles,bulkDue},a,e,parts) {
   const f=e.fields
   check(f && typeof f==='object' && Object.keys(f).every(k=>
-    ['bookingRole','number','name','mode','unit','kind','inspection','rentCents','depositCents','exchangeGroup','target','minimum'].includes(k)),
+    ['assignments','bookingRole','number','name','mode','unit','kind','inspection','rentCents','depositCents','exchangeGroup','target','minimum'].includes(k)),
     'Unbekanntes oder fehlendes Stammdatenfeld.')
+  if(f.assignments!==undefined){
+    const used=new Set()
+    check(Array.isArray(f.assignments),'Zuordnungen prüfen.')
+    for(const entry of f.assignments){
+      check(entry && typeof entry==='object' &&
+        Object.keys(entry).every(k=>['type','id','qty','purpose','compatibleOnly'].includes(k)) &&
+        (entry.type==='set'?['S1','S2','noise'].includes(entry.id):entry.type==='model'&&['M','P','C'].includes(entry.id)) &&
+        units(entry.qty)&&text(entry.purpose)&&entry.purpose.length<=255&&typeof entry.compatibleOnly==='boolean',
+        'Zuordnung, Menge und Zweck prüfen.')
+      check(!used.has(entry.id),'Doppelte Zuordnung.')
+      used.add(entry.id)
+    }
+  }
   const next={...a,...f,id:e.articleId}
   check([next.number,next.name,next.unit,next.kind].every(text) && ['bulk','single'].includes(next.mode),
     'Artikelnummer, Name, Einheit, Artikelart und Bestandsführung prüfen.')
@@ -188,6 +201,7 @@ export function openJournal(path,rights={}) {
         for (const input of inputs) {
           const body=JSON.stringify(input)
           const e=JSON.parse(body)
+          if(e.equipment!==undefined) check(['inventory','in'].includes(e.kind)&&acl.get(actor)?.has('catalog'),'Keine Schreibberechtigung für Zuordnungen.')
           check(grants.has(e.kind) && acl.get(actor)?.has(grants.get(e.kind)),'Keine Schreibberechtigung für diesen Bereich.')
           check(text(e.id) && !ids.has(e.id) && text(e.articleId) && !Object.hasOwn(Object.prototype,e.articleId),
             'Ungültige Meldungs- oder Artikel-ID.')
