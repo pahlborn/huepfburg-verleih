@@ -17,7 +17,7 @@ Die sieben getrennten Ed25519-Prüfschlüssel in `keys` sind ein DEV-Vertragsvor
 | identity | Vollständige Zielzuordnung, Konfigurationsdigest, Betriebsart, Kalenderrolle und Metadatensicht. Der Kern prüft die tatsächliche DB-Verbindung zusätzlich. |
 | permit | Freigabe-ID, Ablauf, Modus, Plan, Ziel, Umfang und bei Eingriffen der konkrete Rückspielbeleg. Bei Wiederaufnahme dieselbe Freigabe-ID und Sperre mit neuem Modusbeleg. |
 | pause | Geschlossener Eingang, gestoppter Zeitgeber, gesperrte Wiederholung, leere Arbeitslisten sowie übereinstimmende Journal- und Quittungsdigests für Zahlung, Versand und Erinnerungen. |
-| calendar und ownership | Durchgängige Seitenfolge desselben Stands und unabhängige Herkunft je Ereignisdigest. Keine Ableitung aus Titel oder Datum. Nur bestätigtes cancelled oder 410 für die passende ID. Vor Entfernung erneuter Gesamtvergleich, danach bedingter Zugriff ohne Benachrichtigung und Kontrolle durch den Kern. |
+| calendar und ownership | Durchgängige Seitenfolge desselben Stands und unabhängige Herkunft je Ereignisdigest. Keine Ableitung aus Titel oder Datum. Nur ein bestätigtes cancelled mit HTTP 200 für genau diese Kalender- und Ereignis-ID. 410 bleibt ungeklärt. Vor Entfernung erneuter Gesamtvergleich, danach bedingter Zugriff ohne Benachrichtigung und Kontrolle durch den Kern. |
 | restore | Gesondertes Rückspielziel, Belegkennung und identische Digests für Original und Rücklesung von DB und Kalender. Der Kern vergleicht den Erstbeleg mit dem tatsächlichen Ausgangsstand. |
 | customer | Vor Eingriff vollständige Messreihe und unabhängige Prognose aus der Rückspielprobe. Nach Commit erneute Istprüfung mit aktuellem Kalenderdigest und DB-Digest über die geöffnete Verbindung. Pro Miettag zählen blockierende Aufträge, Dispositionen, manuelle Sperren und externe Belegungen. Nur vier Nullwerte ergeben frei. |
 
@@ -26,3 +26,11 @@ Die privaten Quellen verantworten vollständige Bestandsabfragen, die Normalisie
 ## DEV-Prüfung
 
 Mit der lokalen MariaDB und dem vorbereiteten Treiberpaket gemäß Projektanleitung nur `node --test tests/operator26.mjs` ausführen. Die isolierte Instanz wird verworfen. Die Prüfung umfasst Vorschau, Sperren vor Änderung, Abbruch nach Laufanlage, Drift trotz gleichem ETag, Wiederaufnahme und erneute Kontrolle. Sie bestätigt keine externe Installation, Freigabe oder Wiederherstellung.
+
+## I04-R1 · Herkunft und Aufhebung
+
+Der [Kernvertrag](reset26.md) beschreibt die Pflichtmatrix. Die signierte Quelle `ownership` muss zusätzlich zum aktuellen Ereignisbestand die unabhängig ermittelte historische Zuordnung `history` des ursprünglichen Auftrags über alle Phasen stabil belegen. Ohne Ausnahme ist die Zuordnung leer. Die Quelle `permit` bindet den freigegebenen Umfang einschließlich dieser Belege. Ein Beleg, der nur aus dem Fehlen einer Zeile erzeugt wurde, ist unzulässig.
+
+Bei Fremdterminen enthält die signierte Zeile `origin="foreign"`, den Digest des vollständigen Rohereignisses, die fremde Reservierungsangabe unverändert in `ref` (sonst null) und den Digest `receipt` eines unabhängigen Herkunftsnachweises. Dieselbe Belegkennung muss im genehmigten Umfang stehen. Der Kern vergleicht den Digest einschließlich der hinzugefügten Herkunft. Das Kalenderdoppel simuliert diese Grenze mit zwei Schlüsseln. Die Unabhängigkeit realer Quellen ist damit nicht geprüft.
+
+Die signierte Kalenderseite liefert in `deleted` je aufgehobenem Ereignis exakt `{calendar,id,http:200,status:"cancelled"}` nach Prüfung der konkreten Ressource. Der Adapter übergibt die positiven Belege als `cancellations` und daraus die IDs als `gone`. Der Rückspielvergleich behält die normalisierte Form mit Ereignissen und IDs. Bei unklarer Antwort stoppt auch die Wiederaufnahme.

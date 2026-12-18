@@ -59,3 +59,26 @@ Die Laufdatei speichert verschlüsselte, verkettete Zustände mit Zuordnung und 
 - Bei unklarem Fortschritt dieselbe Laufdatei, Software, Zuordnung und denselben Schlüssel verwenden. Bestätigte Termine werden übersprungen. Nur ein noch unverändert beobachteter Termin darf nach Abgleich erneut bedingt bearbeitet werden. Fehlende oder beschädigte Nachweise, Drift oder ungeklärte Löschung erfordern manuelle Klärung bei geschlossener Buchung.
 - Beim Rückspielen auf ein getrenntes Ziel jede Buchung gegen den tatsächlich wiederhergestellten Kalender prüfen. Bei neuer ID den alten Plan verwerfen. Vor einer neuen Freigabe muss der Datenbankmarker bereits separat bestätigt zur neuen ID passen. Zusätzlich `restored[ref]={old,current,verified:true}` im neuen Umfang belegen. Die alte ID muss bestätigt aufgehoben oder nachweislich manuell belegt sein. Ein dort liegender manueller Termin bleibt unverändert. Keine automatische Rücksicherung und keine Kalenderanlage durch dieses Kommando.
 - Die Laufdatei schützt keine anderen Systeme vor einem Rückspielen. Nach neueren Änderungen zuerst Zahlungen, Rückmeldungen, Versand, Sperren, Lager und Kalender nachführen. Das Nachholen oder erneute Versenden externer Wirkungen ist ausgeschlossen.
+
+## I04-R1 · Pflichtmatrix für beide Schemata
+
+Gültig für Onlineaufträge. Die Schlüssel entstehen bei der ursprünglichen Einreichung. Zahlung, spätere Statuswechsel und die Überführung ins Lager erzeugen fehlende Einreichungsbelege nicht neu.
+
+| Nachgewiesener Erzeugungsweg | Unterstützter Zustand | Sperre | Route |
+| --- | --- | --- | --- |
+| [Aktuelle TEST-Neuanlage](../../worker/service.js#L249-L282) mit holdVersion 2, seit 2fa9d22 | reserviert, gebucht, aufgehoben oder ausstehend mit belegtem 409 | je Auftrag | je Auftrag |
+| [Frühere V2-Neuanlage](https://github.com/pahlborn/huepfburg-verleih/blob/afd82b3/worker/service.js#L171-L207) mit Einzelbeleg | dieselben vier Zustände ohne spätere Review- oder Dispositionsmerkmale im Auftrag | je Auftrag | keine |
+| [Vor V2](https://github.com/pahlborn/huepfburg-verleih/blob/022f18d/worker/service.js#L92-L104) ohne holdVersion mit Einzelbeleg | reserviert, gebucht oder aufgehoben, ohne spätere Review- oder Dispositionsmerkmale im Auftrag | leere Burgsperre bleibt erhalten | keine |
+| Unbelegte Ausnahme, unbekannte Variante, offene Verarbeitung oder Anfrage | alle | gesperrt | gesperrt |
+
+Die [Sperre](../../worker/service.js#L114-L127) steht unter `submission-lock/test/orders/<owner>` mit Inhalt `{}`. [Die Route](../../worker/inquiry.js#L26-L33) steht unter `test/routes/<owner>` mit dem vom Writer serialisierten Inhalt `{"kind":"order"}`. Der Stamm ist der vollständige Schlüssel der Bestellung hinter `test/orders/`. Die Datenbank erzwingt eindeutige Schlüssel. Eine Zusammenlegung lässt mindestens einen Pflichtschlüssel fehlen. Umgekehrt müssen alle vorgefundenen Auftragsschlüssel auf vorhandene Bestellungen zeigen. Zwei bytegleiche leere Inhalte haben keine eigene Identität. Eine bloße Vertauschung solcher Inhalte ohne jede beobachtbare Änderung ist technisch nicht feststellbar. Widersprechende Referenzen oder Owner-Angaben sperren.
+
+Vor dem [Routenschritt](https://github.com/pahlborn/huepfburg-verleih/blob/2fa9d22/worker/service.js) gab es bereits [Auftragssperren](https://github.com/pahlborn/huepfburg-verleih/blob/da05beb/worker/service.js#L94-L106). Der [ältere Writer](https://github.com/pahlborn/huepfburg-verleih/blob/022f18d/worker/service.js#L153-L184) nutzte `submission-lock/<slug>`. Bei Altzahlungen muss die Zahlungs-ID ohne Versuchsschlüssel zusätzlich unabhängig belegt sein. Ein ausstehender Auftrag vor dem Sperrversuch bleibt gesperrt. Der Nachweis eines abgeschlossenen Konflikts ist erforderlich.
+
+Für jede historische Ausnahme muss `scope.history[ref]` den vollständigen Quellcommit der Tabellenzeile, `owner`, `order` als SHA-256 der von inspect gelieferten Bestellzeile samt ETag sowie `receipt` als SHA-256 des unabhängigen Herkunftsbelegs enthalten. Das Feld für den Commit heißt `source`. Keine Ableitung aus dem aktuellen Schema oder einem fehlenden Schlüssel.
+
+Für jedes Fremdereignis verlangt `scope.foreign[id]` den SHA-256-Digest `digest` des vollständigen normalisierten Ereignisses und `receipt` gemäß [Betreibervertrag](operator26.md). Der [Sollkatalog](../../tests/reset82/vectors.json) enthält für abc02 die Angabe not-owned ohne unabhängigen Herkunftsnachweis. Dieses Beispiel allein bleibt gesperrt. Die getrennte Positivprobe behält das private Merkmal und ergänzt einen Herkunftsnachweis. Eine Kollision mit eigener ID, Marker, Referenz oder Eigentümerschlüssel sperrt den Plan.
+
+Für aufgehobene Aufträge ist die deterministische Marker-ID zwingend. Für jede ID in `gone` ist ein eigener, eindeutiger Beleg in `cancellations` erforderlich. Ein fehlender Listentreffer, ein lokaler Status, 404, 410 oder gone allein erlauben keine Änderung. Kein Löschversuch und keine Ersatzzuteilung für historische Marker.
+
+Prüfung nach dem Worker-Bau mit `node --test tests/reset26.mjs tests/operator26.mjs` unter Node 24 und 26 in isolierter MariaDB. Die zusätzlichen Fälle prüfen beide Datenmodelle, leere und verwechselte Bindungen, den Erhalt der Fremddaten und Wiederaufnahme nach externer Teilwirkung. Der unabhängige Sollkatalog bleibt unverändert.

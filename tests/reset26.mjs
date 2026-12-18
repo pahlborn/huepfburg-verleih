@@ -80,7 +80,7 @@ async function setup(t,schema='bucket') {
   }
   await put(c,'test/holds/'+slug,{version:2,entries:holds})
   for(const [i,summary] of ['[MINI] GESPERRT','Hüpfburg-Winterferien','[ALLE] GESPERRT'].entries())
-    events.push({calendar,id:'manual'+i,origin:i?'manual':'foreign',summary,status:'confirmed',
+    events.push({calendar,id:'manual'+i,origin:i?'manual':'foreign',creator:{email:'other@example.invalid'},summary,status:'confirmed',
       start:{date:date(2+i)},end:{date:date(3+i)}})
   if(schema==='warehouse') {
     Object.assign(options,{conflicts:scope.conflicts})
@@ -101,10 +101,12 @@ async function setup(t,schema='bucket') {
       assert.equal(block.ok,true)
     } finally {await service.close()}
   }
+  const foreign=events.find(e=>e.origin==='foreign')
+  scope.foreign={[foreign.id]:{digest:hash(foreign),receipt:hash('external record')}}
   const port={
     async snapshot(requested) {
       assert.equal(requested,calendar)
-      return structuredClone({complete:true,calendar,events,gone})
+      return structuredClone({complete:true,calendar,events,gone,cancellations:gone.map(id=>({calendar,id,http:200,status:'cancelled'}))})
     },
     async remove(requested,key,headers) {
       assert.equal(requested,calendar)
@@ -391,7 +393,8 @@ test('026 · second event fails before effect, journal survives process exit and
     export default {pins,scope,path,key:Buffer.from(secret,'hex'),control:async()=>observed,
       connect:()=>connection(pins.socket),recovery:async()=>proof,
       calendar:{
-        snapshot:async calendar=>({...current(),complete:true,calendar}),
+        snapshot:async calendar=>({...current(),complete:true,calendar,
+          cancellations:current().gone.map(id=>({calendar,id,http:200,status:'cancelled'}))}),
         async remove(calendar,id,options) {
           const s=current()
           if(s.removed.length===1&&process.argv[2]==='execute') process.exit(77)
@@ -476,6 +479,8 @@ test('026 · mixed checkout and conflict history, incomplete calendar evidence r
       p.scope.expected.push({slug,date:date(i),available:true})
     }
     await put(c,'test/orders/'+owner,o)
+    await put(c,'submission-lock/test/orders/'+owner,{})
+    await put(c,'test/routes/'+owner,{kind:'order'})
     p.scope.refs.push(reference)
   }
   await c.execute('UPDATE booking_objects SET body=? WHERE object_key=?',[JSON.stringify(holds),'test/holds/'+slug])
@@ -540,4 +545,140 @@ test('026 · stale scope, drifted calendar, missing proof and pause lost between
   p.calendar.remove=remove
   assert.equal((await run(p,'resume',fingerprint)).status,'checked')
   assert.equal(new Set(calls).size,2)
+})
+
+for(const schema of ['bucket','warehouse']) test('I04-R1 · '+schema+' · ownership, required keys and history',async t=>{
+  const {p,c,backup,calls,events,orders,proof,gone}=await setup(t,schema)
+  const {fingerprint}=await run(p)
+  const blocked=async code=>{
+    const before=await inspect(c,schema)
+    const snapshot=structuredClone(events)
+    for(const mode of ['preview','execute']) await assert.rejects(run(p,mode,fingerprint),{resetCode:code})
+    assert.deepEqual(await inspect(c,schema),before)
+    assert.deepEqual(events,snapshot)
+    assert.deepEqual(calls,[])
+    assert.ok(!existsSync(p.path))
+  }
+  const drop=k=>c.execute('DELETE FROM booking_objects WHERE object_key=?',[k])
+  const replace=(k,v)=>c.execute('UPDATE booking_objects SET body=? WHERE object_key=?',[JSON.stringify(v),k])
+  const row=k=>backup.booking_objects.find(x=>x.object_key===k)
+  const restore=async k=>{
+    const {body,etag}=row(k)
+    await drop(k)
+    await c.execute('INSERT INTO booking_objects VALUES (?,?,?)',[k,body,etag])
+  }
+  for(const [prefix,missing,invalid,field] of [
+    ['submission-lock/test/orders/','LEASE_REQUIRED','LEASE','lock'],
+    ['test/routes/','ROUTE_REQUIRED','ROUTE','route']
+  ]) {
+    for(const [i,o] of orders.entries()) await t.test(missing+' '+o.status,async()=>{
+      const k=prefix+hash('owner'+i)
+      await drop(k) // collapse onto another existing owner's primary key
+      await blocked(missing)
+      await restore(k)
+    })
+    await t.test(invalid+' · reverse and swapped claims',async()=>{
+      const key=prefix+hash('owner0')
+      await replace(key,{kind:'order',owner:hash('owner1')})
+      await blocked(invalid)
+      await restore(key)
+      for(const i of [0,1]) await replace('test/orders/'+hash('owner'+i),{...orders[i],[field]:hash('owner'+(1-i))})
+      await blocked('BINDING')
+      for(const i of [0,1]) await restore('test/orders/'+hash('owner'+i))
+      const orphan=prefix+hash('orphan')
+      await put(c,orphan,field==='lock'?{}:{kind:'order'})
+      await blocked('ORPHAN')
+      await drop(orphan)
+    })
+  }
+  await t.test('H · positive cancellation for the exact resource only',async()=>{
+    const marker='google-events/'+orders[2].reference
+    await drop(marker)
+    await blocked('DELETION_PROOF')
+    await restore(marker)
+    const read=p.calendar.snapshot
+    for(const patch of [null,{http:410,status:'gone'},{http:404},{http:410},{status:'gone'},
+      {calendar:'other'},{id:'other'},{status:'local'},{http:200,status:'cancelled',fallback:true}]) {
+      p.calendar.snapshot=async cal=>{
+        const s=await read(cal)
+        if(patch) Object.assign(s.cancellations[0],patch)
+        else delete s.cancellations
+        return s
+      }
+      await blocked('DELETION_PROOF')
+    }
+    p.calendar.snapshot=read
+  })
+  const foreign=events.find(e=>e.origin==='foreign')
+  const original=JSON.parse(readFileSync(new URL('./reset82/vectors.json',import.meta.url))).seed.protected.foreign
+  Object.assign(foreign,{id:original.id,extendedProperties:original.extendedProperties})
+  const attest=()=>{p.scope.foreign={[foreign.id]:{digest:hash(foreign),receipt:hash('separate record')}}}
+  await t.test('B01 · original without evidence and contradictory evidence',async()=>{
+    delete p.scope.foreign
+    await blocked('FOREIGN_PROOF')
+    for(const value of [orders[0].reference,orders[1].reference.toLowerCase(),gone[0],hash('owner2')]) {
+      foreign.extendedProperties.private.reservation=value
+      attest()
+      await blocked('FOREIGN_PROOF')
+    }
+    foreign.extendedProperties.private.reservation='not-owned'
+    foreign.id=gone[0]
+    attest()
+    await blocked('CALENDAR')
+    foreign.id=original.id
+    attest()
+  })
+  const owner=hash('owner2'),ref=orders[2].reference,key='test/orders/'+owner
+  const route='test/routes/'+owner,lease='submission-lock/test/orders/'+owner
+  const source='afd82b3e7cd676a40d8823a0c8284eee547651e3'
+  await t.test('K02 · row-specific evidence, no route, lease mandatory',async()=>{
+    const evidence={source,owner,order:hash(row(key)),receipt:hash('source record')}
+    p.scope.history={[ref]:evidence}
+    await blocked('ROUTE_REQUIRED')
+    await drop(route)
+    for(const patch of [{owner:hash('owner0')},{order:hash('other')},{receipt:null},{source:'unknown'}]) {
+      p.scope.history[ref]={...evidence,...patch}
+      await blocked('SOURCE')
+    }
+    p.scope.history[ref]=evidence
+    await drop(lease)
+    await blocked('LEASE_REQUIRED')
+    await restore(lease)
+    assert.equal((await run(p)).status,'preview')
+  })
+  await t.test('pre-V2 · slug lease, source and payment record required',async()=>{
+    const legacy={...orders[2]}
+    delete legacy.holdVersion
+    await replace(key,legacy)
+    await drop(lease)
+    const attempt='test/attempt/'+ref
+    await drop(attempt)
+    const k02=p.scope.history[ref]
+    delete p.scope.history
+    await blocked('SOURCE')
+    p.scope.history={[ref]:{...k02,source:'022f18d1309b5c27e988c5a826084ffdd3e4c4b3',
+      order:hash({...row(key),body:JSON.stringify(legacy)})}}
+    await blocked('PAYMENT_LINK')
+    p.scope.legacyPayments={[ref]:legacy.payment.id}
+    await drop('submission-lock/'+slug)
+    await blocked('LEGACY_LEASE')
+    await restore('submission-lock/'+slug)
+    assert.equal((await run(p)).status,'preview')
+    delete p.scope.legacyPayments
+    p.scope.history[ref]=k02
+    for(const k of [key,lease,attempt]) await restore(k)
+  })
+  const saved=structuredClone(foreign)
+  proof.identity=createHmac('sha256',p.key).update(JSON.stringify([p.pins,p.scope])).digest('hex')
+  proof.database=hash(await inspect(c,schema))
+  proof.calendar=hash({events:[...events].sort((a,b)=>a.id<b.id?-1:1),gone:[...gone].sort()})
+  const plan=await run(p)
+  const remove=p.calendar.remove
+  p.calendar.remove=async(...args)=>{await remove(...args);throw Error('interrupted')}
+  await assert.rejects(run(p,'execute',plan.fingerprint),/interrupted/)
+  assert.equal(hash(await inspect(c,schema)),proof.database)
+  p.calendar.remove=remove
+  assert.equal((await run(p,'resume',plan.fingerprint)).status,'checked')
+  assert.deepEqual(calls,orders.slice(0,2).map(o=>id(o.reference)))
+  assert.deepEqual(events.find(e=>e.id===original.id),saved)
 })

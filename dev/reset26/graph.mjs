@@ -157,6 +157,31 @@ function warehouse(db,orders,owned,keep) {
   keep(db.hb_gate[0],'control')
 }
 
+// Exceptions require an independently attested source row bound to this owner.
+const preV2='022f18d1309b5c27e988c5a826084ffdd3e4c4b3'
+const beforeRoutes='afd82b3e7cd676a40d8823a0c8284eee547651e3'
+function bindings(records,scope,ref,o,owner) {
+  const historical=scope.history?.[ref]
+  const lock='submission-lock/test/orders/'+owner,route='test/routes/'+owner
+  if(historical!==undefined) {
+    check(historical?.source===(o.holdVersion===2?beforeRoutes:preV2)&&
+      historical.owner===owner&&historical.order===hash(records.get('test/orders/'+owner))&&
+      digest(historical.receipt)&&!o.disposition&&!o.review&&
+      (o.holdVersion===2||o.status!=='ausstehend'),'SOURCE')
+  }
+  check(o.holdVersion===2||historical,'SOURCE')
+  check((o.lock===undefined||o.lock===owner)&&(o.route===undefined||o.route===owner),'BINDING')
+  if(o.holdVersion===2) check(records.has(lock),'LEASE_REQUIRED')
+  else check(!records.has(lock)&&o.lock===undefined&&
+    records.get('submission-lock/'+o.s.slug)?.body==='{}','LEGACY_LEASE')
+  check(historical?!records.has(route)&&o.route===undefined:records.has(route),'ROUTE_REQUIRED')
+}
+
+export function confirmed(row,calendar,id) {
+  return typeof id==='string'&&id.length>0&&typeof calendar==='string'&&calendar.length>0&&
+    same(row,{calendar,id,http:200,status:'cancelled'})
+}
+
 export function analyze(db,events,scope) {
   const orders=new Map(),owners=new Map(),payments=new Map(),claims=new Map(),calendar=new Map()
   const records=new Map(db.booking_objects.map(r=>[r.object_key,r]))
@@ -211,13 +236,16 @@ export function analyze(db,events,scope) {
     }
   }
   for(const [ref,{o,owner,active}] of orders) {
+    bindings(records,scope,ref,o,owner)
     const claim=claims.get(ref),marker=read('google-events/'+ref)
+    check(o.status!=='aufgehoben'||marker,'DELETION_PROOF')
     check(active?claim?.slug===o.s.slug&&claim.e.date===o.s.date&&claim.e.endDate===o.s.endDate&&marker:
       !claim,'HOLD_LINK')
     if(o.payment) {
       const id=o.payment.id,attempt=read('test/attempt/'+ref)
       check(parse(read('test/mollie/'+id)??'null')===owner&&parse(read('test/checkout/'+owner)??'null')?.id===id&&
-        (attempt?parse(attempt)===owner:scope.legacyPayments?.[ref]===id&&o.holdVersion===undefined),'PAYMENT_LINK')
+        (o.holdVersion===2?attempt&&parse(attempt)===owner&&scope.legacyPayments?.[ref]===undefined:
+          !records.has('test/attempt/'+ref)&&scope.legacyPayments?.[ref]===id),'PAYMENT_LINK')
     } else check(!o.paymentDone&&!o.checkoutStartedAt&&o.status!=='gebucht','OPEN_PAYMENT')
     if(o.status==='ausstehend') {
       const proof=scope.conflicts?.[ref]
@@ -240,7 +268,7 @@ export function analyze(db,events,scope) {
       keep(row,'master')
       continue
     }
-    if(k==='submission-lock/mini-zirkus'||k==='test/payment-queue'||k.startsWith('test/calendar-conflicts/')) {
+    if((k.startsWith('submission-lock/')&&codes.has(k.slice(16)))||k==='test/payment-queue'||k.startsWith('test/calendar-conflicts/')) {
       check(k.startsWith('submission-')?body==='{}':body==='[]'&&
         (k==='test/payment-queue'||codes.has(k.slice('test/calendar-conflicts/'.length))),'PENDING_QUEUE')
       keep(row,'control')
@@ -268,7 +296,7 @@ export function analyze(db,events,scope) {
       check(calendar.get(body)===ref,'CALENDAR_MARKER')
     } else if(k.startsWith('test/routes/')) {
       ref=owners.get(k.slice(12))
-      check(same(parse(body),{kind:'order'}),'ROUTE')
+      check(body===JSON.stringify({kind:'order'}),'ROUTE')
     } else if(k.startsWith('smtp/')||k.startsWith('mail/')) {
       ref=k.slice(5,46)
       check(k[46]==='-'&&/^(eingang|vermieter|bezahlt-kunde|bezahlt-vermieter|absage|einladung-\d+|review-[a-z0-9-]+)$/.test(k.slice(47))&&(k.startsWith('smtp/')?parse(body)==='zum Versand angenommen':
@@ -278,12 +306,28 @@ export function analyze(db,events,scope) {
   }
   if(db.hb_gate) warehouse(db,orders,owned,keep)
   const actions=new Map(),seen=new Set(),manual=new Set()
+  const externalIds=Object.keys(scope.foreign??{})
+  check(externalIds.every(id=>events.some(e=>e.id===id&&e.origin==='foreign')),'FOREIGN_PROOF')
+  const localIds=new Set([...calendar.keys(),...[...orders.keys()].map(eventKey)])
+  const cancelled=id=>scope.gone.includes(id)&&
+    scope.cancellations?.some(row=>confirmed(row,scope.calendar,id))
   for(const event of events) {
     check(event.id&&!seen.has(event.id),'DUPLICATE_EVENT')
     seen.add(event.id)
     const ref=event.extendedProperties?.private?.reservation
-    if(!ref) {
-      check(['manual','foreign'].includes(event.origin)&&!event.extendedProperties?.private?.reviewStage&&
+    if(event.origin==='foreign') {
+      const evidence=scope.foreign?.[event.id],email=event.creator?.email
+      const raw=JSON.stringify(event).toLowerCase()
+      check(evidence?.digest===hash(event)&&digest(evidence.receipt)&&
+        event.calendar===scope.calendar&&typeof email==='string'&&email.trim()===email&&email.length>0&&
+        email.toLowerCase()!==scope.creator.toLowerCase()&&!event.extendedProperties?.private?.reviewStage&&
+        (ref===undefined||typeof ref==='string'&&ref.trim().length>0)&&
+        !raw.match(refPattern)&&![...localIds].some(id=>raw.includes(id.toLowerCase()))&&
+        ![...owners.keys()].some(owner=>raw.includes(owner)),'FOREIGN_PROOF')
+      continue
+    }
+    if(ref===undefined) {
+      check(event.origin==='manual'&&event.creator?.email?.toLowerCase()!==scope.creator.toLowerCase()&&!event.extendedProperties?.private?.reviewStage&&
         !calendar.has(event.id),'UNOWNED_EVENT')
       const previous=[...orders.keys()].find(r=>eventKey(r)===event.id)
       if(previous) {
@@ -314,9 +358,9 @@ export function analyze(db,events,scope) {
     const id=read('google-events/'+ref)
     if(a.active) {
       check(actions.has(ref),'MISSING_EVENT')
-      if(actions.get(ref).id!==eventKey(ref)) check(scope.gone.includes(eventKey(ref))||manual.has(eventKey(ref)),'RESTORE_OLD_ID')
+      if(actions.get(ref).id!==eventKey(ref)) check(cancelled(eventKey(ref))||manual.has(eventKey(ref)),'RESTORE_OLD_ID')
     }
-    else if(id) check(id===eventKey(ref)&&scope.gone.includes(id)&&!seen.has(id),'DELETION_PROOF')
+    else if(id) check(id===eventKey(ref)&&cancelled(id)&&!seen.has(id),'DELETION_PROOF')
   }
   return {orders,classes,refs,holds,actions}
 }

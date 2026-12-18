@@ -1,7 +1,7 @@
 import {randomUUID,verify,createHmac} from 'node:crypto'
 import {run} from '../reset26/run.mjs'
 import {inspect} from '../reset26/database.mjs'
-import {hash,check} from '../reset26/graph.mjs'
+import {hash,check,confirmed} from '../reset26/graph.mjs'
 
 const roles=['identity','permit','pause','calendar','ownership','restore','customer']
 const present=x=>typeof x==='string'&&x.trim().length>0
@@ -40,12 +40,13 @@ function customer(rows,expected) {
   })
 }
 
-async function calendarView(get,calendar,creator) {
+async function calendarView(get,calendar,creator,scope) {
   const {pages,revision}=await get('calendar')
   const proof=await get('ownership')
   check(present(revision)&&proof.revision===revision&&proof.calendar===calendar&&
     Array.isArray(pages)&&pages.length>0&&Array.isArray(proof.entries),'SNAPSHOT')
-  const events=[],gone=[],tokens=new Set()
+  check(equal(proof.history??{},scope.history??{}),'HISTORY')
+  const events=[],gone=[],cancellations=[],tokens=new Set()
   let cursor=null
   for(const page of pages) {
     check(page.revision===revision&&page.calendar===calendar&&page.cursor===cursor&&
@@ -61,19 +62,23 @@ async function calendarView(get,calendar,creator) {
         present(event.start?.date??event.start?.dateTime)&&present(event.end?.date??event.end?.dateTime)&&
         !Object.hasOwn(event,'origin'),'EVENT')
       const ref=event.extendedProperties?.private?.reservation
-      check(ref?row.origin==='application'&&event.creator.email===creator&&row.ref===ref:
-        ['manual','foreign'].includes(row.origin)&&event.creator.email!==creator&&row.ref===null,'ORIGIN')
+      if(row.origin==='foreign') {
+        const receipt=scope.foreign?.[event.id]?.receipt
+        check(digest(receipt)&&row.receipt===receipt&&row.ref===(ref??null)&&
+          event.creator.email.toLowerCase()!==creator.toLowerCase(),'ORIGIN')
+      } else check(ref?row.origin==='application'&&event.creator.email===creator&&row.ref===ref:
+        ref===undefined&&row.origin==='manual'&&event.creator.email.toLowerCase()!==creator.toLowerCase()&&row.ref===null,'ORIGIN')
       events.push({...event,origin:row.origin})
     }
     for(const row of page.deleted) {
-      check(row.calendar===calendar&&present(row.id)&&
-        ((row.http===410&&row.status==='gone')||(row.http===200&&row.status==='cancelled')),'DELETION')
+      check(confirmed(row,calendar,row.id),'DELETION')
+      cancellations.push(row)
       gone.push(row.id)
     }
   }
   check(cursor===null&&proof.entries.length===events.length&&
     unique([...events.map(e=>e.id),...gone]),'INCOMPLETE')
-  return {events:events.sort(order),gone:gone.sort()}
+  return {events:events.sort(order),gone:gone.sort(),cancellations}
 }
 
 // The caller supplies protected local dependencies. No CLI, target or network client.
@@ -91,7 +96,7 @@ export async function operate(input,mode='preview',fingerprint=null) {
     (writing?digest(fingerprint)&&typeof remove==='function':fingerprint===null),'SCOPE')
   const stand=createHmac('sha256',key).update(JSON.stringify([pins,scope])).digest('hex')
   const get=reader(keys,read,hash([runId,pins,scope,mode,fingerprint]))
-  const view=()=>calendarView(get,pins.calendar,pins.creator)
+  const view=()=>calendarView(get,pins.calendar,pins.creator,scope)
   let fixed,last,observedView
   async function control() {
     const started=Date.now()
@@ -147,7 +152,8 @@ export async function operate(input,mode='preview',fingerprint=null) {
       }
     },
     async availability(c) {
-      const database=hash(await inspect(c,pins.schema,true)),calendar=hash(await view())
+      const database=hash(await inspect(c,pins.schema,true)),{events,gone}=await view()
+      const calendar=hash({events,gone})
       const probe=await get('customer')
       check(probe.database===database&&probe.calendar===calendar,'CUSTOMER_STATE')
       return customer(probe.actual,scope.expected)

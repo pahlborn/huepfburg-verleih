@@ -39,6 +39,7 @@ export async function inspect(c,schema,lock=false) {
 
 export function project(db,events,scope) {
   const {orders,classes,refs,holds,actions}=analyze(db,events,scope)
+  check(Object.keys(scope.history??{}).every(ref=>orders.has(ref)),'SOURCE')
   const target=new Set(scope.refs)
   check(target.size===scope.refs.length&&[...target].every(r=>orders.has(r)),'SCOPE')
   const after={},changes=[],tasks=[],groups={master:0,movement:0,control:0,technical:0}
