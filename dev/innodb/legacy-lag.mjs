@@ -3,7 +3,7 @@
 import {DatabaseSync} from 'node:sqlite'
 import {createHash} from 'node:crypto'
 import {isDeepStrictEqual as same} from 'node:util'
-import {layouts,schema} from './upgrade22.mjs'
+import {layouts,schema,checkTriggers} from './upgrade22.mjs'
 import {verifyLag} from './verify-lag.mjs'
 import {layout,ddl,insert} from '../lager-journal/schema.mjs'
 import {check,date} from '../lager-journal/inspection.mjs'
@@ -97,8 +97,7 @@ export async function migrateLegacy(c,{database,digest,mapping}) {
   check((await proof(c,database)).digest===digest,'Kopie und Sicherung abgleichen.')
   const [gate]=await c.query('SELECT * FROM hb_gate')
   check(gate.length===1&&gate[0].id===1&&gate[0].version===1,'Nur Version 1 übernehmen.')
-  const [triggers]=await c.query('SELECT EVENT_OBJECT_TABLE AS tbl FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()')
-  check(!triggers.some(t=>layout[t.tbl]||layouts[t.tbl]),'Trigger prüfen.')
+  await checkTriggers(c)
   for(const sql of ddl(true)) await c.query(sql)
   await verifyLag(c)
   const db=new DatabaseSync(':memory:')

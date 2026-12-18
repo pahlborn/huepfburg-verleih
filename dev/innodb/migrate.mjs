@@ -7,7 +7,7 @@ import {dirname,join} from 'node:path'
 import {DatabaseSync} from 'node:sqlite'
 import {isDeepStrictEqual as same} from 'node:util'
 import {layout,definitions} from '../lager-journal/schema.mjs'
-import {upgrade22,verify22} from './upgrade22.mjs'
+import {upgrade22,verify22,checkTriggers} from './upgrade22.mjs'
 import {openDesk} from '../disposition/desk.mjs'
 
 const tables={
@@ -52,6 +52,7 @@ async function preflight(c) {
 // DDL can commit implicitly. Only the installer issues DDL, never the desk.
 export async function install(c) {
   await preflight(c)
+  await checkTriggers(c)
   const sql=path=>readFileSync(new URL(path,import.meta.url),'utf8')
   await c.query(sql('../../deploy/netcup/schema.sql'))
   const [present]=await c.query("SHOW TABLES LIKE 'hb_gate'")

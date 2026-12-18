@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {execFileSync,spawn} from 'node:child_process'
-import {randomUUID} from 'node:crypto'
+import {randomUUID,createHash} from 'node:crypto'
 import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
 import {createConnection,createServer} from 'node:net'
@@ -11,7 +11,9 @@ import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {setTimeout as wait} from 'node:timers/promises'
 import {pathToFileURL} from 'node:url'
-import {upgrade22} from '../dev/innodb/upgrade22.mjs'
+import {install} from '../dev/innodb/migrate.mjs'
+import {proof,migrateLegacy} from '../dev/innodb/legacy-lag.mjs'
+import {upgrade22,rollback22,verify22,checkTriggers} from '../dev/innodb/upgrade22.mjs'
 
 const loopback='127.0.0.1'
 async function freePort(){
@@ -57,6 +59,12 @@ test('HB22 · gepackter Adapter mit eigenem TLS-Server und getrennten Rollen', a
   const port=await freePort(),database='hb_tls22',password=randomUUID(),admin=randomUUID()
   const init=join(dir,'init.sql')
   writeFileSync(init,[
+    'CREATE DATABASE hb_dev18 CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;',
+    ...['visible','hidden'].flatMap(role=>[
+      "CREATE USER '"+role+"'@'127.0.0.1' IDENTIFIED BY '"+admin+"' REQUIRE SSL;",
+      "GRANT SELECT, CREATE, INSERT, UPDATE, REFERENCES"+(role==='visible'?', TRIGGER':'')+
+        " ON "+(oracle?'`hb\\_dev18`':'hb_dev18')+".* TO '"+role+"'@'127.0.0.1';"
+    ]),
     'CREATE DATABASE hb_tls22 CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;',
     "CREATE USER 'setup22'@'127.0.0.1' IDENTIFIED BY '"+admin+"' REQUIRE SSL;",
     "GRANT ALL ON hb_tls22.* TO 'setup22'@'127.0.0.1' WITH GRANT OPTION;",
@@ -90,6 +98,14 @@ test('HB22 · gepackter Adapter mit eigenem TLS-Server und getrennten Rollen', a
     const [[info]]=await setup.query('SELECT @@datadir AS path,VERSION() AS version')
     assert.equal(resolve(info.path),resolve(data))
     t.diagnostic(info.version)
+    await t.test('WEB01-DB-01 · Sicht vor der ersten Änderung',async t=>{
+      const open=user=>mysql.createConnection({...options(),database:'hb_dev18',user,password:admin})
+      const visible=await open('visible')
+      t.after(()=>visible.end())
+      const hidden=await open('hidden')
+      t.after(()=>hidden.end())
+      await migrationChecks(visible,hidden)
+    })
     await setup.query(readFileSync('deploy/netcup/schema.sql','utf8'))
     await upgrade22(setup,{database})
     for(const [rights,tables] of [
@@ -184,3 +200,51 @@ test('HB22 · gepackter Adapter mit eigenem TLS-Server und getrennten Rollen', a
     await assert.rejects(connect(pool,env))
   }))
 })
+
+// Same disposable schema, same trigger, two independent authenticated sessions.
+async function migrationChecks(full,limited) {
+  const database='hb_dev18'
+  const rows=async(c,sql)=>(await c.query(sql))[0]
+  async function snapshot(){
+    const data={}
+    for(const row of await rows(full,'SHOW TABLES')){
+      const table=Object.values(row)[0]
+      data[table]=await rows(full,'SELECT * FROM '+table)
+    }
+    return data
+  }
+  async function blocked(c,run){
+    const before=await snapshot()
+    await assert.rejects(run(c),c===full?/Trigger vor Migration/:/Trigger-Sicht/)
+    assert.deepEqual(await snapshot(),before)
+  }
+  async function both(run){
+    await full.query('CREATE TRIGGER marker BEFORE UPDATE ON booking_objects FOR EACH ROW SET NEW.etag=NEW.etag')
+    const list='SELECT 1 FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()'
+    assert.equal((await rows(full,list)).length,1)
+    assert.equal((await rows(limited,list)).length,0)
+    await blocked(full,run)
+    await blocked(limited,run)
+    await full.query('DROP TRIGGER marker')
+  }
+  const up=c=>upgrade22(c,{database})
+  await blocked(limited,install)
+  await assert.rejects(up(full),/booking_objects/)
+  assert.deepEqual(await snapshot(),{})
+  await checkTriggers(full)
+  await full.query(readFileSync('deploy/netcup/schema.sql','utf8'))
+  await blocked(limited,up)
+  await both(up)
+  for(const sql of readFileSync('dev/innodb/schema.sql','utf8').split(';'))
+    if(sql.trim()) await full.query(sql)
+  await full.query('INSERT INTO hb_gate VALUES (1,1)')
+  const {digest}=await proof(full,database)
+  const legacy=c=>migrateLegacy(c,{database,digest,mapping:[]})
+  await both(legacy)
+  await legacy(full)
+  await verify22(full)
+  await both(install)
+  // SHA-256 of the empty booking_objects inventory.
+  const down=c=>rollback22(c,{database,fingerprint:createHash('sha256').digest('hex')})
+  await both(down)
+}

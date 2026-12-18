@@ -11,9 +11,17 @@ Die Anleitung gilt für eine isolierte Kopie mit synthetischen Daten. Ausschlie�
 3. Auf der Kopie das ursprüngliche [Schema](../../deploy/netcup/schema.sql) und den Ist-Bestand abgleichen. Fremde gleichnamige Tabellen, Trigger, alte Schreibprozesse und ungeklärte Berechtigungen ausschließen. Bei Konflikten stoppen. Die Prüfung erwartet eine bestehende InnoDB-Tabelle `booking_objects`. Sie legt diese Tabelle weder an noch ändert sie deren Daten oder Definition.
 4. Neue Einzelverbindung ohne laufende Transaktion nutzen. Das separate Migrationskonto braucht vorübergehend `CREATE`, `REFERENCES`, Metadatenzugriff, `SELECT` auf die betroffenen Tabellen, `INSERT` auf die Definitions- und Lagertabellen und das Gate, `UPDATE` auf das Gate und bei Version 1 auf `dis_orders`. Dazu kommen `GET_LOCK` und `RELEASE_LOCK`. Die Anwendung selbst braucht keine DDL-Rechte.
 
+### WEB01-DB-01 · Sicht vor der Umstellung
+
+Während des gesamten Laufs dürfen sich Schema, Rechte und Trigger nicht ändern. Nach der Rechtefestlegung eine frische, dedizierte Verbindung verwenden. [MySQL filtert Trigger nach Tabellenrechten](https://dev.mysql.com/doc/refman/8.4/en/information-schema-triggers-table.html). Eine leere Ergebnisliste allein beweist daher nichts.
+
+Die Offline-Funktion `checkTriggers(c)` verlangt für das authentifizierte Konto einen eindeutigen direkten `TRIGGER`-Nachweis in [SCHEMA_PRIVILEGES](https://dev.mysql.com/doc/refman/8.4/en/information-schema-schema-privileges-table.html) für das gewählte Schema und prüft dann alle betroffenen Tabellen. Für maskierte Unterstriche muss der Server `partial_revokes=OFF` bestätigen. Überlappende Schemainträge, ausschließlich globale, rollen- oder tabellenbasierte Rechte sowie unbekannte Namensformen genügen nicht. Zulässig sind einfache Schemanamen aus ASCII-Buchstaben, Ziffern, Unterstrich und Bindestrich, einfache Kontonamen zusätzlich mit Punkt und Hosts zusätzlich mit Doppelpunkt und Prozentzeichen.
+
+Bei fehlendem Nachweis oder Treffer vor DDL und Datenänderungen stoppen. Mit der Projektleitung klären, welches bereits autorisierte Migrationskonto geeignet ist. Keine automatische Vergabe, kein pauschales Zusatzrecht. Das Anwendungskonto bleibt unverändert. `verify22` prüft zur Laufzeit Struktur, Gate und Definitionen. Für den Offline-Abgleich zusätzlich `checkTriggers` auf der Migrationsverbindung ausführen.
+
 ## Den richtigen Ausgangspunkt wählen
 
-* **Leere Datenbank** – Zuerst das unveränderte [Basisschema](../../deploy/netcup/schema.sql) auf der leeren Kopie installieren. Dann wie bei der vorhandenen Basistabelle vorgehen. Die lokale DEV-Hilfe `install` erledigt beide Schritte ausschließlich für die isolierte Instanz.
+* **Leere Datenbank** – Zuerst auf der geprüften Verbindung vor jeglicher DDL `await checkTriggers(c)` aus dem unten importierten Modul ausführen. Nur bei Erfolg das unveränderte [Basisschema](../../deploy/netcup/schema.sql) auf der leeren Kopie installieren. Dann wie bei der vorhandenen Basistabelle vorgehen. Die lokale DEV-Hilfe `install` erledigt beide Schritte ausschließlich für die isolierte Instanz.
 * **Nur Basistabelle oder deaktivierter Stand** – Den folgenden Aufruf für `up` verwenden. Der Installer ergänzt [Grundtabellen](../../dev/innodb/schema.sql) und [Lagerrelationen](../../dev/lager-journal/schema.mjs). Er erfasst nur Angebotsdefinitionen. Alle Lagerartikel, Mengen, Einzelstücke und Verknüpfungen bleiben leer.
 * **Gate 1, leer oder befüllt** – [Offline-Übernahme](../../dev/innodb/legacy-lag.mjs) auf wiederhergestellter separater Kopie nutzen. Nach Schreibstopp mit `proof(c,database)` alle bisherigen Tabellen auf Quelle und Kopie nach Zeilenzahlen und SHA-256 vergleichen. Die Kopie erhält `migrateLegacy(c,{database,digest,mapping})` mit dem Fingerabdruck der Quelle. Bei leerem Bestand ist `mapping` eine leere Liste. Für jeden vorhandenen Artikel einmal die bestätigte Artikel-ID als `article` und die Angebotsrolle als `role` übergeben. Ein leerer Rollenwert bestätigt einen freien Artikel. Für Ausrüstung ergänzt `equipment` die Liste der Teile mit `part` und `slots` aus Modell und Funktion. Keine Zuordnung aus Namen oder Nummern ableiten. Unklare Rollen, widersprüchliche Referenzen und nicht übereinstimmende Stichtage stoppen die Übernahme. Eventuelle Ausnahmen alter Prüfnachweise vor Öffnung fachlich prüfen. Nur die Kopie wird verändert. Vor Freigabe mit `verify22` und Stichproben auf Referenzen, Physis, offenen Rückgaben und Stichtagen abgleichen. Vor neuen Schreibzugriffen ist die unveränderte Quelle mit dem geprüften alten Paket der Rückweg. Bei Abbruch Gate und Fingerabdruck kontrollieren, bei Abweichung eine neue Kopie herstellen. Das nachfolgende `down` gilt ausschließlich für den Wechsel von der Basistabelle.
 * **Gate 2** – Mit `verify22` prüfen und den Prozess regulär starten. Betrieb und Paketstart führen keine Übernahme aus. Bei unbekannter Version stoppen.
@@ -26,7 +34,7 @@ Den folgenden Code im Projektstamm aus dem festgelegten Commit als ES-Modul ausf
 import {createRequire} from 'node:module'
 import {resolve} from 'node:path'
 import {isIP} from 'node:net'
-import {upgrade22,rollback22,verify22} from './dev/innodb/upgrade22.mjs'
+import {upgrade22,rollback22,verify22,checkTriggers} from './dev/innodb/upgrade22.mjs'
 
 const e=process.env
 for(const k of ['DB_HOST','DB_NAME','DB_USER','DB_PASSWORD','HB_EXPECTED_DB','HB_PACKAGE'])
@@ -45,6 +53,7 @@ try {
   const options={database:e.HB_EXPECTED_DB,fingerprint:e.HB_BEFORE_HASH}
   if(e.HB_OPERATION==='up') {
     const result=await upgrade22(c,options)
+    await checkTriggers(c)
     await verify22(c)
     console.log(result)
   } else {
@@ -80,6 +89,8 @@ Keine Schema-, Administrations- oder Vergaberechte für die Anwendung. Bei unvol
 - **Nach Änderungen** verweigert die Routine die Rückschaltung. Aktuellen Stand ebenfalls sichern, Differenzen der Lagerbewegungen, Buchungen, Termine und externen Wirkungen bis zum Stopp klären. Wiederherstellung auf separatem Ziel prüfen und Änderungen dort nachführen. Verantwortliche geben den geprüften Zielstand vor dem Wechsel frei. Kein blindes Zurückspielen über neuere Vorgänge.
 
 ## Isolierter Nachweis
+
+`node --test tests/tls22.mjs` prüft WEB01-DB-01 mit zwei lokalen Konten auf derselben synthetischen Datenbank. Auf leerem Schema darf die Installation ohne nachgewiesene Sicht keine Tabelle anlegen. Mit und ohne Sicht auf denselben Trigger müssen Basismigration, Altübernahme, erneute Installation und Rückweg vor jeder Änderung stoppen. Der Test vergleicht alle Tabellen und Inhalte. Die saubere Altübernahme mit belegter Sicht muss gelingen.
 
 `node --test tests/upgrade22.mjs` mit der [lokalen Testumgebung](../../dev/innodb/local.md) prüft den Altbestand mit binären Nutzdaten und ETags, Serverneustart, logischen Rückweg, Wiederaktivierung, Schutz vor Änderungen und fehlerhafte Altdaten bzw. Strukturen. Die Testinstanzen verwenden ausschließlich lokale synthetische Daten. Diese Probe ersetzt weder einen Sicherungsnachweis des Zielsystems noch die Prüfung der Zielversion, der TLS-Verbindung oder der eingeschränkten Konten.
 

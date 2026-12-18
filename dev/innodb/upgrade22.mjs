@@ -87,6 +87,30 @@ export async function verify22(c) {
   }
 }
 
+// Offline only. An empty TRIGGERS result can mean that the account cannot
+// see any triggers. Require a direct grant on the selected database and
+// reject overlapping database patterns rather than inferring effective grants.
+export async function checkTriggers(c) {
+  const [[{db,account}]]=await c.query('SELECT DATABASE() AS db,CURRENT_USER() AS account')
+  const error='Trigger-Sicht des Migrationskontos nicht eindeutig belegt.'
+  check(db && /^[a-zA-Z0-9_-]+$/.test(db) && /^[a-zA-Z0-9_.-]+@[a-zA-Z0-9_.:%-]+$/.test(account),error)
+  const [user,host]=account.split('@')
+  const [rights]=await c.execute(`SELECT TABLE_SCHEMA AS scope, PRIVILEGE_TYPE AS privilegeName
+    FROM information_schema.SCHEMA_PRIVILEGES WHERE CAST(GRANTEE AS BINARY)=CAST(? AS BINARY)
+    AND (TABLE_SCHEMA=DATABASE() OR DATABASE() LIKE TABLE_SCHEMA)`,["'"+user+"'@'"+host+"'"])
+  const scope=rights[0]?.scope
+  check(rights.every(r=>r.scope===scope) && rights.some(r=>r.privilegeName==='TRIGGER'),error)
+  if(scope!==db) {
+    // A literal underscore may be escaped in a schema grant, but not when
+    // partial revokes make database names literal instead of patterns.
+    const [mode]=await c.query("SHOW VARIABLES WHERE Variable_name='partial_revokes'")
+    check(mode.length===1 && mode[0].Value==='OFF' && scope===db.replace(/_/g,'\\$&'),error)
+  }
+  const [triggers]=await c.query('SELECT EVENT_OBJECT_TABLE AS tbl FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()')
+  check(!triggers.some(t=>Object.hasOwn(layouts,t.tbl.toLowerCase()) ||
+    Object.hasOwn(layout,t.tbl.toLowerCase())),'Trigger vor Migration prüfen.')
+}
+
 // No inferred allocation from old prices or calendar text. A released order
 // is preserved byte for byte. Everything unresolved needs operator review.
 async function inventory(c) {
@@ -128,8 +152,7 @@ async function switchGate(c,{database,fingerprint},enable) {
   check(Number(acquired)===1,'Migration bereits aktiv.')
   try {
     const present=await schema(c,enable)
-    const [triggers]=await c.query('SELECT EVENT_OBJECT_TABLE AS tbl FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()')
-    check(!triggers.some(t=>(tables.includes(t.tbl)||layout[t.tbl])),'Trigger vor Migration prüfen.')
+    await checkTriggers(c)
     if(enable && present.has('hb_gate')) check(!await gate(c),'Bereits aktiv.')
     if(enable) {
       // DDL commits implicitly. Never alter, drop or truncate a table. Only
