@@ -6,6 +6,8 @@ import {createHash} from 'node:crypto'
 import {dirname,join} from 'node:path'
 import {DatabaseSync} from 'node:sqlite'
 import {isDeepStrictEqual as same} from 'node:util'
+import {layout,definitions} from '../lager-journal/schema.mjs'
+import {upgrade22,verify22,checkTriggers} from './upgrade22.mjs'
 import {openDesk} from '../disposition/desk.mjs'
 
 const tables={
@@ -22,10 +24,13 @@ const tables={
   local_mail:'ref id body',
   web_receipts:'id digest body'
 }
+const base=Object.keys(tables)
+const fixed=definitions()
+for(const [name,def] of Object.entries(layout)) if(!fixed[name]) tables[name]=Object.keys(def.fields).join(' ')
 const names=Object.keys(tables)
 const quote=id=>'`'+id+'`'
 const columns=table=>tables[table].split(' ')
-const keys=table=>['local_mail','local_reminders'].includes(table)?['ref','id']:[columns(table)[0]]
+const keys=table=>layout[table]?layout[table].pk.split(','):['local_mail','local_reminders'].includes(table)?['ref','id']:[columns(table)[0]]
 function select(table) {
   return 'SELECT '+columns(table).map(quote)+' FROM '+quote(table)+' ORDER BY '+keys(table).map(quote)
 }
@@ -44,40 +49,21 @@ async function preflight(c) {
   check(db==='hb_dev18','Nur die lokale DEV-Datenbank verwenden.')
 }
 
-async function verify(c) {
-  const [meta]=await c.query(`SELECT t.TABLE_NAME AS tbl,t.ENGINE AS engine,
-      c.COLUMN_NAME AS col,c.COLUMN_KEY AS idx,c.DATA_TYPE AS typ,c.CHARACTER_MAXIMUM_LENGTH AS len
-    FROM information_schema.TABLES t JOIN information_schema.COLUMNS c USING(TABLE_SCHEMA,TABLE_NAME)
-    WHERE t.TABLE_SCHEMA=DATABASE() ORDER BY c.ORDINAL_POSITION`)
-  for(const name of ['hb_gate',...names]) {
-    const rows=meta.filter(r=>r.tbl===name)
-    const expected=name==='hb_gate'?['id','version']:columns(name)
-    const pk=name==='hb_gate'?['id']:keys(name)
-    check(same(rows.map(r=>r.col),expected) && rows.every(r=>r.engine==='InnoDB') &&
-      same(rows.filter(r=>r.idx==='PRI').map(r=>r.col),pk),'Schema prüfen für '+name)
-    for(const {col,idx,typ,len} of rows) {
-      const expectedType=name==='hb_gate'?'int':
-        col==='object_key'?'varbinary':name==='booking_objects' && col==='body'?'mediumblob':
-        ['id','ref','first_id'].includes(col)?'varbinary':
-        ['at','seq'].includes(col)?'bigint':['position','size','version'].includes(col)?'int':
-        ['effective','etag','digest'].includes(col)?'char':['actor','recorded'].includes(col)?'text':'mediumtext'
-      const width={object_key:512,id:1024,ref:1024,first_id:1024,effective:10,etag:36,digest:64}[col]
-      check(typ===expectedType && (name==='hb_gate'||!width||Number(len)===width) &&
-        !(name==='events' && col==='id' && idx!=='UNI'),'Spalte prüfen für '+name+'.'+col)
-    }
-  }
-}
-
 // DDL can commit implicitly. Only the installer issues DDL, never the desk.
 export async function install(c) {
   await preflight(c)
+  await checkTriggers(c)
   const sql=path=>readFileSync(new URL(path,import.meta.url),'utf8')
   await c.query(sql('../../deploy/netcup/schema.sql'))
-  for(const statement of sql('./schema.sql').split(';')) if(statement.trim()) await c.query(statement)
-  await verify(c)
-  await c.query('INSERT INTO hb_gate VALUES(1,1) ON DUPLICATE KEY UPDATE id=id')
-  const [gate]=await c.query('SELECT * FROM hb_gate')
-  check(gate.length===1 && gate[0].id===1 && gate[0].version===1,'Unbekannte Schemaversion.')
+  const [present]=await c.query("SHOW TABLES LIKE 'hb_gate'")
+  if(present.length) {
+    const [gate]=await c.query('SELECT version FROM hb_gate')
+    if(gate.length) {
+      check(gate[0].version===2,'Schemaversion prüfen.')
+      return verify22(c)
+    }
+  }
+  await upgrade22(c,{database:'hb_dev18'})
 }
 
 async function locked(c,action) {
@@ -85,8 +71,8 @@ async function locked(c,action) {
   await c.beginTransaction()
   try {
     const [[gate]]=await c.query('SELECT version FROM hb_gate WHERE id=1 FOR UPDATE')
-    check(gate?.version===1,'Unbekannte Schemaversion.')
-    await verify(c)
+    check(gate?.version===2,'Unbekannte Schemaversion.')
+    await verify22(c)
     const result=await action()
     await c.commit()
     return result
@@ -169,9 +155,12 @@ export async function importFixture(c,path) {
   try {
     db.exec('BEGIN')
     const source=db.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'").all().map(r=>r.name)
-    check(source.includes('events') && source.every(name=>names.includes(name)) &&
-      (source.every(name=>['events','batch_members'].includes(name)) ||
-      names.every(name=>source.includes(name)||name==='batch_members')),'Unbekanntes oder unvollständiges SQLite-Schema.')
+    check(source.includes('events') && source.every(name=>names.includes(name)||fixed[name]) &&
+      Object.keys(layout).every(name=>source.includes(name)) &&
+      (base.every(name=>source.includes(name)||name==='batch_members')||
+        source.every(name=>layout[name]||['dis_orders','events','batch_members'].includes(name))),
+      'Unbekanntes oder unvollständiges SQLite-Schema.')
+    check(!db.prepare('PRAGMA foreign_key_check').get(),'Fremdschlüssel prüfen.')
     const data={}
     for(const table of names) {
       if(source.includes(table)) {
@@ -187,7 +176,13 @@ export async function importFixture(c,path) {
         check(!present.length,'Ziel ist bereits belegt.')
       }
       for(const table of names) {
-        for(const row of data[table]) await c.execute(insert(table),row)
+        const rows=[...data[table]]
+        if(table==='lag_part') {
+          const parents=new Map(rows.map(([id,,origin])=>[id,origin]))
+          const depth=id=>{let n=0;while(parents.get(id)){id=parents.get(id);check(++n<=rows.length,'Teilungszyklus.')}return n}
+          rows.sort((a,b)=>depth(a[0])-depth(b[0]))
+        }
+        for(const row of rows) await c.execute(insert(table),row)
         check(same(await readSql(c,table),data[table]),'Übernahme abweichend für '+table)
       }
     })
@@ -201,7 +196,7 @@ export async function exportFixture(c,path) {
     openDesk(file).close()
     const db=new DatabaseSync(file)
     try {
-      db.exec(`BEGIN; CREATE TABLE batch_members(id TEXT PRIMARY KEY,first_id TEXT NOT NULL,
+      db.exec(`BEGIN; PRAGMA defer_foreign_keys=ON; CREATE TABLE batch_members(id TEXT PRIMARY KEY,first_id TEXT NOT NULL,
         position INTEGER NOT NULL,size INTEGER NOT NULL)`)
       await locked(c,async()=>{
         const data={}

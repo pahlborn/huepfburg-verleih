@@ -23,7 +23,7 @@ export function positions(order) {
     const status = order.status==='booked'
       ? counts(line)+'<br>'+inspection(line)
       : (order.status==='held'?'Vorgemerkt ':order.rejected?'Abgelehnt · ':'Storniert · ')+line.held+' Stück'
-    return `<section><h3>${esc(itemName(line))+" · "+esc(line.part)}</h3><small>${status}</small></section>`
+    return `<section><h3>${esc(itemName(line))+" · "+esc(line.inventory??line.part)}</h3><small>${status}</small></section>`
   }).join('')
 }
 
@@ -34,7 +34,7 @@ export function transfer(order, action, api) {
   const blocked = action==='issue' && order.lines.some(line=>line.toIssue && !line.canIssue)
   const rows = order.lines.map((line,i)=>{
     const max = limits[i]
-    const name = esc(itemName(line))+" · "+esc(line.part)
+    const name = esc(itemName(line))+" · "+esc(line.inventory??line.part)
     const detail = action==='check' || action==='release'
       ? 'Zurück '+line.returned+' · '+inspection(line) : counts(line)
     return `<div class="check">

@@ -1,3 +1,6 @@
+import {attach} from './links.mjs'
+import {initLocal} from './schema.mjs'
+import {readValues,change} from './values.mjs'
 import {midnight} from '../lager/berlin.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import {isDeepStrictEqual} from 'node:util'
@@ -26,8 +29,21 @@ function place(p,locations) {
 function master({articles,bulkDue},a,e,parts) {
   const f=e.fields
   check(f && typeof f==='object' && Object.keys(f).every(k=>
-    ['number','name','mode','unit','kind','inspection','rentCents','depositCents','exchangeGroup','target','minimum'].includes(k)),
+    ['assignments','bookingRole','number','name','mode','unit','kind','inspection','rentCents','depositCents','exchangeGroup','target','minimum'].includes(k)),
     'Unbekanntes oder fehlendes Stammdatenfeld.')
+  if(f.assignments!==undefined){
+    const used=new Set()
+    check(Array.isArray(f.assignments),'Zuordnungen prüfen.')
+    for(const entry of f.assignments){
+      check(entry && typeof entry==='object' &&
+        Object.keys(entry).every(k=>['type','id','qty','purpose','compatibleOnly'].includes(k)) &&
+        (entry.type==='set'?['S1','S2','noise'].includes(entry.id):entry.type==='model'&&['M','P','C'].includes(entry.id)) &&
+        units(entry.qty)&&text(entry.purpose)&&entry.purpose.length<=255&&typeof entry.compatibleOnly==='boolean',
+        'Zuordnung, Menge und Zweck prüfen.')
+      check(!used.has(entry.id),'Doppelte Zuordnung.')
+      used.add(entry.id)
+    }
+  }
   const next={...a,...f,id:e.articleId}
   check([next.number,next.name,next.unit,next.kind].every(text) && ['bulk','single'].includes(next.mode),
     'Artikelnummer, Name, Einheit, Artikelart und Bestandsführung prüfen.')
@@ -53,7 +69,7 @@ function master({articles,bulkDue},a,e,parts) {
   Object.assign(a,next)
 }
 
-function apply(s,e) {
+export function apply(s,e) {
   const {kind,articleId:id,part,qty}=e
   const a=s.articles.find(x=>x.id===id)
   const parts=s.parts.filter(p=>p.articleId===id)
@@ -160,19 +176,13 @@ function apply(s,e) {
   s.movements.push({id:e.id,articleId:id,part,date:e.date,kind,qty,reason:e.reason})
 }
 
-function replay(events) {
-  const s={articles:[],parts:[],known:new Set(),exceptions:new Map(),bulkDue:new Map(),expected:[],movements:[],inspections:[]}
-  for (const {body} of events) apply(s,JSON.parse(body))
-  return s
-}
-
 export function openJournal(path,rights={}) {
   const acl=new Map(Object.entries(rights).map(([actor,areas])=>[actor,new Set(areas)]))
   const db=path?.dialect==='innodb' || path instanceof DatabaseSync ? path : new DatabaseSync(path)
   if(db.dialect!=='innodb') db.exec(`PRAGMA busy_timeout=5000;
     CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY, id TEXT UNIQUE NOT NULL,
       effective TEXT NOT NULL, actor TEXT NOT NULL, recorded TEXT NOT NULL, body TEXT NOT NULL);`)
-  const all=db.prepare('SELECT id,body FROM events WHERE effective<=? ORDER BY effective,seq')
+  initLocal(db)
   const insert=db.prepare('INSERT INTO events(id,effective,actor,recorded,body) VALUES(?,?,?,?,?)')
   const prior=db.prepare('SELECT body FROM events WHERE id=?')
   return {
@@ -191,6 +201,7 @@ export function openJournal(path,rights={}) {
         for (const input of inputs) {
           const body=JSON.stringify(input)
           const e=JSON.parse(body)
+          if(e.equipment!==undefined) check(['inventory','in'].includes(e.kind)&&acl.get(actor)?.has('catalog'),'Keine Schreibberechtigung für Zuordnungen.')
           check(grants.has(e.kind) && acl.get(actor)?.has(grants.get(e.kind)),'Keine Schreibberechtigung für diesen Bereich.')
           check(text(e.id) && !ids.has(e.id) && text(e.articleId) && !Object.hasOwn(Object.prototype,e.articleId),
             'Ungültige Meldungs- oder Artikel-ID.')
@@ -225,15 +236,7 @@ export function openJournal(path,rights={}) {
               'Meldungs-ID gehört zu einem anderen Vorgang. Bitte den vollständigen Vorgang unverändert wiederholen.')
           })
         }
-        if (added) {
-          const events=all.all('9999-12-31')
-          const {exceptions}=replay(events)
-          if (exceptions.size) {
-            const before=replay(events.filter(row=>!ids.has(row.id)))
-            for (const [id,message] of exceptions)
-              check(before.exceptions.get(id)===message,message)
-          }
-        }
+        if (added) for(const e of [...inputs].sort((a,b)=>a.date.localeCompare(b.date))) change(db,JSON.parse(JSON.stringify(e)),apply)
         const result=render(added>0)
         if (nested) {
           if (simulate) db.exec('ROLLBACK TO journal_batch')
@@ -246,11 +249,12 @@ export function openJournal(path,rights={}) {
       }
     },
     changeDates(start,end) {
-      return db.prepare('SELECT DISTINCT effective FROM events WHERE effective>? AND effective<=? ORDER BY effective')
+      return db.prepare('SELECT DISTINCT on_day AS effective FROM lag_master WHERE on_day>? AND on_day<=? ORDER BY on_day')
         .all(date(start),date(end)).map(row=>row.effective)
     },
-    snapshot(asOf) {
-      const s=replay(all.all(date(asOf)))
+    snapshot(asOf,history=true) {
+      const s=readValues(db,date(asOf),history)
+      const catalog=attach(db,s,asOf,{...structuredClone(reference),articles:s.articles})
       const stock=Object.fromEntries([...s.known].map(id=>[id,[]]))
       const locations=[]
       for (const {articleId,locations:places,...p} of s.parts) {
@@ -259,7 +263,7 @@ export function openJournal(path,rights={}) {
         stock[articleId].push({...p,checkStatus:status(p,rule,asOf),reminders:reminders(p,rule)})
         for (const place of places) locations.push({articleId,part:p.id,...place})
       }
-      return {catalog:{...structuredClone(reference),articles:s.articles},
+      return {catalog,
         scenario:{asOf,stock,expected:s.expected},locations,movements:s.movements,inspections:s.inspections}
     },
     close:()=>db.close()

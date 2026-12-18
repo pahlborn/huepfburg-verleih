@@ -22,9 +22,9 @@ export function capacity(journal,orders,order,now) {
   for (const o of others) for (const l of o.lines)
     outstanding.set(l.part,(outstanding.get(l.part)??0)+l.issued-l.cleared)
   const cuts=new Set([from])
-  const first=journal.snapshot(day(from))
-  const current=journal.snapshot(day(now))
-  const dated=[first,...journal.changeDates(day(from),day(to-1)).map(d=>journal.snapshot(d))]
+  const first=journal.snapshot(day(from),false)
+  const current=journal.snapshot(day(now),false)
+  const dated=[first,...journal.changeDates(day(from),day(to-1)).map(d=>journal.snapshot(d,false))]
   for (const snapshot of dated) {
     cuts.add(Math.max(from,midnight(snapshot.scenario.asOf)))
     for (const parts of Object.values(snapshot.scenario.stock))
@@ -35,8 +35,16 @@ export function capacity(journal,orders,order,now) {
     cuts.add(interval(o).to)
   }
   const slices=[...cuts].filter(t=>t>=from && t<to).sort((a,b)=>a-b)
-    .map(t=>({t,stock:journal.snapshot(day(t)).scenario.stock}))
+    .map(t=>({t,stock:journal.snapshot(day(t),false).scenario.stock}))
   function free(id,part) {
+    const role=Object.keys(first.catalog.roles).find(key=>first.catalog.roles[key]===id)
+    if(!role || ![order.model,'mat','wind','vest','bag','fan','noise'].includes(role)) return 0
+    if(dated.some(s=>s.catalog.roles[role]!==id)) return 0
+    if(role==='bag'||role==='fan') {
+      const assignment=catalog=>catalog.equipment.find(g=>g.model===order.model&&g.part===part&&g.purpose===role)
+      const slot=assignment(first.catalog)?.slot_id
+      if(!slot || dated.some(s=>assignment(s.catalog)?.slot_id!==slot)) return 0
+    }
     // No anticipated purchase or unresolved defect may cover a reservation.
     function qty(stock) {
       const p=stock[id]?.find(p=>p.id===part)
@@ -78,7 +86,7 @@ export function capacity(journal,orders,order,now) {
       }
     }
   }
-  return {free,options,checkTime,catalog:withCurrentBom(first.catalog),expected:current.scenario.expected}
+  return {free,options,checkTime,parts:Object.values(first.scenario.stock).flat(),catalog:withCurrentBom(first.catalog),expected:current.scenario.expected}
 }
 
 export function assign(o,cap,config,planFan) {
@@ -98,20 +106,25 @@ export function assign(o,cap,config,planFan) {
   }
   const selection={model:o.model,version:currentBomVersion,offers:o.mats==null?[]:['S1']}
   if (o.noise) selection.offers.push('noise')
+  const required=[o.model,...o.mats==null?[]:['mat','vest','wind'],...o.noise?['noise']:[]]
+  for(const key of required) requireThat(cap.catalog.roles[key],'Zuordnung fehlt für '+key+'.','CONFLICT')
   const bill=pack(cap.catalog,selection)
   requireThat(!bill.issues.length,bill.issues.join(' '))
   o.bom=selection
   for (const {id,qty} of bill.lines) {
-    if (id==='mat') {
+    if (id===cap.catalog.roles.mat) {
       requireThat(Number.isSafeInteger(o.mats) && o.mats>=0 && o.mats<=qty,'Mietmenge für Matten prüfen.')
       o.need=qty
       allocate(id,o.mats)
     } else allocate(id,qty)
   }
   if (o.kit) {
-    allocate('bag',1,config.bag)
-    if (planFan && !o.fan && cap.free('fan',config.fan)) o.fan=config.fan
-    if (o.fan) allocate('fan',1,o.fan)
+    const {bag,fan}=cap.catalog.roles
+    requireThat(bag && config.bag,'Zuordnung der Tasche fehlt.','CONFLICT')
+    requireThat(fan && config.fan,'Zuordnung des Gebläses fehlt.','CONFLICT')
+    allocate(bag,1,config.bag)
+    if (planFan && !o.fan && cap.free(fan,config.fan)) o.fan=config.fan
+    if (o.fan) allocate(fan,1,o.fan)
     else requireThat(o.allowMissingFan,'Ein Gebläse fehlt. Teilvormerkung ausdrücklich bestätigen.','CONFLICT')
   }
   o.lines=lines

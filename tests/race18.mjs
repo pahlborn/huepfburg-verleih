@@ -17,13 +17,13 @@ const phone=shared=>({action:'reserve',ref:'TEL-18',key:'tel',slot,model:shared?
   ...shared && {kit:true,mats:5,reason:'Bedarf telefonisch geklärt'}})
 const gate='SELECT version FROM hb_gate WHERE id=1 FOR UPDATE'
 const calendarLock='SELECT * FROM local_calendar FOR UPDATE'
-const tables=['events','batch_members','hb_gate','dis_blocks','dis_log','dis_keys','dis_orders',
+const tables=['lag_line','lag_reservation','events','batch_members','hb_gate','dis_blocks','dis_log','dis_keys','dis_orders',
   'business','local_calendar','local_reminders','local_mail','web_receipts','booking_objects']
 
 async function snapshot(db){
   const state={}
   for(const name of tables) {
-    const order=['local_reminders','local_mail'].includes(name)?'1,2':'1'
+    const order=['lag_line','local_reminders','local_mail'].includes(name)?'1,2':'1'
     state[name]=(await db.query('SELECT * FROM '+name+' ORDER BY '+order))[0]
   }
   return state
@@ -132,7 +132,14 @@ async function reconcile(f,results) {
     assert.equal(o.version,1)
     assert.equal(o.originalClock.receivedAt,received)
     assert.equal(o.dueAt,received+72*3600000)
-    assert.deepEqual(JSON.parse(row('dis_log').after),body('dis_orders'))
+    const {lines,...header}=JSON.parse(row('dis_log').after)
+    assert.deepEqual(header,body('dis_orders'))
+    const reservation=row('lag_reservation')
+    assert.equal(String(reservation.model),o.model)
+    assert.equal(reservation.enabled,1)
+    assert.deepEqual(state.lag_line.filter(l=>String(l.ref)===o.ref).sort((a,b)=>a.idx-b.idx)
+      .map(l=>[String(l.article),String(l.part),l.held,l.issued,l.returned,l.checked,l.cleared]),
+      lines.map(l=>[l.id,l.part,l.held,l.issued,l.returned,l.checked,l.cleared]))
     assert.equal(JSON.parse(row('dis_log').before),null)
     for(const record of [body('business'),body('local_calendar'),view.orders.find(v=>v.ref===o.ref)])
       for(const field of ['ref','source','version','slot','model','status','dueAt','pendingPlan'])
@@ -233,11 +240,22 @@ if(process.argv[2]==='writer'){
 
   for(const mode of ['deadlock','abort']) test('HB18 · '+mode+' beim Schreiben des Kalenders',async t=>{
     const f=await setup(t),cmd=await web()
-    const counter=async()=>Number((await f.db.query("SHOW GLOBAL STATUS LIKE 'Innodb_deadlocks'"))[0][0].Value)
+    const counter=async()=>{
+      const sql=process.env.HB_MYSQL_BASE
+        ? "SELECT SUM_ERROR_RAISED AS n FROM performance_schema.events_errors_summary_global_by_error WHERE ERROR_NAME='ER_LOCK_DEADLOCK'"
+        : "SHOW GLOBAL STATUS LIKE 'Innodb_deadlocks'"
+      const [[row]]=await f.db.query(sql)
+      return Number(row.n??row.Value)
+    }
     const before=await counter()
     await locked(f.db,calendarLock,async()=>{
       // Make this transaction heavier so InnoDB chooses the service as victim.
-      if(mode==='deadlock') await f.db.query("UPDATE events SET actor='rollback-probe'")
+      if(mode==='deadlock') {
+        // The extra FK locks make the relational writer heavier than v1.
+        // Add isolated rollback-only rows without touching inventory or audit.
+        for(let i=0;i<256;i++)
+          await f.db.execute("INSERT INTO dis_blocks VALUES (?,?)",['probe-'+i,'{}'])
+      }
       const writer=f.start(cmd)
       await observe(f.db,[writer],/INSERT.*local_calendar/i)
       if(mode==='abort'){

@@ -1,8 +1,6 @@
 // Only called for the worker's validated, server-side DEV order. No customer
 // form fields except catalogue selectors and time wishes cross into dispatch.
 import {appointment,requested} from './plan.mjs'
-import {catalog,pack} from '../lager/catalog.mjs'
-import {withCurrentBom,currentBomVersion} from '../lager/current-bom.mjs'
 import {requireThat as check} from './capacity.mjs'
 
 export const models=new Map([['mini-zirkus','M'],['partyburg','P'],['clown-standard','C']])
@@ -24,13 +22,9 @@ export function onlineCommand(order,plan,times) {
     'Untergrund oder Wunschzeit ungeklärt.')
   const wish=requested({date:s.date,endDate:s.endDate,timeSlot,delivery:s.fulfilment==='delivery'},times)
   const slot=plan==null?null:appointment(wish,plan)
-  const bill=pack(withCurrentBom(catalog),{model,version:currentBomVersion,offers,surface})
-  check(!bill.issues.length,bill.issues.join(' '),'BOM')
-  const mats=bill.lines.find(l=>l.id==='mat')?.qty
-  if (offers.includes('S1') || offers.includes('S2'))
-    check(Number.isSafeInteger(mats) && mats>0,'Stückliste prüfen.','BOM')
+  check(!offers.includes('S2'),'Bedarf ungeklärt · Set 2 nur als unverbindliche Anfrage.','BOM')
   return {action:'reserve',ref:reference,key:'online-hold/'+reference,
-    model,slot,wish,...mats!==undefined && {mats},kit:true,surface,timeSlot,
+    model,slot,wish,...offers.includes('S1') && {fullSet:true},kit:true,surface,timeSlot,
     noise:offers.includes('noise'),reason:'DEV · Onlineanfrage'}
 }
 

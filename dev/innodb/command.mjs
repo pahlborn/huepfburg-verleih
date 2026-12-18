@@ -9,7 +9,14 @@ let outcome
 function sql(statement,args=[]) {
   Atomics.store(signal,0,0)
   parentPort.postMessage({statement,args})
-  if(Atomics.wait(signal,0,0,60000)==='timed-out') throw Error('Speicherantwort fehlt.')
+  // A fast reply can be observed before its notify runs. That late notify
+  // may then wake the next wait. Only the stored flag announces a reply.
+  const deadline=performance.now()+60000
+  while(!Atomics.load(signal,0)){
+    const remaining=deadline-performance.now()
+    if(remaining<=0) throw Error('Speicherantwort fehlt.')
+    Atomics.wait(signal,0,0,remaining)
+  }
   const {message}=receiveMessageOnPort(parentPort)
   if(message.error) throw Object.assign(Error(message.error.message),{code:message.error.code})
   return message.rows

@@ -1,3 +1,5 @@
+import {orders as loadOrders,storeOrder} from './reservations.mjs'
+import {links} from '../lager-journal/links.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import {isDeepStrictEqual} from 'node:util'
 import {openJournal} from '../lager-journal/journal.mjs'
@@ -11,11 +13,6 @@ const grants=new Map(Object.entries({
   propose:'plan',replace:'plan',own:'plan',verify:'inspect',issue:'handover',return:'handover',
   check:'inspect',release:'inspect',block:'plan',unblock:'plan'
 }))
-const standard={
-  P:{bag:'bag-P',fan:'fan-1',alternatives:['fan-2']},
-  C:{bag:'bag-C',fan:'fan-1',alternatives:['fan-2']},
-  M:{bag:'bag-M',fan:'fan-2',alternatives:[]}
-}
 const encode=JSON.stringify
 function blocked({slot,hold,wish},blocks,warn=true) {
   if(!slot) return blocks.some(b=>b.type==='full' && overlap(hold.from,hold.to,b.from,b.to)) ||
@@ -26,7 +23,7 @@ function blocked({slot,hold,wish},blocks,warn=true) {
 }
 
 export function openDispatch(path,{actor='dev',rights=['read','plan','handover','inspect','stock'],
-  now=Date.now,equipment=standard}={}) {
+  now=Date.now}={}) {
   check(text(actor) && Array.isArray(rights),'Rolle prüfen.')
   const permissions=new Set(rights)
   const db=path?.dialect==='innodb' || path instanceof DatabaseSync?path:new DatabaseSync(path)
@@ -35,13 +32,9 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     CREATE TABLE IF NOT EXISTS dis_keys(id TEXT PRIMARY KEY,actor TEXT,request TEXT,response TEXT);
     CREATE TABLE IF NOT EXISTS dis_log(seq INTEGER PRIMARY KEY,ref TEXT,at INTEGER,actor TEXT,request TEXT,before TEXT,after TEXT);
     CREATE TABLE IF NOT EXISTS dis_blocks(ref TEXT PRIMARY KEY,body TEXT NOT NULL);
-    CREATE TRIGGER IF NOT EXISTS dis_protect_issued BEFORE INSERT ON events
-      WHEN json_extract(NEW.body,'$.kind') IN ('out','correction') AND json_extract(NEW.body,'$.qty')<0
-      AND EXISTS (SELECT 1 FROM dis_orders o,json_each(o.body,'$.lines') l
-        WHERE json_extract(l.value,'$.part')=json_extract(NEW.body,'$.part')
-          AND json_extract(l.value,'$.issued')>json_extract(l.value,'$.cleared'))
-      BEGIN SELECT RAISE(ABORT,'Offene Ausgabe zuerst zurücknehmen und kontrollieren.'); END;`)
+`)
   function process(c,at) {
+    const originalRequest=encode(c)
     const {action,ref,key}=c
     const grant=grants.get(action)
     check(permissions.has('read') && (!grant || permissions.has(grant)),'Keine Berechtigung.','DENIED')
@@ -56,21 +49,34 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
       }
     }
     const rows=table=>db.prepare('SELECT body FROM '+table+' ORDER BY ref').all().map(row=>JSON.parse(row.body))
-    const orders=rows('dis_orders'),blocks=rows('dis_blocks')
+    const orders=loadOrders(db),blocks=rows('dis_blocks')
+    const {components}=links(db,day(at))
+    function equipmentFor(model,catalog) {
+      const devices=catalog.equipment.filter(g=>g.model===model)
+      return {...Object.fromEntries(devices.map(g=>[g.slot_id,g.part])),
+        alternatives:devices.filter(g=>g.slot_id==='spare').map(g=>g.part)}
+    }
     const getCap=o=>capacity(journal,orders,o,at)
     function view(o,warn=true) {
       const cap=getCap(o)
+      const {roles}=cap.catalog
+      const {alternatives}=equipmentFor(o.model,cap.catalog)
       const relevant=active(o) && (at<interval(o).to || o.lines.some(l=>l.issued>l.cleared))
       const conflict=relevant && (blocked(o,blocks,warn) || o.lines.some(l=>cap.free(l.id,l.part)<l.held))
       const canIssue=permissions.has('handover') && o.status==='booked' && !conflict &&
         at>=o.slot.start && at<o.slot.end && !blocks.some(b=>b.from<=at && at<b.to)
       const mat=o.mats==null?null:{
         need:o.need,held:o.mats,missing:shortage(o),
-        free:Math.max(0,cap.options('mat').reduce((sum,p)=>sum+p.free,0)-(active(o)?o.mats:0)),
-        expected:cap.expected.filter(e=>e.articleId==='mat' && e.qty>0)
+        free:Math.max(0,cap.options(roles.mat).reduce((sum,p)=>sum+p.free,0)-(active(o)?o.mats:0)),
+        expected:cap.expected.filter(e=>e.articleId===roles.mat && e.qty>0)
           .map(e=>({...e,late:e.expectedAt<day(at)}))}
-      return {...o,conflict,mat,dueAt:o.status==='held'?o.clock.dueAt:null,
-        missingFan:o.kit && !o.fan?1:0,lines:o.lines.map(l=>presentLine(l,canIssue))}
+      const names=Object.fromEntries(cap.parts.map(p=>[p.id,p.inventory??p.id]))
+      const describe=l=>{
+        const a=cap.catalog.articles.find(x=>x.id===l.id)
+        return {...presentLine(l,canIssue),name:a?.name,inventory:names[l.part]??a?.number}
+      }
+      return {...o,alternativeNames:Object.fromEntries(alternatives.map(p=>[p,names[p]??p])),alternatives,conflict,mat,dueAt:o.status==='held'?o.clock.dueAt:null,
+        missingFan:o.kit && !o.fan?1:0,lines:o.lines.map(describe)}
     }
     if (action==='list') return orders.map(o=>view(o))
     if (action==='history') return db.prepare('SELECT * FROM dis_log WHERE ref=? ORDER BY seq').all(ref)
@@ -83,8 +89,8 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     check(grant,'Aktion unbekannt.')
     function record(before,after,result) {
       db.prepare('INSERT INTO dis_log(ref,at,actor,request,before,after) VALUES (?,?,?,?,?,?)')
-        .run(ref,at,actor,encode(c),encode(before??null),encode(after))
-      db.prepare('INSERT INTO dis_keys VALUES (?,?,?,?)').run(key,actor,encode(c),encode(result))
+        .run(ref,at,actor,originalRequest,encode(before??null),encode(after))
+      db.prepare('INSERT INTO dis_keys VALUES (?,?,?,?)').run(key,actor,originalRequest,encode(result))
       return result
     }
     const restriction=blocks.find(b=>b.ref===ref)
@@ -115,11 +121,14 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
       }
       o.originalClock=structuredClone(o.clock)
     }
-    check(Object.hasOwn(equipment,o.model) && active(o),'Modell oder Status prüfen.')
+    check(components.some(r=>r.model===o.model) && active(o),'Modell oder Status prüfen.')
     check(at>=(o.updatedAt??at),'Zeit liegt vor der letzten Änderung.')
     if(o.pendingPlan) check(create || ['plan','cancel','reject','tick'].includes(action),
       'Bitte erst den Termin abstimmen und planen.','CONFLICT')
-    const config=equipment[o.model]
+    const catalog=links(db,day(interval(o)?.from??at))
+    const {roles}=catalog
+    const config=equipmentFor(o.model,catalog)
+    if(c.fullSet) c.mats=components.find(r=>r.model===o.model && r.purpose==='mat')?.qty
     if (o.status==='held' && !['cancel','reject','confirm'].includes(action)) o.notices.push(...tick(o.clock,at))
     if (['plan','edit','confirm','own','verify','propose','replace','tick'].includes(action))
       check(o.status==='held','Nur für eine offene Vormerkung möglich.')
@@ -186,14 +195,14 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     } else if (action==='propose' || action==='replace') {
       check(o.kit && !o.fan && text(c.part) && config.alternatives.includes(c.part),'Kein passender Ersatz.')
       if(action==='propose') {
-        check(getCap(o).free('fan',c.part)>0,'Ersatz ist nicht verfügbar.','CONFLICT')
+        check(getCap(o).free(roles.fan,c.part)>0,'Ersatz ist nicht verfügbar.','CONFLICT')
         o.proposal=c.part
       }
       else {
         check(o.proposal===c.part,'Bitte den vorgeschlagenen Ersatz bestätigen.')
         o.fan=c.part
         delete o.proposal
-        o.lines.push({id:'fan',part:c.part,unit:'Stück',held:1,issued:0,returned:0,checked:0,cleared:0})
+        o.lines.push({id:roles.fan,part:c.part,unit:'Stück',held:1,issued:0,returned:0,checked:0,cleared:0})
       }
     } else if (action==='confirm') {
       check(at<=o.slot.start,'Übergabe liegt bereits in der Vergangenheit.','CONFLICT')
@@ -230,7 +239,7 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     }
     o.version++
     o.updatedAt=at
-    db.prepare('INSERT OR REPLACE INTO dis_orders VALUES (?,?)').run(ref,encode(o))
+    storeOrder(db,o)
     return record(previous,o,view(o))
   }
   function execute(input,simulate) {

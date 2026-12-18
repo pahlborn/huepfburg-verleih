@@ -5,9 +5,6 @@ import {isDeepStrictEqual} from 'node:util'
 import {models} from './booking.mjs'
 import {appointment,requested} from './plan.mjs'
 import {requireThat as check,text} from './capacity.mjs'
-import {catalog,pack} from '../lager/catalog.mjs'
-import {currentBomVersion,withCurrentBom} from '../lager/current-bom.mjs'
-
 const reasons=['site','equipment','availability','other']
 const alternatives=['ground','fixed','other']
 
@@ -52,17 +49,11 @@ function convert(dispatch,project,item,c,at) {
   check(slot.start>=at,'Übergabe liegt bereits in der Vergangenheit.','CONFLICT')
   const mats=extras.includes('safety-set-1') || extras.includes('safety-set-2')
   const noise=extras.includes('schallschutz')
-  const offers=[...mats?['S1']:[],...noise?['noise']:[]]
-  const bill=pack(withCurrentBom(catalog),{model,version:currentBomVersion,offers,surface})
-  const qty=bill.lines.find(l=>l.id==='mat')?.qty
-  check(!bill.issues.length && (!mats || Number.isSafeInteger(qty) && qty>0),
-    'Stückliste der vereinbarten Ausstattung prüfen.','BOM')
-
   // All fields controlling stock are derived from the stored selection. An
   // explicit plan creates a fresh review clock and never starts a payment.
   const order=dispatch.run({action:'reserve',ref:'INQ-'+ref,key:'conversion/'+randomUUID(),
     r02:true,source:'inquiry',inquiryRef:ref,model,slot,surface,wish,timeSlot:wish.timeSlot,
-    kit:true,noise,...mats && {mats:qty},weekend:c.weekend,reason:c.reason,
+    kit:true,noise,...mats && {fullSet:true},weekend:c.weekend,reason:c.reason,
     site:c.site,alternative:c.alternative,verified:true,agreed:c.agreed===true})
   project(order,'reserve')
   return order

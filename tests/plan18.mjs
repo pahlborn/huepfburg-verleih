@@ -1,11 +1,11 @@
-import {legacyModule} from './legacy20.mjs'
+import {legacyOrder} from './legacy20.mjs'
 // #62 · open online wishes through Worker, dispatch, warehouse and effects.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {join,dirname} from 'node:path'
 import {openDesk} from '../dev/disposition/desk.mjs'
 import {sample} from '../dev/disposition/online.mjs'
 import {received,seed,slot} from '../dev/disposition/examples.mjs'
@@ -197,13 +197,22 @@ test('Ballast bleibt gesperrt, Eigenabsicherung muss separat geprüft werden',as
   const {run,path}=setup(t)
   const options={surface:'hartflaeche'}
   await run({action:'online',payload:await sample('P',slot,['safety-set-2'],options)},'RESELECT')
-  const old=(await legacyModule('disposition/desk')).openDesk(path,{now:()=>received})
-  const {order:{ref}}=await old.run({action:'online',payload:await sample('P',slot,[],options)})
-  old.close()
-  await run(plan(ref,slot))
-  await run({action:'confirm',ref,version:2,key:'confirm'},'CONFLICT')
-  await run({action:'verify',ref,version:2,key:'proof',safety:true,site:'DEV',model:'P',reason:'Nachweis'})
-  await run({action:'confirm',ref,version:3,key:'confirm'})
+  const migrated=join(dirname(path),'converted.db')
+  const order=await legacyOrder(migrated,{action:'online',payload:await sample('P',slot,[],options)})
+  const migratedDesk=openDesk(migrated,{now:()=>received})
+  t.after(()=>migratedDesk.close())
+  async function checkOld(cmd,code) {
+    const r=await migratedDesk.run(cmd)
+    assert.equal(r.code,code,r.message)
+    assert.equal(r.ok,!code)
+    return r
+  }
+  const {ref}=order
+
+  await checkOld(plan(ref,slot))
+  await checkOld({action:'confirm',ref,version:2,key:'confirm'},'CONFLICT')
+  await checkOld({action:'verify',ref,version:2,key:'proof',safety:true,site:'DEV',model:'P',reason:'Nachweis'})
+  await checkOld({action:'confirm',ref,version:3,key:'confirm'})
 })
 
 test('Offene Übergaben warnen vor Sperren, Bestätigung prüft die Uhr erneut',async t=>{

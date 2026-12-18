@@ -4,13 +4,7 @@ import {syncOrder as syncPersistent} from './binding.mjs'
 import {syncOrder} from './channel.mjs'
 
 export function ledger(db) {
-  if(db.dialect!=='innodb') db.exec(`CREATE TRIGGER IF NOT EXISTS protect_open_split BEFORE INSERT ON events
-      WHEN json_extract(NEW.body,'$.kind')='split'
-      AND EXISTS (SELECT 1 FROM dis_orders o,json_each(o.body,'$.lines') l
-        WHERE json_extract(l.value,'$.part')=json_extract(NEW.body,'$.part')
-          AND json_extract(l.value,'$.issued')>json_extract(l.value,'$.cleared'))
-      BEGIN SELECT RAISE(ABORT,'Offene Ausgabe vor Teilung freigeben.'); END;
-    CREATE TABLE IF NOT EXISTS booking_objects(object_key TEXT PRIMARY KEY,body TEXT NOT NULL,etag TEXT NOT NULL);
+  if(db.dialect!=='innodb') db.exec(`CREATE TABLE IF NOT EXISTS booking_objects(object_key TEXT PRIMARY KEY,body TEXT NOT NULL,etag TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS business(ref TEXT PRIMARY KEY,version INTEGER NOT NULL,body TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS local_calendar(ref TEXT PRIMARY KEY,version INTEGER NOT NULL,body TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS local_reminders(ref TEXT,id TEXT,body TEXT NOT NULL,PRIMARY KEY(ref,id));

@@ -200,6 +200,7 @@ for(const rule of [{days:180},{months:6},{uses:2,count:'rental'},null,{months:12
 }
 test('K01 / GA03 current and historic from HTTP',async t=>{
  const f=await setup46(t)
+ await f.write(['M','P','C','mat','vest','wind'].map(id=>({...article,id,articleId:id,fields:{...fields,number:id,bookingRole:id,mode:['mat','vest'].includes(id)?'bulk':'single'}})))
  for(const model of ['M','P','C'])for(const set of [null,'S1','S2']){
   const selection={model,offers:set?[set]:[]}
   const {preview}=await f.read({scenario:{...when,request:{ref:'Q',selection}}})

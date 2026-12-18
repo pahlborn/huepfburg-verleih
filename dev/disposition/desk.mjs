@@ -1,3 +1,5 @@
+import {orders as loadOrders} from './reservations.mjs'
+import {links} from '../lager-journal/links.mjs'
 import {bindOrder,releaseOrder} from './binding.mjs'
 import {inquiries,inquiryView} from './inquiries.mjs'
 import {createHash} from 'node:crypto'
@@ -13,7 +15,7 @@ import {requireThat as check,overlap,interval,active,day} from './capacity.mjs'
 
 const revision='R02'
 function decorate(o) {
-  return {...o,source:o.source??'phone',alternatives:o.model==='M'?[]:['fan-2'],
+  return {...o,source:o.source??'phone',alternatives:o.alternatives??[],
     lines:o.lines.map(l=>({...l,positionId:JSON.stringify([o.ref,l.part])}))}
 }
 
@@ -70,11 +72,11 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
       check(model,'Burg prüfen.')
       // Day rental. The final request still checks exact times and all material.
       const last=lastBookable(at),spans=[],winter=[],days=[]
-      for(const {body} of db.prepare('SELECT body FROM dis_orders ORDER BY ref').all()) {
-        const o=JSON.parse(body)
+      const {roles}=links(db,day(at))
+      for(const o of loadOrders(db)) {
         if(!active(o) || o.model!==model) continue
         const {from,to}=interval(o)
-        const overdue=at>=to && o.lines.some(l=>l.id===model && l.issued>l.cleared)
+        const overdue=at>=to && o.lines.some(l=>l.id===roles[model] && l.issued>l.cleared)
         spans.push({from,to:overdue?Infinity:to})
       }
       for(const {body} of db.prepare('SELECT body FROM dis_blocks ORDER BY ref').all()) {

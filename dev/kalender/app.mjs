@@ -230,7 +230,7 @@ function details(note=''){
     ${o.safety?'<p class="notice">'+(o.inquiryRef?'Absicherung':'Eigenabsicherung')+' · '+(o.safety.verified?'geprüft':'Eignungsnachweis offen')+'</p>':''}
     ${o.conflict?'<p class="alert">Konflikt mit einer Sperre oder dem verfügbaren Material.</p>':''}
     ${held&&o.accessories==='open'?'<p class="notice">Zubehör offen</p>':''}
-    ${o.missingFan?'<p class="alert">Gebläse fehlt. '+(o.proposal?'Vorschlag · '+esc(o.proposal)+' ist noch nicht reserviert.':'')+'</p>':''}
+    ${o.missingFan?'<p class="alert">Gebläse fehlt. '+(o.proposal?'Vorschlag · '+esc(o.alternativeNames?.[o.proposal]??o.proposal)+' ist noch nicht reserviert.':'')+'</p>':''}
     ${m?`<h3>Fallschutzmatten · Stück</h3><div class="stats">${['Benötigt','Vorgemerkt','Frei','Fehlen'].map((l,i)=>'<div><small>'+(booked&&i===1?'Gebucht':l)+'</small><b>'+[m.need,m.held,m.free,m.missing][i]+'</b></div>').join('')}</div>`:''}
     ${o.own?'<p>Eigene Matten · '+o.own.qty+(can('inspect')?' · '+esc(o.own.site):'')+' · '+(o.own.verified?'Eignung geprüft':'Nachweis offen')+'</p>':''}
     <div class="actions">${actions.join('')}</div>
@@ -276,7 +276,7 @@ async function act(action){
     own:qty(o.mat?.missing||1,1)+site,
     verify:'<p>'+esc(o.own?.site)+' · '+esc(models[o.model])+'</p>'+reason,
     safety:requested(o)+site+reason,
-    propose:`<label>Kompatibles Ersatzgerät<select name="part" required>${(o.alternatives??[]).map(p=>'<option>'+esc(p)+'</option>').join('')}</select></label>
+    propose:`<label>Kompatibles Ersatzgerät<select name="part" required>${(o.alternatives??[]).map(p=>'<option value="'+esc(p)+'">'+esc(o.alternativeNames?.[p]??p)+'</option>').join('')}</select></label>
       <p>Der Vorschlag hält kein Gerät frei. Erst die Bestätigung reserviert es für diesen Einsatz.</p>`,
     delay:'<label>Wieder einsatzbereit ab<input name="ready" required type="datetime-local" value="'+(o.slot?local(o.slot.ready):'')+'"></label>'+reason,
     cancel:reason,reject:reason

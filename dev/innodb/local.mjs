@@ -69,6 +69,7 @@ async function open(socket,policy) {
     delete target.socketPath
     Object.assign(target,{host:'127.0.0.1',port})
   } else if(!stat.isSocket()) throw Error('Ungültiger DEV-Socket.')
+  if(process.env.HB_MYSQL_BASE) target.serverPublicKey=readFileSync(join(dir,'data/public_key.pem'),'utf8')
   const db=await connect(mysql,{...target,user:database,database,password,charset:'utf8mb4'},policy)
   try {
     const [[info]]=await db.query('SELECT @@skip_networking AS isolated, @@datadir AS folder')
@@ -87,7 +88,8 @@ async function probe(options){
 }
 
 export async function startLocal() {
-  const base=resolve(process.env.HB_MARIADB_BASE||'/usr')
+  const oracle=!!process.env.HB_MYSQL_BASE
+  const base=resolve(process.env.HB_MYSQL_BASE||process.env.HB_MARIADB_BASE||'/usr')
   const dir=mkdtempSync(join(root,'hb18-'))
   let socket=join(dir,'dev.sock')
   const network=[]
@@ -106,7 +108,7 @@ export async function startLocal() {
   }
   async function boot(first){
     if(closed) throw Error('Die lokale Instanz wurde entfernt.')
-    server=spawn(join(base,'sbin/mariadbd'),[...args,...network,
+    server=spawn(join(base,oracle?'sbin/mysqld':'sbin/mariadbd'),[...args,...oracle?['--mysqlx=OFF','--secure-file-priv=NULL','--skip-log-bin']:[],...network,
       '--skip-name-resolve','--local-infile=0','--pid-file='+join(dir,'server.pid'),
       '--log-error='+join(dir,'server.log'),'--innodb-buffer-pool-size=32M',
       ...(first?['--init-file='+init]:[])],{stdio:'ignore'})
@@ -120,7 +122,7 @@ export async function startLocal() {
     for(let i=0;;i++){
       if(performance.now()>=policy.deadline) throw unavailable()
       if(error) throw error
-      if(server.exitCode!==null || server.signalCode) throw Error('Lokale MariaDB unerwartet beendet.')
+      if(server.exitCode!==null || server.signalCode) throw Error('Lokale Datenbank unerwartet beendet.')
       try {
         const db=await open(socket,policy)
         await db.end()
@@ -147,13 +149,15 @@ export async function startLocal() {
       writeFileSync(socket,String(port),{mode:0o600})
       network.push('--socket=','--bind-address='+host,'--port='+port)
     }
-    execFileSync(join(base,'bin/mariadb-install-db'),[...args,'--skip-test-db',
+    if(oracle) execFileSync(join(base,'sbin/mysqld'),[...args,'--initialize-insecure','--mysqlx=OFF','--secure-file-priv=NULL'],{stdio:'pipe'})
+  else execFileSync(join(base,'bin/mariadb-install-db'),[...args,'--skip-test-db',
       '--auth-root-authentication-method=socket'],{stdio:'pipe'})
     const token=randomUUID()
     writeFileSync(join(dir,'token'),token,{mode:0o600})
     writeFileSync(init,[
       'CREATE DATABASE hb_dev18 CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;',
       "CREATE USER 'hb_dev18'@'"+host+"' IDENTIFIED BY '"+token+"';",
+      ...oracle?["GRANT SELECT ON performance_schema.events_errors_summary_global_by_error TO 'hb_dev18'@'"+host+"';"]:[],
       "GRANT ALL ON hb_dev18.* TO 'hb_dev18'@'"+host+"';"
     ].join('\n'),{mode:0o600})
     await boot(true)
@@ -166,8 +170,8 @@ async function main(){
   const {install,importFixture,exportFixture}=await import('./migrate.mjs')
   const {seed}=await import('../disposition/examples.mjs')
   const [mode,path,...extra]=process.argv.slice(2)
-  if(mode && (!['--import','--export'].includes(mode) || !path || extra.length))
-    throw Error('Aufruf ohne Parameter oder mit --import bzw. --export und einer neuen DEV-Datei.')
+  if(mode && !(mode==='--empty'&&!path) && (!['--import','--export'].includes(mode) || !path || extra.length))
+    throw Error('Aufruf ohne Parameter, mit --empty oder mit --import bzw. --export und einer neuen DEV-Datei.')
   if(mode==='--export'){
     const db=await connection()
     try {await exportFixture(db,path)} finally {await db.end()}
@@ -183,7 +187,7 @@ async function main(){
     try {
       await install(db)
       if(mode==='--import') await importFixture(db,path)
-      else {
+      else if(!mode) {
         const sample=join(dirname(instance.socket),'seed.db')
         seed(sample,{mats:Number(process.env.HB_MATS||12)})
         await importFixture(db,sample)
