@@ -11,6 +11,7 @@ function seed(path){
   for(const a of data.catalog.articles){
     const {id,number,name,mode,unit,kind,rentCents,depositCents}=a
     const fields={number,name,mode,unit,kind,rentCents,depositCents}
+    if(['M','P','C','mat','vest','wind','noise'].includes(id)) fields.bookingRole=id
     if(a.inspection===null) fields.inspection=null
     if(a.inspection||id==='mat') fields.inspection={months:6}
     add({articleId:id,date:'2026-10-01',kind:'article',fields})

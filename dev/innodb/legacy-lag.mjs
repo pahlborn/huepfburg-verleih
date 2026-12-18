@@ -104,6 +104,27 @@ export async function migrateLegacy(c,{database,digest,mapping}) {
     check((await proof(c,database)).digest===digest,'Altbestand geändert.')
     const [events]=await c.query('SELECT * FROM events ORDER BY effective,seq')
     const [records]=await c.query('SELECT * FROM dis_orders ORDER BY ref')
+    const [batches]=await c.query('SELECT * FROM batch_members')
+    const members=new Map()
+    const ids=new Set(events.map(r=>decode(r.id)))
+    for(const row of batches) {
+      const first=decode(row.first_id)
+      check(ids.has(first)&&ids.has(decode(row.id)),'Unvollständige Beleggruppe.')
+      if(!members.has(first)) members.set(first,[])
+      members.get(first).push(row)
+    }
+    for(const [first,rows] of members) {
+      rows.sort((a,b)=>a.position-b.position)
+      check(decode(rows[0].id)===first&&rows.every((r,i)=>r.position===i&&r.size===rows.length),'Ungültige Beleggruppe.')
+    }
+    for(const table of ['business','local_calendar']) {
+      const [projection]=await c.query('SELECT * FROM '+table)
+      check(projection.length===records.length&&records.every(r=>{
+        const entry=projection.find(p=>decode(p.ref)===decode(r.ref))
+        const o=JSON.parse(r.body)
+        return entry?.version===o.version&&JSON.parse(entry.body).ref===o.ref&&JSON.parse(entry.body).status===o.status
+      }),'Abweichende Buchungsreferenz.')
+    }
     const result=stage(db,events,records,mapping)
     for(const [name,{fields}] of Object.entries(layout)) {
       const [existing]=await c.query('SELECT 1 FROM '+name+' LIMIT 1')

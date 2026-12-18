@@ -71,3 +71,11 @@ Für den Rückweg auf den **ursprünglichen** SQLite-Stand die Quelldatei vor de
 Mit den obigen Variablen und gebautem Paket `node --test --test-concurrency=1 tests/connect18.mjs tests/unknown18.mjs` ausführen. Beim Start gilt die bisherige Abfragegrenze von 150 Warteintervallen zu 100 ms als Obergrenze von 15 s. Für eine reine Leseverbindung bleiben 3000 ms. Der erste Aufbau erhält bis 1500 ms, nach eindeutigem `connect ETIMEDOUT` bleibt höchstens die Restzeit für einen weiteren Versuch. Die Startprüfung teilt sich diese eine Wiederholung über alle Bereitschaftsabfragen. Die Treiberfrist steuert den Verbindungsaufbau. Sie kann eine blockierte Ereignisschleife nicht unterbrechen.
 
 Nach einem zweiten Fehler bleibt STORAGE sichtbar. Referenz erneut lesen. Bei UNKNOWN kann das Speichern bereits erfolgreich gewesen sein. Den Stand über die ursprüngliche Referenz abgleichen und keinen neuen Schlüssel erzeugen. Keine automatische Wiederholung von SQL, Schreibvorschau, Schreiben oder Commit. Sperrfrist und Worker bleiben unverändert.
+
+## LAG-R01 · MySQL und leerer Start
+
+Mit MySQL 8.4 unter Linux `HB_MYSQL_BASE` auf das Installationsverzeichnis mit `sbin/mysqld` setzen. Diese Variable hat Vorrang vor `HB_MARIADB_BASE`. Der Testprozess erstellt ein eigenes temporäres Datenverzeichnis, liest dessen lokalen öffentlichen Serverschlüssel und startet nur die isolierte Instanz. Das zusätzliche Leserecht für den Deadlock-Zähler im Performance Schema gilt nur für die lokale Testinstanz. Die Paketprüfung verwendet separate Konten.
+
+`node dev/innodb/local.mjs --empty` startet ohne Beispieldaten. Den ausgegebenen Socket für die eigene Sitzung als `HB_DEV_SOCKET` verwenden. Der Aufruf ohne Parameter bleibt ausschließlich für vorbereitete Beispiele. Die [Wechselanleitung](../../docs/ep-03/migration22.md) beschreibt beide Ausgangsschemata und die Altübernahme.
+
+Für `tests/lag-r01.mjs` den separat gebauten [Vorgänger](../kalender/README.md) über `HB_LEGACY_SOURCE` und `HB_LEGACY_PACKAGE` bereitstellen. Die Zuordnungen in den synthetischen Testfällen gelten ausschließlich für diese Daten.

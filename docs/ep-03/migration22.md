@@ -9,7 +9,14 @@ Die Anleitung gilt für eine isolierte Kopie mit synthetischen Daten. Ausschlie�
 1. Anwendung, Zeitsteuerung und alle weiteren Schreiber anhalten. Eingehende Rückmeldungen zu Zahlungen gesichert nachverfolgen. Offene Vorgänge, Kalender, Mails und Zahlungen abgleichen. Herausfinden, ob externe Ereignisse während der Pause eintreffen können. Bei unklarer Zuordnung abbrechen.
 2. Paket, Commit, Konfigurationsrevision, Serveridentität, Datenbankname, Datenbankversion, Rechte und TLS-Nachweis privat protokollieren. Vollständige Sicherung und Wiederherstellung an einem **separaten** Ziel prüfen. Vorherigen Softwarestand samt Konfiguration erhalten.
 3. Auf der Kopie das ursprüngliche [Schema](../../deploy/netcup/schema.sql) und den Ist-Bestand abgleichen. Fremde gleichnamige Tabellen, Trigger, alte Schreibprozesse und ungeklärte Berechtigungen ausschließen. Bei Konflikten stoppen. Die Prüfung erwartet eine bestehende InnoDB-Tabelle `booking_objects`. Sie legt diese Tabelle weder an noch ändert sie deren Daten oder Definition.
-4. Eine einzelne, neue Verbindung ohne laufende Transaktion nutzen. Das separate Migrationskonto braucht temporär `CREATE` für die zwölf neuen Tabellen, `SELECT` für alle 13 Tabellen, `INSERT` und `UPDATE` für `hb_gate` sowie Zugriff auf die sichtbaren Metadaten und die Funktionen `GET_LOCK` und `RELEASE_LOCK`. Die Vorwärtsmigration und der logische Rückweg verwenden weder `DROP` noch `TRUNCATE`, `ALTER` oder `DELETE`. Bei fehlenden Rechten die betreffende Prüfung dokumentieren und anhalten.
+4. Neue Einzelverbindung ohne laufende Transaktion nutzen. Das separate Migrationskonto braucht vorübergehend `CREATE`, `REFERENCES`, Metadatenzugriff, `SELECT` auf die betroffenen Tabellen, `INSERT` auf die Definitions- und Lagertabellen und das Gate, `UPDATE` auf das Gate und bei Version 1 auf `dis_orders`. Dazu kommen `GET_LOCK` und `RELEASE_LOCK`. Die Anwendung selbst braucht keine DDL-Rechte.
+
+## Den richtigen Ausgangspunkt wählen
+
+* **Leere Datenbank** – Zuerst das unveränderte [Basisschema](../../deploy/netcup/schema.sql) auf der leeren Kopie installieren. Dann wie bei der vorhandenen Basistabelle vorgehen. Die lokale DEV-Hilfe `install` erledigt beide Schritte ausschließlich für die isolierte Instanz.
+* **Nur Basistabelle oder deaktivierter Stand** – Den folgenden Aufruf für `up` verwenden. Der Installer ergänzt [Grundtabellen](../../dev/innodb/schema.sql) und [Lagerrelationen](../../dev/lager-journal/schema.mjs). Er erfasst nur Angebotsdefinitionen. Alle Lagerartikel, Mengen, Einzelstücke und Verknüpfungen bleiben leer.
+* **Gate 1, leer oder befüllt** – [Offline-Übernahme](../../dev/innodb/legacy-lag.mjs) auf wiederhergestellter separater Kopie nutzen. Nach Schreibstopp mit `proof(c,database)` alle bisherigen Tabellen auf Quelle und Kopie nach Zeilenzahlen und SHA-256 vergleichen. Die Kopie erhält `migrateLegacy(c,{database,digest,mapping})` mit dem Fingerabdruck der Quelle. Bei leerem Bestand ist `mapping` eine leere Liste. Für jeden vorhandenen Artikel einmal die bestätigte Artikel-ID als `article` und die Angebotsrolle als `role` übergeben. Ein leerer Rollenwert bestätigt einen freien Artikel. Für Ausrüstung ergänzt `equipment` die Liste der Teile mit `part` und `slots` aus Modell und Funktion. Keine Zuordnung aus Namen oder Nummern ableiten. Unklare Rollen, widersprüchliche Referenzen und nicht übereinstimmende Stichtage stoppen die Übernahme. Eventuelle Ausnahmen alter Prüfnachweise vor Öffnung fachlich prüfen. Nur die Kopie wird verändert. Vor Freigabe mit `verify22` und Stichproben auf Referenzen, Physis, offenen Rückgaben und Stichtagen abgleichen. Vor neuen Schreibzugriffen ist die unveränderte Quelle mit dem geprüften alten Paket der Rückweg. Bei Abbruch Gate und Fingerabdruck kontrollieren, bei Abweichung eine neue Kopie herstellen. Das nachfolgende `down` gilt ausschließlich für den Wechsel von der Basistabelle.
+* **Gate 2** – Mit `verify22` prüfen und den Prozess regulär starten. Betrieb und Paketstart führen keine Übernahme aus. Bei unbekannter Version stoppen.
 
 ## Aufruf der Offline-API
 
@@ -47,26 +54,29 @@ try {
 } finally { await c.end() }
 ```
 
-Der [Installer](../../dev/innodb/upgrade22.mjs) ergänzt die [Tabellen](../../dev/innodb/schema.sql) und prüft Spaltenfolge, Typen, Schlüssel, Zeichensortierung und Engine. DDL kann implizit bestätigen. Nach einer Unterbrechung können deshalb leere Tabellen verbleiben. Vor einem erneuten Lauf den Gate-Stand und die Tabellen prüfen. Fehlt die Bestätigung eines Commits, zuerst über eine neue Verbindung den tatsächlichen Stand klären. Nur `hb_gate` mit genau einer Zeile `id=1, version=1` aktiviert den Dienst.
+Der [Installer](../../dev/innodb/upgrade22.mjs) ergänzt die [Tabellen](../../dev/innodb/schema.sql) und prüft Spaltenfolge, Typen, Schlüssel, Zeichensortierung und Engine. DDL kann implizit bestätigen. Nach einer Unterbrechung können deshalb leere Tabellen verbleiben. Vor einem erneuten Lauf den Gate-Stand und die Tabellen prüfen. Fehlt die Bestätigung eines Commits, zuerst über eine neue Verbindung den tatsächlichen Stand klären. Nur `hb_gate` mit genau einer Zeile `id=1, version=2` aktiviert den Dienst.
 
-Der Installer vergleicht den alten Bestand innerhalb einer separaten Transaktion. Fehlende oder leere Belegungslisten der Version 2, freigegebene Sperren und aufgehobene Testbestellungen ohne offene Freigabe oder ungeklärte Zahlung bleiben erhalten. Aktive Buchungen, fremde Live-Daten, bestehende Anfragen, alte Belegungslisten der Version 1, offene Sperren und unklare Belegungen verhindern die automatische Aktivierung. Diese Fälle mit Atlas-0-4 abgleichen und eine geprüfte Zuordnung der betroffenen Bestände vorlegen. Keinesfalls Datensätze löschen, Statuswerte passend setzen oder nur das Gate manuell öffnen. Auch nach erfolgreicher Aktivierung ist der Lagerbestand anfangs leer. Vor einer Buchungsprobe den freigegebenen Anfangsbestand über die Lagerfunktion erfassen und abgleichen. Keine DEV-Beispiele importieren.
+Der Installer vergleicht den alten Bestand innerhalb einer separaten Transaktion. Fehlende oder leere Belegungslisten der Version 2, freigegebene Sperren und aufgehobene Testbestellungen ohne offene Freigabe oder ungeklärte Zahlung bleiben erhalten. Aktive Buchungen, fremde Live-Daten, bestehende Anfragen, alte Belegungslisten der Version 1, offene Sperren und unklare Belegungen verhindern die automatische Aktivierung. Diese Fälle mit Atlas-0-5 abgleichen und eine geprüfte Zuordnung der betroffenen Bestände vorlegen. Keinesfalls Datensätze löschen, Statuswerte passend setzen oder nur das Gate manuell öffnen. Auch nach erfolgreicher Aktivierung ist der Lagerbestand anfangs leer. Vor einer Buchungsprobe den freigegebenen Anfangsbestand über die Lagerfunktion erfassen und abgleichen. Keine DEV-Beispiele importieren.
 
 ## Rechte der Anwendung
 
-Nach der Migration das Migrationskonto aus dem Anwendungskontext entfernen. Der Anwendung nur `SELECT` auf die 13 Tabellen sowie folgende Zusatzrechte geben. Die Rechte auf der konkreten Zielversion mit getrenntem Laufzeitkonto verifizieren.
+Nach der Migration das Migrationskonto aus dem Anwendungskontext entfernen. Der Anwendung nur `SELECT` auf die Grundtabellen und alle Tabellen des [Lagermodells](../LAG-R01.md) sowie folgende Zusatzrechte geben. Die Rechte auf der konkreten Zielversion mit getrenntem Laufzeitkonto verifizieren.
 
 | Tabellen | Zusätzliche Rechte |
 | --- | --- |
 | `hb_gate` | `UPDATE` für die exklusive [InnoDB-Sperre](https://dev.mysql.com/doc/refman/8.4/en/innodb-locking-reads.html) |
 | `events`, `batch_members`, `dis_log`, `dis_keys`, `web_receipts` | `INSERT` |
 | `booking_objects`, `dis_orders`, `business`, `local_calendar`, `local_mail`, `local_reminders` | `INSERT`, `UPDATE` |
-| `dis_blocks` | `INSERT`, `DELETE` |
+| `lag_product`, `lag_set`, `lag_role`, `lag_component` | keine |
+| `lag_article`, `lag_part`, `lag_override`, `lag_links`, `lag_movement`, `lag_inspection` | `INSERT` |
+| `lag_reservation` | `INSERT`, `UPDATE` |
+| `dis_blocks`, `lag_assignment`, `lag_equipment`, `lag_master`, `lag_stock`, `lag_place`, `lag_reminder`, `lag_expected`, `lag_line` | `INSERT`, `DELETE` |
 
 Keine Schema-, Administrations- oder Vergaberechte für die Anwendung. Bei unvollständigem Schema, fehlender Zertifikatsprüfung oder fehlerhaftem Gate bleibt der Dienst gesperrt.
 
 ## Rückweg
 
-- **Vor dem ersten Schreibvorgang** alle Schreiber angehalten lassen. `HB_BEFORE_HASH` auf den von `up` erhaltenen Fingerabdruck setzen und `down` ausführen. Sollwert ist `id=1, version=0`. Der Rückweg vergleicht dazu alle Schlüssel, Inhalte und ETags und verlangt leere Zusatztabellen. Er deaktiviert den neuen Stand, lässt die zusätzlichen Tabellen bewusst stehen und bewahrt die Altobjekte. Erst danach das vorherige Paket mit seiner Konfiguration und den alten Zugriffsrechten einsetzen. Den alten Datenzugriff und die Bestandszahlen überprüfen.
+- **Vor dem ersten Schreibvorgang** alle Schreiber angehalten lassen. `HB_BEFORE_HASH` auf den von `up` erhaltenen Fingerabdruck setzen und `down` ausführen. Sollwert ist `id=1, version=0`. Der Rückweg vergleicht dazu alle Schlüssel, Inhalte und ETags und verlangt leere Bewegungs-, Lager- und Auftragstabellen außerhalb der unveränderten Angebotsdefinitionen. Er deaktiviert den neuen Stand, lässt die zusätzlichen Tabellen bewusst stehen und bewahrt die Altobjekte. Erst danach das vorherige Paket mit seiner Konfiguration und den alten Zugriffsrechten einsetzen. Den alten Datenzugriff und die Bestandszahlen überprüfen.
 - **Nach Änderungen** verweigert die Routine die Rückschaltung. Aktuellen Stand ebenfalls sichern, Differenzen der Lagerbewegungen, Buchungen, Termine und externen Wirkungen bis zum Stopp klären. Wiederherstellung auf separatem Ziel prüfen und Änderungen dort nachführen. Verantwortliche geben den geprüften Zielstand vor dem Wechsel frei. Kein blindes Zurückspielen über neuere Vorgänge.
 
 ## Isolierter Nachweis
@@ -95,13 +105,13 @@ Diesen Speicher auch für Mailer, Webhooks, Statusabfragen und Hintergrundläufe
 
 B ermittelt actor und rights ausschließlich aus der geschützten Sitzung. read ist erforderlich. plan, handover, stock und inspect gezielt vergeben. Zeitverwaltung separat autorisieren. Fehlerabbildung für HTTP ist DENIED/FORBIDDEN 403, INVALID 400, NOT_FOUND 404, KEY/VERSION/CONFLICT/BOM 409 und BUSY/STORAGE/UNKNOWN 503. Bei ungewissem Commit den Stand mit der ursprünglichen Referenz abgleichen. Keine neue Kennung und keine ungeprüfte Wiederholung.
 
-Für den Anfangsbestand müssen die Artikel-IDs der Stückliste und die physischen Zuordnungen übereinstimmen. Die drei Modelle M, P und C brauchen ihre jeweilige Tasche bag-M, bag-P oder bag-C des Artikels bag. Der Artikel fan verwendet fan-1 für P und C sowie fan-2 für M gemäß bestehender Disposition. Hinzu kommen mat, vest, wind und bei Auswahl noise. Bestand, Zustand und Prüfnachweise aus der tatsächlichen freigegebenen Erfassung übernehmen. Keine Mengen aus einem Prüffall ableiten.
+Für den Anfangsbestand eigene Artikelnummern und Inventarnummern verwenden. Die explizite Buchungsrolle stellt die Beziehung zum Angebot her. Tasche und Gebläse benötigen zusätzlich eine Zuordnung des jeweiligen Einzelstücks. Ein gemeinsames Gebläse kann mehreren Modellen dienen. Vor der ersten Buchung die tatsächlich verfügbaren Komponenten und Prüfungen mit dem [Datenmodell](../LAG-R01.md) abgleichen. Der manuelle Ersteinrichtungsweg ist bis zur vollständigen Oberflächenprüfung gesperrt.
 
 ## Grenzen der Nachweise
 
 Die Auftragssperre serialisiert konkurrierende Materialentscheidungen. Die Sperrfrist beträgt drei Sekunden, die verbindliche Bindung erfolgt vor dem externen Kalenderschreibzugriff. Bei unklarer Antwort bleibt der Bestand geschützt. Derselbe Schlüssel und dieselbe Referenz erlauben den Abgleich. Set 2 erzeugt nur eine Anfrage. Die Zahlungsbestätigung und die operative Terminplanung sind getrennte Schritte. Auch ein bezahlter Vorgang bindet Material bis zur Planung als Vormerkung. Erst nach Planung und Bestätigung ist die Ausgabe möglich. Eine Umbuchung ändert die örtliche Disposition und die Belegung in der Datenbank gemeinsam. Ein externer Kalenderabgleich oder Versand aus den lokalen Projektionen ist damit nicht nachgewiesen. Vor dem Anwenderdurchlauf diese Abgrenzung mit der Projektleitung prüfen.
 
-Die automatisierten Tests verwenden eine temporäre MariaDB mit InnoDB. Sie belegen Konkurrenz zwischen zwei Schreibern und keine darüber hinausgehende Lastgrenze. Für die TLS-Prüfung sind OpenSSL und ein isolierter Loopback-Port erforderlich. Für die Funktionsprüfung muss der Worker gebaut sein. Mit den Variablen aus der lokalen Testumgebung ausführen.
+Die lokalen Skripte erwarten standardmäßig MariaDB. Für LAG-R01 wurde MySQL 8.4.13 mit einer lokalen Starthilfe verwendet. Sie belegen Konkurrenz zwischen zwei Schreibern und keine darüber hinausgehende Lastgrenze. Für die TLS-Prüfung sind OpenSSL und ein isolierter Loopback-Port erforderlich. Für die Funktionsprüfung muss der Worker gebaut sein. Mit den Variablen aus der lokalen Testumgebung ausführen.
 
 ```sh
 node --test --test-concurrency=1 tests/upgrade22.mjs tests/persistent22.mjs tests/tls22.mjs

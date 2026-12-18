@@ -10,7 +10,7 @@ function define(name,columns,pk,relations=[],unique=[],checks=[]) {
   layout['lag_'+name]={fields,pk,relations,unique,checks}
 }
 const article='article>article',master='article,on_day>master',part='article,part>part'
-define('article','article:i','article')
+define('article','article:i created_idx','article',[],['created_idx'])
 define('part','part:i article:i origin:i?','part',[article,'article,origin>part:article,part'],['article,part'])
 define('master',`article:i on_day:d number_id:i label:t category:t unit_name:t tracking:c exchange_name:t?
   rent:n? deposit:n? target_qty:n? minimum_qty:n? known policy:c rule_days:n? months_n:n? uses_n:n? counter:c?
@@ -18,7 +18,7 @@ define('master',`article:i on_day:d number_id:i label:t category:t unit_name:t t
 define('override','article:i on_day:d target_id:i field_id:c','article,on_day,target_id,field_id',[article])
 define('reminder','article:i on_day:d idx days_n','article,on_day,idx',[master])
 define('stock',`article:i on_day:d part:i idx qty bought:d inventory:i? condition_id:c planned_end:d? needs_check:n?
-  last_day:d? result_id:c? due_day:d? used_n:n?`,'article,on_day,part',[master,part],['on_day,inventory'],['qty>=0'])
+  last_day:d? result_id:c? due_day:d? used_n:n?`,'article,on_day,part',[master,part],['on_day,inventory'],['qty>=0','inventory IS NULL OR qty<=1',"condition_id IN ('ready','defect','repair','lost','retired')"])
 define('place','article:i on_day:d part:i idx site:t place_name:t qty','article,on_day,part,idx',['article,on_day,part>stock'],[],['qty>0'])
 define('expected','article:i on_day:d id:i qty reported:d arrival:d','article,on_day,id',[master],[],['qty>=0'])
 define('movement','id:i article:i part:i on_day:d kind:c qty reason:t','id',[part,'id>events'],[],['qty<>0'])
@@ -32,7 +32,7 @@ define('links','on_day:d','on_day')
 define('assignment','on_day:d purpose:c article:i','on_day,purpose',['on_day>links','purpose>role',article],['on_day,article','on_day,purpose,article'])
 define('equipment','on_day:d model:c rev slot_id:c purpose:c article:i part:i','on_day,model,rev,slot_id',
   ['model,rev,purpose>component','on_day,purpose,article>assignment',part],['on_day,model,rev,part'])
-define('reservation','ref:i model:c rev start_ms end_ms enabled','ref',['ref>dis_orders','model,rev>product'],[],['end_ms>start_ms'])
+define('reservation','ref:i model:c rev start_ms end_ms enabled','ref',['ref>dis_orders','model,rev>product'],[],['end_ms>start_ms','enabled IN (0,1)'])
 define('line','ref:i part:i article:i idx held issued returned checked cleared issued_ms:n? returned_ms:n?','ref,part',
   ['ref>reservation',part],['ref,idx'],['held>0','held>=issued','issued>=returned','returned>=checked','checked>=cleared','cleared>=0'])
 

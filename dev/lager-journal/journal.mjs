@@ -238,8 +238,8 @@ export function openJournal(path,rights={}) {
       return db.prepare('SELECT DISTINCT on_day AS effective FROM lag_master WHERE on_day>? AND on_day<=? ORDER BY on_day')
         .all(date(start),date(end)).map(row=>row.effective)
     },
-    snapshot(asOf) {
-      const s=readValues(db,date(asOf),true)
+    snapshot(asOf,history=true) {
+      const s=readValues(db,date(asOf),history)
       const catalog=attach(db,s,asOf,{...structuredClone(reference),articles:s.articles})
       const stock=Object.fromEntries([...s.known].map(id=>[id,[]]))
       const locations=[]

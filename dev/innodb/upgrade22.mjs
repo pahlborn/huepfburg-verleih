@@ -80,6 +80,11 @@ export async function verify22(c) {
   await schema(c)
   await verifyLag(c)
   check(await gate(c)===2,'Datenhaltung nicht aktiviert.')
+  for(const [name,rows] of Object.entries(definitions())) {
+    const [existing]=await c.query('SELECT * FROM '+name)
+    check(existing.length===rows.length&&existing.every(r=>rows.some(row=>
+      JSON.stringify(Object.values(r).map(x=>Buffer.isBuffer(x)?x.toString():x))===JSON.stringify(row))),'Angebotsdefinition prüfen.')
+  }
 }
 
 // No inferred allocation from old prices or calendar text. A released order

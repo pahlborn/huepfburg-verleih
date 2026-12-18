@@ -22,9 +22,9 @@ export function capacity(journal,orders,order,now) {
   for (const o of others) for (const l of o.lines)
     outstanding.set(l.part,(outstanding.get(l.part)??0)+l.issued-l.cleared)
   const cuts=new Set([from])
-  const first=journal.snapshot(day(from))
-  const current=journal.snapshot(day(now))
-  const dated=[first,...journal.changeDates(day(from),day(to-1)).map(d=>journal.snapshot(d))]
+  const first=journal.snapshot(day(from),false)
+  const current=journal.snapshot(day(now),false)
+  const dated=[first,...journal.changeDates(day(from),day(to-1)).map(d=>journal.snapshot(d,false))]
   for (const snapshot of dated) {
     cuts.add(Math.max(from,midnight(snapshot.scenario.asOf)))
     for (const parts of Object.values(snapshot.scenario.stock))

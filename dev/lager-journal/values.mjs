@@ -7,7 +7,7 @@ const optional=(obj,key,v)=>{if(v!=null)obj[key]=v}
 const put=(db,name,row)=>db.prepare(insert('lag_'+name,row)).run(...row.map(x=>x??null))
 function current(db,table,day) {
   return db.prepare('SELECT t.* FROM lag_'+table+' t JOIN (SELECT article,MAX(on_day) AS d FROM lag_master WHERE on_day<=? GROUP BY article) m ON m.article=t.article AND m.d=t.on_day'+
-    (['place','reminder','stock'].includes(table)?' ORDER BY t.idx':'')).all(day)
+    (table==='master'?' JOIN lag_article a ON a.article=t.article ORDER BY a.created_idx':['place','reminder','stock'].includes(table)?' ORDER BY t.idx':'')).all(day)
 }
 
 export function readValues(db,day,history=false) {
@@ -75,7 +75,7 @@ export function change(db,e,apply,legacy=false) {
   const before=structuredClone(s)
   apply(s,e)
   if(!legacy) for(const message of s.exceptions.values()) check(false,message)
-  if(kind==='article') put(db,'article',[id])
+  if(kind==='article') put(db,'article',[id,db.prepare('SELECT COUNT(*) AS n FROM lag_article').get().n])
   for(const p of s.parts) if(!before.parts.some(x=>x.id===p.id)) put(db,'part',[p.id,id,p.origin])
   for(const x of s.movements) put(db,'movement',[e.id,id,e.part,day,kind,x.qty,x.reason])
   for(const x of s.inspections) put(db,'inspection',[e.id,id,e.part,day,x.result,x.due])

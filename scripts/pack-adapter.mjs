@@ -65,7 +65,7 @@ function source(file) {
   if(file==='dev/innodb/upgrade22.mjs') {
     code=code.replace('layout,ddl,definitions,insert','layout,definitions')
     replace(/^import .* from 'node:(?:crypto|fs)'\n/gm,'',2)
-    replace(/^(export async function verify22\(c\) \{[^}]*\})[\s\S]+$/gm,'$1\n')
+    replace(/^(export async function verify22\(c\) \{[\s\S]*?^\})[\s\S]+$/gm,'$1\n')
   }
   if(file==='dev/innodb/statements.mjs') {
     replace(/^.*'dev\/calendar\/.*\n/gm,'',2)

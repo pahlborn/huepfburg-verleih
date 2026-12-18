@@ -86,7 +86,7 @@ export function attach(db,s,day,catalog) {
     const keys=equipment.filter(r=>r.part===p.id).map(r=>r.model+'-'+r.slot_id)
     if(keys.length) p.equipment=keys
   }
-  const item=r=>({id:roles[r.purpose]??'Zuordnung fehlt · '+r.purpose,qty:r.qty,purpose:r.purpose})
+  const item=r=>({id:roles[r.purpose]??'Zuordnung fehlt · '+r.purpose,qty:r.qty,purpose:r.purpose==='vest'?'Aufsicht':r.purpose})
   const models=components.filter(r=>r.purpose===r.model).map(r=>({
     id:r.model,version:r.rev,items:[item(r)],offers:{S1:1,S2:1,noise:1},
     quantities:{entrance:components.find(x=>x.model===r.model&&x.purpose==='mat')?.qty}

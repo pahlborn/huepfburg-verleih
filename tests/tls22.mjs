@@ -38,7 +38,8 @@ function certificates(dir){
 
 test('HB22 · gepackter Adapter mit eigenem TLS-Server und getrennten Rollen', async t=>{
   const mysql=createRequire(resolve(process.env.HB_DEV_PACKAGE,'app.js'))('mysql2/promise')
-  const base=resolve(process.env.HB_MARIADB_BASE||'/usr')
+  const oracle=!!process.env.HB_MYSQL_BASE
+  const base=resolve(process.env.HB_MYSQL_BASE||process.env.HB_MARIADB_BASE||'/usr')
   const dir=mkdtempSync(join(tmpdir(),'hb22-tls-'))
   const pkg=join(dir,'pkg'),data=join(dir,'data')
   const pem=name=>readFileSync(join(dir,name+'.pem'),'utf8')
@@ -50,7 +51,8 @@ test('HB22 · gepackter Adapter mit eigenem TLS-Server und getrennten Rollen', a
   })
   certificates(dir)
   const args=['--no-defaults','--basedir='+base,'--tmpdir='+dir,'--datadir='+data]
-  execFileSync(join(base,'bin/mariadb-install-db'),[...args,'--skip-test-db',
+  if(oracle) execFileSync(join(base,'sbin/mysqld'),[...args,'--initialize-insecure','--mysqlx=OFF','--secure-file-priv=NULL'],{stdio:'pipe'})
+  else execFileSync(join(base,'bin/mariadb-install-db'),[...args,'--skip-test-db',
     '--auth-root-authentication-method=socket'],{stdio:'pipe'})
   const port=await freePort(),database='hb_tls22',password=randomUUID(),admin=randomUUID()
   const init=join(dir,'init.sql')
@@ -61,7 +63,7 @@ test('HB22 · gepackter Adapter mit eigenem TLS-Server und getrennten Rollen', a
     "CREATE USER 'client22'@'127.0.0.1' IDENTIFIED BY '"+password+"' REQUIRE SSL;",
 
   ].join('\n'),{mode:0o600})
-  server=spawn(join(base,'sbin/mariadbd'),[...args,'--socket=','--bind-address='+loopback,
+  server=spawn(join(base,oracle?'sbin/mysqld':'sbin/mariadbd'),[...args,...oracle?['--mysqlx=OFF','--secure-file-priv=NULL','--skip-log-bin']:[],'--socket=','--bind-address='+loopback,
     '--port='+port,'--skip-name-resolve','--local-infile=0','--pid-file='+join(dir,'server.pid'),
     '--log-error='+join(dir,'server.log'),'--innodb-buffer-pool-size=32M','--init-file='+init,
     '--require-secure-transport','--ssl-ca='+join(dir,'issuer.pem'),

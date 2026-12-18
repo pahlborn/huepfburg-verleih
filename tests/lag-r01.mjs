@@ -109,3 +109,93 @@ test('Version 1 · Sicherung, Kopie, Abbruch, Übernahme, Neustart und Rückweg'
     t.diagnostic(JSON.stringify({counts:original.counts,report}))
   } finally {if(c!==target)c.destroy();c=target;await restore.close()}
 })
+
+// Additional service test. Browser acceptance from an empty store is separate.
+test('B03-A-01 · MySQL, freie Nummern, fehlender und gemeinsam knapper Windmesser',async t=>{
+  const {install}=await import('../dev/innodb/migrate.mjs')
+  const server=await startLocal()
+  let c=await connection(server.socket),at=received
+  const desk=()=>openInnoDesk({socket:server.socket,now:()=>at})
+  const a=await desk(),b=await desk()
+  t.after(async()=>{await a.close();await b.close();c.destroy();await server.close()})
+  await install(c)
+  const scenario={asOf:'2027-05-01',from:slot.pack,to:slot.ready}
+  const read=()=>a.stock({action:'read',scenario})
+  assert.deepEqual((await read()).catalog.articles,[])
+  const events=[],ids={},parts={}
+  const add=(role,qty,slots=[])=>{
+    const articleId=ids[role]=crypto.randomUUID()
+    const mode=qty===1?'single':'bulk'
+    const send=(kind,values)=>events.push({kind,id:crypto.randomUUID(),date:scenario.asOf,articleId,...values})
+    send('article',{fields:{name:'Bezeichnung '+articleId.slice(0,5),number:'Privat '+articleId,
+      unit:'Stück',kind:'Frei',mode,inspection:null,bookingRole:role}})
+    for(const keys of slots.length?slots:[null]) {
+      const part=parts[role]=crypto.randomUUID()
+      send('in',{part,qty,reason:'Test',...mode==='single'&&{inventory:'Mein Teil '+part},
+        ...keys&&{equipment:keys},locations:[{site:'Test',place:'Fach',qty}]})
+    }
+  }
+  for(const role of ['M','P','C']) add(role,1)
+  add('bag',1,[['M-bag'],['P-bag'],['C-bag']])
+  add('fan',1,[['M-fan','P-spare','C-spare'],['P-fan','C-fan']])
+  add('mat',11)
+  add('vest',4)
+  const write=()=>a.stock({action:'write',events:events.splice(0),scenario})
+  await write()
+  const request=model=>({action:'reserve',ref:'Probe-'+model,key:'Beleg-'+model,slot,model,kit:true,fullSet:true,reason:'Test'})
+  const absent=await a.run(request('M'))
+  assert.equal(absent.ok,false)
+  assert.match(absent.message,/wind/i)
+  assert.equal((await c.query('SELECT * FROM lag_reservation'))[0].length,0)
+  const alone=await a.run({...request('M'),fullSet:false,preview:true})
+  assert.equal(alone.order.lines.length,3)
+  add('wind',1)
+  await write()
+  await c.end()
+  await server.restart()
+  c=await connection(server.socket)
+  for(const model of ['M','P','C']) {
+    const r=await a.run({...request(model),preview:true})
+    assert.ok(r.ok,r.message)
+    const actual=Object.fromEntries(r.order.lines.map(l=>[l.id,l.held]))
+    assert.deepEqual(actual,{[ids[model]]:1,[ids.bag]:1,[ids.fan]:1,[ids.mat]:model==='M'?5:6,[ids.vest]:2,[ids.wind]:1})
+  }
+  const both=await Promise.all([a.run(request('P')),b.run(request('M'))])
+  assert.equal(both.filter(r=>r.ok).length,1,JSON.stringify(both))
+  const {model,ref}=both.find(r=>r.ok).order
+  assert.ok((await a.run(request(model))).ok)
+  const rows=async()=> (await c.query('SELECT * FROM lag_line WHERE ref=?',[ref]))[0]
+  assert.equal((await rows()).length,6)
+  assert.equal((await read()).summary[ids.wind].free,0)
+  let version=1
+  const step=async(action,values={})=>{
+    const r=await a.run({action,ref,version,key:'step-'+version,...values})
+    assert.ok(r.ok,r.message)
+    version=r.order.version
+  }
+  await step('confirm')
+  at=slot.start
+  await step('issue',{all:true})
+  assert.equal((await read()).summary[ids.wind].total,1)
+  assert.equal((await read()).summary[ids.wind].free,0)
+  await step('return',{items:[{part:parts.mat,qty:2}]})
+  assert.equal((await rows()).find(r=>String(r.part)===parts.mat).returned,2)
+  await step('return',{all:true})
+  const setState=async state=>{
+    events.push({kind:'state',articleId:ids.wind,part:parts.wind,date:'2027-06-10',id:crypto.randomUUID(),state,reason:'Test'})
+    await write()
+  }
+  await setState('defect')
+  const attempt=()=>a.run({action:'check',key:'blocked',ref,version,all:true,reason:'Test'})
+  assert.equal((await attempt()).ok,false)
+  await setState('ready')
+  assert.equal((await attempt()).ok,false)
+  events.push({kind:'inspect',articleId:ids.wind,part:parts.wind,date:'2027-06-10',id:crypto.randomUUID(),result:'pass'})
+  await write()
+  await step('check',{all:true,reason:'Kontrolle'})
+  await step('release',{all:true})
+  assert.ok((await rows()).every(r=>r.held===r.cleared))
+  at=slot.ready+1
+  const after=await b.stock({action:'read',scenario:{asOf:'2027-06-10',from:at,to:at+60000}})
+  assert.equal(after.summary[ids.wind].free,1)
+})
