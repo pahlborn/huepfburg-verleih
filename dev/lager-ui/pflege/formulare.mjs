@@ -320,6 +320,13 @@ export function formular(kind,ctx,root){
         }
       }
       const old=article.assignments??[]
+      // A pre-release import may contain both a fixed and an extra use for
+      // the same target. Never silently remove a hidden extra on an edit.
+      for(const x of old){
+        if(checked('use-'+x.id)&&article.bookingRole&&optionsByTarget[x.id][article.bookingRole]&&
+           val('component-'+x.id)!=='other')
+          fail('component-'+x.id,'Doppelte Zuordnung. Prüfe zuerst die weitere Verwendung oder löse die Zuordnung ausdrücklich.')
+      }
       if(old.length!==assignments.length||assignments.some(x=>!old.some(y=>y.id===x.id&&y.qty===x.qty&&
           y.purpose===x.purpose&&y.compatibleOnly===x.compatibleOnly))) {
         fields.assignments=assignments

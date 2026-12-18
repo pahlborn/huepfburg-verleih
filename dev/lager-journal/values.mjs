@@ -57,6 +57,14 @@ export function readValues(db,day,history=false) {
 
 function save(db,s,id,day) {
   const a=s.articles.find(a=>a.id===id)
+  if(a.assignments?.length){
+    // A fixed component already occupies this target in the article form.
+    // Validate the effective assignment also on later affected master days.
+    const role=db.prepare(`SELECT purpose FROM lag_assignment WHERE article=? AND on_day=(
+      SELECT MAX(on_day) FROM lag_links WHERE on_day<=?)`).get(id,day)?.purpose
+    const target=['mat','wind','vest'].includes(role)?'S1':role
+    check(!a.assignments.some(x=>x.id===target),'Set oder Burg bereits durch die Stückliste zugeordnet.')
+  }
   const rule=a.inspection
   const parts=s.parts.filter(p=>p.articleId===id)
   for(const table of ['set_use','product_use','place','stock','reminder','expected','master'])

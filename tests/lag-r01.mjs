@@ -332,3 +332,22 @@ test('Verspätetes Wecksignal ist keine SQL-Antwort', {timeout:10000},async t=>{
   const [response]=await reply
   assert.match(JSON.stringify(response),/Geprüfte Antwort/)
 })
+
+test('Set oder Burg nur einmal je Stamm, auch bei rückdatierter Änderung',t=>{
+  for(const [role,id,type] of [['mat','S1','set'],['wind','S1','set'],['vest','S1','set'],['noise','noise','set'],['M','M','model']]){
+    const j=openJournal(':memory:',{a:['catalog']})
+    t.after(()=>j.close())
+    const send=(day,kind,fields)=>j.write('a',{id:day+kind,kind,date:'2027-01-0'+day,articleId:'x',fields})
+    const assignments=[{type,id,qty:1,purpose:'Test',compatibleOnly:true}]
+    const base={number:'A',kind:'Z',name:'X',unit:'Stück',mode:['wind','M'].includes(role)?'single':'bulk'}
+    assert.throws(()=>send(1,'article',{...base,bookingRole:role,assignments}),/Stückliste/)
+    send(1,'article',base)
+    send(3,'edit',{bookingRole:role})
+    assert.throws(()=>send(4,'edit',{assignments}),/Stückliste/)
+    assert.throws(()=>send(2,'edit',{assignments}),/Stückliste/)
+    assert.equal(j.snapshot('2027-01-02').catalog.articles[0].assignments,undefined)
+    assert.equal(j.snapshot('2027-01-04').catalog.roles[role],'x')
+    send(5,'edit',{bookingRole:'',assignments})
+    assert.deepEqual(j.snapshot('2027-01-05').catalog.articles[0].assignments,assignments)
+  }
+})
