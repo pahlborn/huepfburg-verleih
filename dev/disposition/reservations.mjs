@@ -1,4 +1,6 @@
-import {active,interval,requireThat as check} from './capacity.mjs'
+import {readValues} from '../lager-journal/values.mjs'
+import {links} from '../lager-journal/links.mjs'
+import {day,active,interval,requireThat as check} from './capacity.mjs'
 
 export function orders(db) {
   const lines=db.prepare('SELECT * FROM lag_line ORDER BY idx').all()
@@ -28,4 +30,53 @@ export function storeOrder(db,{lines,...o}) {
   }
   lines.forEach((l,i)=>db.prepare('INSERT INTO lag_line VALUES (?,?,?,?,?,?,?,?,?,?,?)')
     .run(ref,l.part,l.id,i,l.held,l.issued,l.returned,l.checked,l.cleared,l.issuedAt??null,l.returnedAt??null))
+}
+
+function reservationCase(o) {
+  const w=o.wish
+  return o.source==='online' && o.status==='held' && o.model==='M' &&
+    o.surface==='rasen' && w?.delivery===false && !!w.date && w.date===w.endDate &&
+    o.kit && o.bom?.offers?.length===0 && o.lines.length===3 && o.lines.every(l=>l.held===1)
+}
+
+const cents=n=>Number.isSafeInteger(n)&&n>=0?n:null
+function customer(v) {
+  const fields=['firstName','lastName','deliveryStreet','addressPostal','deliveryCity','phone','email','notes']
+  if(v.business===true) fields.push('company')
+  if(v.otherRecipient===true || v.separateBilling===true) fields.push('recipient')
+  if(v.separateBilling===true) fields.push('street','postalCode','city','billingEmail','billingPhone')
+  return {business:typeof v.business==='boolean'?v.business:null,
+    ...Object.fromEntries(fields.map(k=>[k,typeof v[k]==='string'?v[k].trim()||null:null]))}
+}
+
+// Called only for an authorized single read inside the desk transaction.
+// Use the existing dialect mapping, without the booking writer's FOR UPDATE.
+export function reservationDetail(db,o) {
+  if(!reservationCase(o)) return null
+  const rows=db.prepare("SELECT object_key,body FROM booking_objects WHERE object_key GLOB 'test/orders/*' AND json_extract(body,'$.reference')=?").all(o.ref)
+  check(rows.length===1,'Onlineauftrag nicht eindeutig.','STORAGE')
+  const booking=JSON.parse(rows[0].body)
+  check(booking.test===true && booking.reference===o.ref,'Onlineauftrag prüfen.','STORAGE')
+  const {s,v,price}=booking
+  if(booking.paymentMethod==='direct' || booking.status!=='reserviert' ||
+    s?.slug!=='mini-zirkus' || s.fulfilment!=='pickup' || s.date!==o.wish.date ||
+    s.endDate!==s.date || !Array.isArray(s.extras) || s.extras.length || v?.surface!=='rasen') return null
+
+  // Resolve exactly the frozen parts, never substitute another available item.
+  const asOf=day(interval(o).from)
+  const {roles}=links(db,asOf)
+  const {articles,parts}=readValues(db,asOf)
+  const lines=['M','bag','fan'].map(role=>{
+    const line=o.lines.find(l=>l.id===roles[role])
+    if(!line) return null
+    const {id,part,positionId,held}=line
+    const article=articles.find(a=>a.id===id)
+    const piece=parts.find(p=>p.articleId===id && p.id===part)
+    return {id,part,positionId,held,name:article?.name??null,number:article?.number??null,
+      inventory:piece?.inventory??null}
+  })
+  if(lines.includes(null) || new Set(lines.map(l=>l.part)).size!==3) return null
+  return {ref:o.ref,version:o.version,receivedAt:o.originalClock?.receivedAt??o.clock.receivedAt,
+    dueAt:o.dueAt,wish:o.wish,slot:o.slot,surface:o.surface,conflict:o.conflict,
+    customer:customer(v),rent:cents(price?.totalCents),deposit:cents(price?.depositCents),lines}
 }

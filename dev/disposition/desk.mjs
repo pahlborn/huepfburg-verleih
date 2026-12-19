@@ -1,4 +1,4 @@
-import {orders as loadOrders} from './reservations.mjs'
+import {orders as loadOrders,reservationDetail} from './reservations.mjs'
 import {links} from '../lager-journal/links.mjs'
 import {confirmPaid,bindOrder,releaseOrder} from './binding.mjs'
 import {inquiries,inquiryView} from './inquiries.mjs'
@@ -67,6 +67,11 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
   async function handle(c) {
     check(rights.includes('read'),'Keine Berechtigung.','DENIED')
     const {action,from,to}=c
+    if(action==='read' && c.view==='reservation') {
+      check(rights.includes('plan') && rights.includes('stock'),'Keine Berechtigung.','DENIED')
+      const order=decorate(dispatch.run({action:'read',ref:c.ref}))
+      return {version:order.version,reservation:reservationDetail(db,order)}
+    }
     if(action==='availability') {
       const model=models.get(c.slug)
       check(model,'Burg prüfen.')
