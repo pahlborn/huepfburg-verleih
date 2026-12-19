@@ -76,15 +76,19 @@ async function gate(c,lock=false) {
     'Unbekannte Schemaversion.')
   return rows[0]?.version
 }
-export async function verify22(c) {
+export async function verifyLayout22(c,expected) {
   await schema(c)
-  await verifyLag(c)
+  await verifyLag(c,expected)
   check(await gate(c)===2,'Datenhaltung nicht aktiviert.')
   for(const [name,rows] of Object.entries(definitions())) {
     const [existing]=await c.query('SELECT * FROM '+name)
     check(existing.length===rows.length&&existing.every(r=>rows.some(row=>
       JSON.stringify(Object.values(r).map(x=>Buffer.isBuffer(x)?x.toString():x))===JSON.stringify(row))),'Angebotsdefinition prüfen.')
   }
+}
+
+export async function verify22(c) {
+  await verifyLayout22(c,layout)
 }
 
 // Offline only. An empty TRIGGERS result can mean that the account cannot

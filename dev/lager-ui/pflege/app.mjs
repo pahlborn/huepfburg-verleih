@@ -1,3 +1,5 @@
+import {mountM04} from './m04.mjs'
+import {supported} from './erfassung.mjs'
 import {esc,date} from '../shared.mjs'
 import {instant,local} from '../../lager/berlin.mjs'
 import {texte as t,hilfe} from './texte.mjs'
@@ -73,7 +75,7 @@ export function mount(label,simulation){
   }
   function remember(button){
     origin={y:scrollY,open:find('.dates')?.open,selector:button.matches('.overview')?'.overview':
-      button.dataset.id?`#listing [data-id="${CSS.escape(button.dataset.id)}"]`:'[data-action=new]'}
+      button.dataset.id?`#listing [data-id="${CSS.escape(button.dataset.id)}"]` :button.matches('[data-action=capture-new]')?'[data-action=capture-new]':'[data-action=new]'}
   }
   function back(){
     view.current=null
@@ -95,6 +97,19 @@ export function mount(label,simulation){
     d.onclose=()=>d.remove()
     d.showModal()
   }
+  function capture(articleId,partId,message=''){
+    const select=(id,part)=>capture(id,part)
+    const legacy=id=>{
+      view.current=id
+      render()
+      if(!id) find('[data-action=new]').click()
+    }
+    const done=(data,id,part)=>{
+      accept(data)
+      capture(id,part,t.saved)
+    }
+    mountM04(app,{data:view.data,articleId,partId,scenario:scenario(),select,legacy,done,back,message})
+  }
   app.onclick=e=>{
     const button=e.target.closest('button[data-action]')
     if(!button||loading) return
@@ -114,11 +129,16 @@ export function mount(label,simulation){
       view.current=id
       return render()
     }
-    if(!Object.hasOwn(titles,action)) return
-    if(action==='new') remember(button)
+    if(action==='capture-new'){
+      remember(button)
+      return capture()
+    }
     const row=current()
+    if(action==='capture-edit'&&row&&supported(row.article))return capture(row.id)
+    if(!Object.hasOwn(titles,action))return
+    if(action==='new') remember(button)
     const {catalog,locations,scenario:{asOf,expected}}=view.data
-    const ctx={articleId:row?.id??crypto.randomUUID(),article:row?.article,parts:row?.parts??[],locations,catalog,asOf,expected}
+    const ctx={stockVersion:view.data.stockVersion,articleId:row?.id??crypto.randomUUID(),article:row?.article,parts:row?.parts??[],locations,catalog,asOf,expected}
     find('.success').textContent=''
     change(action,ctx,scenario(),(data,event,confirmed=true)=>{
       accept(data)
@@ -127,6 +147,7 @@ export function mount(label,simulation){
     })
   }
   app.oninput=e=>{
+    if(e.target.closest('.m04'))return
     if(simulation?.change(e,find))return
     if(!['query','criterion'].includes(e.target.id)) return
     view.query=find('#query').value
@@ -135,6 +156,7 @@ export function mount(label,simulation){
   }
   app.onsubmit=async e=>{
     e.preventDefault()
+    if(e.target.closest('.m04'))return
     const fields=new FormData(e.target)
     const open=find('.dates').open
     const previous={period,selection:simulation?.selection(view)}

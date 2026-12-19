@@ -14,14 +14,14 @@ define('article','article:i created_idx','article',[],['created_idx'])
 define('part','part:i article:i origin:i?','part',[article,'article,origin>part:article,part'],['article,part'])
 define('master',`article:i on_day:d number_id:i label:t category:t unit_name:t tracking:c exchange_name:t?
   rent:n? deposit:n? target_qty:n? minimum_qty:n? known policy:c rule_days:n? months_n:n? uses_n:n? counter:c?
-  fixed_cycle:n? allowed:n? custom_notice bulk_due:d?`,'article,on_day',[article],['on_day,number_id'],["tracking IN ('single','bulk')"])
+  fixed_cycle:n? allowed:n? custom_notice bulk_due:d? barcode:t? manufacturer:t? article_note:t?`,'article,on_day',[article],['on_day,number_id'],["tracking IN ('single','bulk')"])
 define('override','article:i on_day:d target_id:i field_id:c','article,on_day,target_id,field_id',[article])
 define('reminder','article:i on_day:d idx days_n','article,on_day,idx',[master])
 define('stock',`article:i on_day:d part:i idx qty bought:d inventory:i? condition_id:c planned_end:d? needs_check:n?
   last_day:d? result_id:c? due_day:d? used_n:n?`,'article,on_day,part',[master,part],['on_day,inventory'],['qty>=0','inventory IS NULL OR qty<=1',"condition_id IN ('ready','defect','repair','lost','retired')"])
 define('place','article:i on_day:d part:i idx site:t place_name:t qty','article,on_day,part,idx',['article,on_day,part>stock'],[],['qty>0'])
 define('expected','article:i on_day:d id:i qty reported:d arrival:d','article,on_day,id',[master],[],['qty>=0'])
-define('movement','id:i article:i part:i on_day:d kind:c qty reason:t','id',[part,'id>events'],[],['qty<>0'])
+define('movement','id:i article:i part:i on_day:d kind:c qty reason:t document_ref:t? movement_note:t?','id',[part,'id>events'],[],['qty<>0'])
 define('inspection','id:i article:i part:i? on_day:d result_id:c due_day:d?','id',[article,part,'id>events'])
 define('product','model:c rev','model,rev')
 define('set','offer:c edition','offer,edition')
@@ -76,7 +76,14 @@ export function definitions() {
 }
 export const insert=(table,row)=>'INSERT INTO '+table+' VALUES ('+row.map(()=>'?').join(',')+')'
 export function initLocal(db) {
-  if(db.dialect==='innodb'||db.prepare("SELECT 1 FROM sqlite_schema WHERE name='lag_article'").get()) return
+  if(db.dialect==='innodb') return
+  if(db.prepare("SELECT 1 FROM sqlite_schema WHERE name='lag_article'").get()) {
+    for(const table of ['lag_master','lag_movement']){
+      const names=db.prepare('PRAGMA table_info('+table+')').all().map(row=>row.name)
+      if(names.join()!==Object.keys(layout[table].fields).join()) throw Error('Lager zuerst offline für MS1 migrieren.')
+    }
+    return
+  }
   db.exec('SAVEPOINT install_lag')
   try {
     if(db.prepare('SELECT 1 FROM events LIMIT 1').get()) throw Error('Altbestand zuerst offline übernehmen.')

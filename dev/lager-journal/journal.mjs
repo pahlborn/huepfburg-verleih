@@ -16,6 +16,10 @@ const text=x=>typeof x==='string' && x.length && x.trim()===x
 const units=x=>Number.isSafeInteger(x) && x>0
 const sum=list=>list.reduce((n,x)=>n+x.qty,0)
 const needReason=e=>check(text(e.reason),'Bitte einen Grund angeben.')
+function optionalText(value,max) {
+  check(value==null || (text(value) && value.length<=max && !value.includes('\0')),
+    'Optionale Angaben prüfen (Textlänge oder Leerzeichen).')
+}
 function inventory(parts,p,number) {
   check(text(number) && !parts.some(other=>other!==p && other.inventory===number),
     'Inventarnummer fehlt oder ist bereits vergeben.')
@@ -29,8 +33,11 @@ function place(p,locations) {
 function master({articles,bulkDue},a,e,parts) {
   const f=e.fields
   check(f && typeof f==='object' && Object.keys(f).every(k=>
-    ['assignments','bookingRole','number','name','mode','unit','kind','inspection','rentCents','depositCents','exchangeGroup','target','minimum'].includes(k)),
+    ['barcode','manufacturer','note','assignments','bookingRole','number','name','mode','unit','kind','inspection','rentCents','depositCents','exchangeGroup','target','minimum'].includes(k)),
     'Unbekanntes oder fehlendes Stammdatenfeld.')
+  optionalText(f.barcode,60)
+  optionalText(f.manufacturer,70)
+  optionalText(f.note,500)
   if(f.assignments!==undefined){
     const used=new Set()
     check(Array.isArray(f.assignments),'Zuordnungen prüfen.')
@@ -115,6 +122,7 @@ export function apply(s,e) {
     check(single || e.inventory===undefined,'Mengenartikel haben keine Einzelnummer.')
     const entry={articleId:id,id:part,qty,bought:date(e.bought ?? e.date),state:'ready',locations:[]}
     check(entry.bought<=e.date,'Einkauf liegt nach dem Zugang.')
+    if(e.needsCheck===true) entry.needsCheck=true
     if (single) inventory(s.parts,entry,e.inventory)
     if (e.locations) place(entry,e.locations)
     if (e.expectedId!==undefined) {
@@ -173,7 +181,10 @@ export function apply(s,e) {
     p.qty+=qty
     place(p,e.locations ?? (p.qty===0?[]:p.locations))
   }
-  s.movements.push({id:e.id,articleId:id,part,date:e.date,kind,qty,reason:e.reason})
+  optionalText(e.reference,160)
+  optionalText(e.note,500)
+  s.movements.push({id:e.id,articleId:id,part,date:e.date,kind,qty,reason:e.reason,
+    ...e.reference!=null&&{reference:e.reference},...e.note!=null&&{note:e.note}})
 }
 
 export function openJournal(path,rights={}) {
@@ -185,18 +196,23 @@ export function openJournal(path,rights={}) {
   initLocal(db)
   const insert=db.prepare('INSERT INTO events(id,effective,actor,recorded,body) VALUES(?,?,?,?,?)')
   const prior=db.prepare('SELECT body FROM events WHERE id=?')
+  const version=()=>db.prepare('SELECT COALESCE(MAX(seq),0) AS n FROM events').get().n
   return {
+    version,
     write(actor,input) {
       return this.batch(actor,[input],false,created=>created)
     },
     // Validate and render the complete result before committing any change.
-    batch(actor,inputs,simulate,render) {
+    batch(actor,inputs,simulate,render,expectedVersion) {
       check(Array.isArray(inputs) && inputs.length>0 && inputs.length<=100,'Bitte Änderungen angeben.')
       const ids=new Set()
       // A dispatch return and the corresponding usage belong to one transaction.
       const nested=db.isTransaction
       db.exec(nested?'SAVEPOINT journal_batch':'BEGIN IMMEDIATE')
       try {
+        // Compare inside the same writer lock, but allow an exact replay even
+        // after another successful edit. Rolled back previews never count.
+        const current=simulate||expectedVersion!==undefined?version():undefined
         let added=0
         for (const input of inputs) {
           const body=JSON.stringify(input)
@@ -236,8 +252,10 @@ export function openJournal(path,rights={}) {
               'Meldungs-ID gehört zu einem anderen Vorgang. Bitte den vollständigen Vorgang unverändert wiederholen.')
           })
         }
+        if(added && expectedVersion!==undefined && current!==expectedVersion)
+          throw Object.assign(Error('Der Bestand wurde inzwischen geändert. Bitte neu laden.'),{code:'CONFLICT'})
         if (added) for(const e of [...inputs].sort((a,b)=>a.date.localeCompare(b.date))) change(db,JSON.parse(JSON.stringify(e)),apply)
-        const result=render(added>0)
+        const result=render(added>0,current)
         if (nested) {
           if (simulate) db.exec('ROLLBACK TO journal_batch')
           db.exec('RELEASE journal_batch')
