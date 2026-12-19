@@ -1,6 +1,7 @@
 import {request,pendingKey} from './http.mjs'
 import {times} from './times.mjs'
 import {siteConfig} from '../../lib/site-config.ts'
+import {reservationView} from './reservation.mjs'
 import {plan} from './plan.mjs'
 import {help,errorText} from './texte.mjs'
 import {esc,dayOf,stamp,shift,clock,models} from './common.mjs'
@@ -36,8 +37,9 @@ function focusOrigin(){
 function findOrder(ref){
   return state.orders.find(o=>o.ref===ref)??state.outsidePending?.find(o=>o.ref===ref)
 }
-function hash(inquiry){
-  history.replaceState(null,'','#'+new URLSearchParams({day,...(order?{ref:order.ref}:inquiry!=null?{inquiry}:{})}))
+function hash(inquiry,reservation=false){
+  const view=reservation?{view:'reservation',from:origin?.closest('.open-dates')?'open':'week'}:{}
+  history.replaceState(null,'','#'+new URLSearchParams({day,...view,...(order?{ref:order.ref}:inquiry!=null?{inquiry}:{})}))
 }
 function inbox(ref='',note=''){
   return inquiries({...api(),call,hash,openOrder:(date,id)=>load(date,id)},ref,note)
@@ -45,6 +47,7 @@ function inbox(ref='',note=''){
 function close(){
   if(busy||unresolved||refresh)return
   dialog.close()
+  if(dialog.querySelector('.m03'))dialog.replaceChildren()
   order=null
   if(!state)return load(day)
   hash()
@@ -80,7 +83,7 @@ function reloadSaved(){
   const {date,ref,notice}=refresh
   return load(date,ref,notice,refresh.inquiry)
 }
-async function load(date,ref,notice='',inquiry=null){
+async function load(date,ref,notice='',inquiry=null,reservation=false){
   const id=++sequence
   if(refresh)loading()
   main.inert=true
@@ -91,7 +94,7 @@ async function load(date,ref,notice='',inquiry=null){
     const first=shift(base,-((new Date(base+'T12:00Z').getUTCDay()+6)%7))
     const result=await call({action:'calendar',from:midnight(first),to:midnight(shift(first,7))})
     if(id!==sequence)return
-    if(!date&&base!==dayOf(result.now))return load(dayOf(result.now),ref,notice,inquiry)
+    if(!date&&base!==dayOf(result.now))return load(dayOf(result.now),ref,notice,inquiry,reservation)
     state=result;day=base;order=null
     main.innerHTML=(notice?'<p role="status" class="notice">'+esc(notice)+'</p>':'')+plan({...state,day})
     main.inert=false
@@ -104,6 +107,12 @@ async function load(date,ref,notice='',inquiry=null){
     if(ref){
       order=findOrder(ref)??(await call({action:'read',ref})).order
       if(id!==sequence)return
+      if(reservation){
+        const fromOpen=origin?origin.closest('.open-dates'):params.get('from')==='open'
+        const source=fromOpen?'.open-dates':'.calendar'
+        origin=[...main.querySelectorAll(source+' [data-open]')].find(b=>b.offsetWidth&&b.dataset.open===ref)
+        return openReservation()
+      }
       details(notice)
     }else{
       dialog.close()
@@ -189,6 +198,27 @@ function requested(o){
     ${s?`<p><b>${o.status==='booked'?'Bestätigter Termin':'Zeitplan'}</b> · ${planned}<br>${s.collection?'Abholung beim Kunden':'Rückgabe'} · ${stamp(s.end)}${s.collection?' bis '+stamp(s.end+7200000):''}
       ${o.status==='held'?'<br>Vor der Bestätigung mit dem Kundenwunsch abgleichen. Die Buchung ist noch nicht bestätigt.':''}</p>`:
       o.status==='held'?'<p class="notice"><strong>Termin offen</strong> · Bitte beide Übergaben abstimmen. Das Material ist vorläufig vorgemerkt. Eine Zusage steht aus.</p>':o.pendingPlan&&o.status==='booked'?'<p>Verbindlich gebucht. Bitte beide Übergaben abstimmen.</p>':'<p>Kein Termin vereinbart.</p>'}`
+}
+async function openReservation(){
+  const o=order
+  if(!can('plan')||!can('stock')||o.source!=='online'||o.model!=='M'||o.status!=='held'||
+    o.surface!=='rasen'||o.wish?.delivery!==false||o.wish.date!==o.wish.endDate||o.bom?.offers?.length!==0){
+    hash()
+    return details()
+  }
+  hash(null,true)
+  const pending=show('Reservierung','<p role="status">Reservierung wird geladen …</p>').querySelector('[role=status]')
+  try{
+    const {reservation,version}=await call({action:'read',view:'reservation',ref:o.ref})
+    if(!pending.isConnected||!dialog.open||order!==o)return
+    if(version!==o.version||(reservation&&reservation.ref!==o.ref))
+      return show('Stand geändert','<button data-refresh-reservation>Stand neu laden</button>')
+    if(!reservation){hash();return details()}
+    show('Mini-Zirkus · Selbstabholung',reservationView(reservation,!!origin?.closest('.open-dates')))
+  }catch(e){
+    if(pending.isConnected&&dialog.open&&order===o)
+      show('Reservierung',`<p role="alert">${esc(e.message)}</p><button data-reload>Kalender neu laden</button>`)
+  }
 }
 function details(note=''){
   const o=order,s=o.slot,m=o.mat,held=o.status==='held',booked=o.status==='booked'
@@ -335,6 +365,7 @@ document.addEventListener('click',e=>{
     return
   }
   if('reload' in d)return load(day)
+  if('refreshReservation' in d)return load(day,order.ref,'',null,true)
   if('refresh' in d)return load(day,order?.ref??(!state?params.get('ref'):null),'',d.inquiryRef)
   if('inquiries' in d)return inbox()
   if('original' in d&&order?.inquiryRef){
@@ -344,7 +375,14 @@ document.addEventListener('click',e=>{
     return inbox(ref)
   }
   if(d.day)return select(d.day)
-  if(d.open){order=findOrder(d.open);hash();return details()}
+  if('reservation' in d)return dialog.querySelector('.m03-title h3').focus()
+  if('editReservation' in d){hash();return details()}
+  if(d.open){
+    order=findOrder(d.open)
+    if(b.closest('.open-dates,.calendar'))return openReservation()
+    hash()
+    return details()
+  }
   if(d.new)return booking(d.new,d.date,api())
   if(d.block)return block(day,api(),state.blocks.find(x=>x.ref===d.block))
   if(d.do&&e.detail<2){lastAction=d.do;return act(d.do)}
@@ -352,4 +390,4 @@ document.addEventListener('click',e=>{
 const saved=sessionStorage.getItem(pendingKey)
 day=/^\d{4}-\d{2}-\d{2}$/.test(params.get('day'))?params.get('day'):null
 if(saved)uncertain(JSON.parse(saved))
-else load(day,params.get('ref'),'',params.get('inquiry'))
+else load(day,params.get('ref'),'',params.get('inquiry'),params.get('view')==='reservation')
