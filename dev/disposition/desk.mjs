@@ -96,14 +96,17 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
     }
     if(action==='calendar') {
       check(Number.isSafeInteger(from)&&Number.isSafeInteger(to)&&from<to,'Zeitraum prüfen.')
-      const orders=dispatch.run({action:'list'}).filter(o=>{
+      // Separate outstanding appointments from the week without reading the list twice.
+      const orders=[],outsidePending=[]
+      for(const o of dispatch.run({action:'list'})) {
         const span=interval(o)
-        return overlap(span.from,span.to,from,to) ||
-          (span.to<=from && o.lines.some(l=>l.issued>l.cleared))
-      }).map(present)
+        if(overlap(span.from,span.to,from,to) ||
+          (span.to<=from && o.lines.some(l=>l.issued>l.cleared))) orders.push(present(o))
+        else if(o.pendingPlan && !o.slot && active(o)) outsidePending.push(present(o))
+      }
       const blocks=db.prepare('SELECT body FROM dis_blocks ORDER BY ref').all()
         .map(row=>JSON.parse(row.body)).filter(b=>overlap(b.from,b.to,from,to))
-      return {orders,blocks}
+      return {orders,blocks,outsidePending}
     }
     if(['inquiry','inquiries','declineInquiry','convertInquiry'].includes(action)) {
       const result=inquiries(db,dispatch,project,c,rights,actor,at)
