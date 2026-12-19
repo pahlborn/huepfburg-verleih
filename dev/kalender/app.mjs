@@ -33,6 +33,9 @@ function focusOrigin(){
   const same=origin?.dataset.open&&[...main.querySelectorAll('[data-open]')].find(b=>b.offsetWidth&&b.dataset.open===origin.dataset.open)
   ;(target||same||main.querySelector('[aria-pressed=true]')||main.querySelector('button'))?.focus()
 }
+function findOrder(ref){
+  return state.orders.find(o=>o.ref===ref)??state.outsidePending?.find(o=>o.ref===ref)
+}
 function hash(inquiry){
   history.replaceState(null,'','#'+new URLSearchParams({day,...(order?{ref:order.ref}:inquiry!=null?{inquiry}:{})}))
 }
@@ -99,7 +102,7 @@ async function load(date,ref,notice='',inquiry=null){
       return
     }
     if(ref){
-      order=state.orders.find(o=>o.ref===ref)??(await call({action:'read',ref})).order
+      order=findOrder(ref)??(await call({action:'read',ref})).order
       if(id!==sequence)return
       details(notice)
     }else{
@@ -341,7 +344,7 @@ document.addEventListener('click',e=>{
     return inbox(ref)
   }
   if(d.day)return select(d.day)
-  if(d.open){order=state.orders.find(o=>o.ref===d.open);hash();return details()}
+  if(d.open){order=findOrder(d.open);hash();return details()}
   if(d.new)return booking(d.new,d.date,api())
   if(d.block)return block(day,api(),state.blocks.find(x=>x.ref===d.block))
   if(d.do&&e.detail<2){lastAction=d.do;return act(d.do)}
