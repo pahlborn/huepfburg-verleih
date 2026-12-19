@@ -27,3 +27,6 @@ next-env.d.ts
 .env.*
 mollie-test.key
 /dist/
+
+# Local runtime session state
+.owner-state/

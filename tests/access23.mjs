@@ -123,20 +123,20 @@ test('A denied warehouse edit is a definite rejection, not an ambiguous write',a
   assert.deepEqual(await response.json(),{ok:false,code:'DENIED',message:'Für diese Aktion fehlt die Berechtigung.'})
   assert.equal(calls.length,0)
 })
-test('Idle expiry at 30 minutes and absolute expiry at eight hours despite activity',async t=>{
+test('Idle expiry at 10 minutes and absolute expiry at eight hours despite activity',async t=>{
   let now=Date.now()
   t.mock.method(Date,'now',()=>now)
   const {call,login}=harness()
   const idle=await login(), active=await login()
   const status=async session=>(await call('/api/zeiten',{headers:session.headers})).status
-  const interval=30*60*1000
+  const interval=10*60*1000
   now+=interval-1
   assert.equal(await status(active),200)
   now++
   assert.equal(await status(idle),401)
-  for(let i=0;i<30;i++){
+  for(let i=0;i<94;i++){
     now+=interval/2
-    assert.equal(await status(active),i===29?401:200)
+    assert.equal(await status(active),i===93?401:200)
   }
 })
 test('Authenticated preview fails closed for missing or altered R06 after installation',async t=>{
@@ -158,4 +158,101 @@ test('Authenticated preview fails closed for missing or altered R06 after instal
   assert.doesNotMatch(await denied.text(),/altered|<script/)
   writeFileSync(file,draft)
   assert.equal((await preview()).status,200)
+})
+
+test('Fresh workers share activity, CSRF, logout and the 10-minute deadline',async t=>{
+  const dir=mkdtempSync(resolve(tmpdir(),'hb-workers-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  mkdirSync(resolve(dir,'internal'))
+  for(const name of ['internal.mjs','internal/dispo.html','internal/lager.html'])
+    copyFileSync(resolve(root,name),resolve(dir,name))
+  const {spawnSync}=await import('node:child_process')
+  const program=`
+    import {createInternal} from './internal.mjs'
+    import {readFileSync} from 'node:fs'
+    const {config,now,path,method,cookie,csrf,body,form}=JSON.parse(readFileSync(0,'utf8'))
+    Date.now=()=>now
+    const handle=createInternal(config,{submit:()=>({ok:true})})
+    const origin=config.PUBLIC_ORIGIN
+    const headers={origin,cookie,'X-HB-CSRF':csrf,'Content-Type':form?'application/x-www-form-urlencoded':'application/json'}
+    const r=await handle(new Request(origin+path,{method,headers,body}))
+    const html=await r.text()
+    process.stdout.write(JSON.stringify({status:r.status,cookie:r.headers.get('set-cookie')?.split(';')[0],
+      csrf:html.match(/name="csrf" value="([^"]+)"/)?.[1],activity:html.includes('/intern/activity')}))
+  `
+  let cookie='',csrf=''
+  const start=Date.now()
+  function run(ms,path,status,body,form=false,profile=config){
+    const input=JSON.stringify({config:profile,now:start+ms,path,method:body?'POST':'GET',cookie,csrf,body,form})
+    const child=spawnSync(process.execPath,['--input-type=module','-e',program],{cwd:dir,input,encoding:'utf8'})
+    assert.equal(child.status,0)
+    const result=JSON.parse(child.stdout)
+    assert.equal(result.status,status,path)
+    return result
+  }
+  const login=ms=>run(ms,'/intern/login',303,'key='+key,true).cookie
+  cookie=login(0)
+  const page=run(120000,'/intern/',200)
+  assert.ok(page.activity&&page.csrf)
+  csrf=page.csrf
+  assert.ok(run(719999,'/intern/lager',200).csrf===csrf)
+  run(1319998,'/intern/activity',204,'{}')
+  run(1919997,'/api/lager',200,'{"action":"read"}')
+  run(2519997,'/api/lager',401,'{"action":"read"}')
+  cookie=login(2520000)
+  csrf=run(2520010,'/intern/',200).csrf
+  run(2520020,'/intern/logout',303,'csrf='+csrf,true)
+  run(2520030,'/intern/lager',303)
+  cookie=login(2520040)
+  run(2520050,'/intern/',303,undefined,false,{...config,OWNER_RIGHTS:'read'})
+  run(2520060,'/intern/',303)
+})
+
+test('Untrusted or invalid activity cannot prolong a session',async t=>{
+  let now=Date.now()
+  t.mock.method(Date,'now',()=>now)
+  const {call,login}=harness()
+  const {cookie,headers}=await login()
+  now+=590000
+  assert.equal((await call('/intern/activity',{method:'POST',headers:{origin,cookie}})).status,403)
+  assert.equal((await call('/intern/activity',{method:'POST',headers:{...headers,'sec-fetch-site':'cross-site'}})).status,403)
+  now+=10000
+  assert.equal((await call('/intern/activity',{method:'POST',headers})).status,401)
+})
+
+test('Retired worker cannot clear a new profile session',async()=>{
+  const retired=harness()
+  const old=await retired.login()
+  const active=harness({OWNER_RIGHTS:'read'})
+  const viewer=await active.login()
+  assert.equal((await retired.call('/api/lager',{...submit,headers:old.headers})).status,401)
+  assert.equal((await retired.call('/intern/login',form({key}))).status,503)
+  assert.equal((await active.call('/api/lager',{...submit,headers:viewer.headers})).status,200)
+})
+
+test('Visible interaction signals activity, idle and hidden tabs stay quiet',async()=>{
+  const {runInNewContext}=await import('node:vm')
+  const {call,login}=harness()
+  const {cookie,csrf}=await login()
+  const html=await (await call('/intern/lager',{headers:{cookie}})).text()
+  const script=html.match(/<script nonce="[^"]+">([^<]*?\/intern\/activity[\s\S]*?)<\/script>/)[1]
+  const listeners={},signals=[],timers=[]
+  const document={hidden:false,addEventListener:(name,fn)=>{listeners[name]=fn}}
+  runInNewContext(script,{document,performance:{now:()=>1},
+    fetch:async(path,init)=>{signals.push([path,init.method,init.headers['X-HB-CSRF']===csrf])},
+    setTimeout:fn=>timers.push(fn)})
+  assert.equal(timers.length,0)
+  listeners.input({isTrusted:false})
+  document.hidden=true
+  listeners.keydown({isTrusted:true})
+  assert.equal(signals.length,0)
+  document.hidden=false
+  listeners.input({isTrusted:true})
+  assert.deepEqual(signals,[['/intern/activity','POST',true]])
+  listeners.input({isTrusted:true})
+  listeners.pointerdown({isTrusted:true})
+  assert.equal(timers.length,1)
+  timers.shift()()
+  assert.equal(signals.length,2)
+  assert.equal(timers.length,0)
 })

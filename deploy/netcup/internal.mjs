@@ -1,5 +1,7 @@
-import {createHash, randomBytes, timingSafeEqual} from 'node:crypto'
-import {readFileSync} from 'node:fs'
+import {createHash, createHmac, randomBytes, timingSafeEqual} from 'node:crypto'
+import {readFileSync, mkdirSync, lstatSync, openSync, closeSync, constants} from 'node:fs'
+import {DatabaseSync} from 'node:sqlite'
+import {fileURLToPath} from 'node:url'
 
 const cookie = '__Host-hb-owner'
 const cookieFlags = '; Path=/; Secure; HttpOnly; SameSite=Strict'
@@ -14,7 +16,7 @@ const json = (data,status=200,headers={}) => Response.json(data,{status,headers:
 const fail = (status,code='DENIED',headers) => json({ok:false,code},status,headers)
 const redirect = (location,token) => new Response(null,{status:303,headers:{...common,location,
   'Set-Cookie':cookie+'='+token+cookieFlags+(token?'':'; Max-Age=0')}})
-const idle = 30*60*1000
+const idle = 10*60*1000
 const lifetime = 8*60*60*1000
 const formType = 'application/x-www-form-urlencoded'
 const restricted = new Set(['/api/dispo','/api/lager','/api/zeiten','/api/pruefen','/api/review','/api/review-tick'])
@@ -46,7 +48,7 @@ function html(source,session,status=200) {
   const policy="default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
   const body=source.replaceAll('__HB_NONCE__',nonce).replaceAll('__HB_CSRF__',session?.csrf??'')
     .replaceAll('__HB_SCOPE__',session?.scope??'')
-  return new Response(body,{status,headers:{...common,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':policy}})
+  return new Response(session?body+activity(session.csrf,nonce):body,{status,headers:{...common,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':policy}})
 }
 function read(name) {
   const bytes=readFileSync(new URL('./internal/'+name+'.html',import.meta.url))
@@ -59,25 +61,101 @@ function getToken(request) {
   return tokens.length===1 ? tokens[0].slice(cookie.length+1) : ''
 }
 
+// One private store per installation, shared by successive workers on the same host.
+// Only the digest of a high-entropy cookie is persisted. Keep CSRF and UI scope
+// stable across restarts without writing either value to the database.
+function openSessions(profile) {
+  const dir=new URL('./.owner-state/',import.meta.url)
+  mkdirSync(dir,{mode:0o700,recursive:true})
+  const stat=lstatSync(fileURLToPath(dir).slice(0,-1))
+  if(!stat.isDirectory() || stat.uid!==process.getuid() || (stat.mode&0o077)) throw Error('Sitzungsverzeichnis prüfen.')
+  const file=new URL('sessions.sqlite',dir)
+  closeSync(openSync(file,constants.O_CREAT|constants.O_RDWR|constants.O_NOFOLLOW,0o600))
+  const f=lstatSync(file)
+  if(!f.isFile() || f.uid!==process.getuid() || (f.mode&0o077)) throw Error('Sitzungsdatei prüfen.')
+  const db=new DatabaseSync(fileURLToPath(file))
+  db.exec('PRAGMA busy_timeout=2000; CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, profile TEXT NOT NULL, started INTEGER NOT NULL, seen INTEGER NOT NULL)')
+  const remove=db.prepare('DELETE FROM sessions WHERE id=?')
+  const purge=db.prepare('DELETE FROM sessions WHERE seen<=? OR started<=?')
+  // Register the profile once per worker. A worker retired by a profile
+  // switch must never purge, extend or issue sessions for its replacement.
+  db.exec('CREATE TABLE IF NOT EXISTS active (slot INTEGER PRIMARY KEY, profile TEXT NOT NULL)')
+  const current=db.prepare('SELECT profile FROM active WHERE slot=1')
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    if(current.get()?.profile!==profile){
+      db.exec('DELETE FROM sessions')
+      db.prepare('INSERT OR REPLACE INTO active VALUES (1,?)').run(profile)
+    }
+    db.exec('COMMIT')
+  }catch(error){db.exec('ROLLBACK');throw error}
+  const size=db.prepare('SELECT count(*) AS n FROM sessions')
+  const insert=db.prepare('INSERT INTO sessions VALUES (?,?,?,?)')
+  const touch=db.prepare('UPDATE sessions SET seen=max(seen,?) WHERE id=? AND profile=? AND seen>? AND started>?')
+  const hash=id=>digest(id).toString('hex')
+  function clean(now){ purge.run(now-idle,now-lifetime) }
+  clean(Date.now())
+  return {
+    create(old,id,now){
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        if(current.get()?.profile!==profile)throw Error()
+        clean(now)
+        remove.run(hash(old))
+        if(size.get().n>=128){db.exec('ROLLBACK');return false}
+        insert.run(hash(id),profile,now,now)
+        db.exec('COMMIT')
+        return true
+      }catch(error){db.exec('ROLLBACK');throw error}
+    },
+    use(id,now,valid){
+      clean(now)
+      return touch.run(valid?now:0,hash(id),profile,now-idle,now-lifetime).changes===1
+    },
+    end(id){remove.run(hash(id))}
+  }
+}
+
+// Only genuine user input signals activity. A tab left open sends no periodic traffic.
+function activity(csrf,nonce){
+  return `<script nonce="${nonce}">(()=>{
+    let pending,last=-Infinity
+    function send(){
+      pending=null
+      last=performance.now()
+      fetch('/intern/activity',{method:'POST',headers:{'X-HB-CSRF':'${csrf}'},credentials:'same-origin',redirect:'error'}).catch(()=>{})
+    }
+    function active(event){
+      if(!event.isTrusted||document.hidden||pending)return
+      const delay=10000-(performance.now()-last)
+      if(delay<=0)send()
+      else pending=setTimeout(send,delay)
+    }
+    for(const type of ['input','keydown','pointerdown','wheel'])document.addEventListener(type,active,{passive:true})
+  })()</script>`
+}
+
 export function createInternal(env,adapter,review) {
-  const sessions=new Map()
   const expected=/^[a-f0-9]{64}$/.test(env.OWNER_KEY_SHA256||'') ? Buffer.from(env.OWNER_KEY_SHA256,'hex') : null
   const origin=env.PUBLIC_ORIGIN
   const rights=(env.OWNER_RIGHTS||'').split(',').map(r=>r.trim())
   const configured=rights.includes('read')&&rights.every(r=>['read','plan','stock','inspect','handover'].includes(r))
   const ready=configured && !!expected && /^https:\/\//.test(origin) && new URL(origin).origin===origin && !env.BOOKING_LIVE && !!adapter
+  const profile=digest(JSON.stringify([origin,env.OWNER_KEY_SHA256,rights])).toString('hex')
+  let sessions
+  if(ready){
+    try {sessions=openSessions(profile)}catch{ /* Fail closed for internal access only. */ }
+  }
   return async request=>{
     const url=new URL(request.url), path=url.pathname
     const page=path==='/intern'||path.startsWith('/intern/')||path==='/api/pruefen'
     if(!page&&!restricted.has(path))return null
-    if(!ready)return fail(503,'UNAVAILABLE')
+    if(!ready||!sessions)return fail(503,'UNAVAILABLE')
     if(path==='/api/review-tick')return fail(403)
     const post=request.method==='POST', from=request.headers.get('origin')
     if(url.origin!==origin || (post||from!==null)&&from!==origin ||
         ['cross-site','same-site'].includes(request.headers.get('sec-fetch-site')))return fail(403)
-    const now=Date.now()
-    for(const [id,s] of sessions)if(now-s.seen>=idle||now-s.start>=lifetime)sessions.delete(id)
-    const token=getToken(request), session=sessions.get(token)
+    const token=getToken(request)
     const type=request.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
     if(path==='/intern/login'){
       if(request.method==='GET')return html(login)
@@ -85,23 +163,33 @@ export function createInternal(env,adapter,review) {
       const keys=new URLSearchParams(await request.text()).getAll('key')
       if(keys.length!==1||!/^[a-zA-Z0-9_-]{43}$/.test(keys[0])||!timingSafeEqual(expected,digest(keys[0])))
         return html(login.replace('<!--error-->','<p role="alert">Anmeldung fehlgeschlagen. Prüfe deinen Zugriffsschlüssel.</p>'),null,401)
-      sessions.delete(token)
-      if(sessions.size>=128)return fail(503,'BUSY')
       const id=random()
-      sessions.set(id,{seen:now,start:now,csrf:random(),scope:random(),
-        principal:{actor:'vermietung',rights:[...rights]}})
+      try {
+        if(!sessions.create(token,id,Date.now()))return fail(503,'BUSY')
+      }catch{return fail(503,'STORAGE')}
       return redirect('/intern/',id)
     }
-    if(!session)return page&&request.method==='GET' ? redirect('/intern/login','') : fail(401,'DENIED',{'X-HB-Session':'expired'})
-    if(path==='/intern/logout'){
-      if(!post || type!==formType || new URLSearchParams(await request.text()).get('csrf')!==session.csrf)return fail(403)
-      sessions.delete(token)
-      return redirect('/intern/login','')
-    }
-    if(post&&request.headers.get('X-HB-CSRF')!==session.csrf)return fail(403)
-    if(post&&type!=='application/json')return fail(415,'INVALID')
-    if(!post&&request.method!=='GET')return fail(405)
-    session.seen=now
+    const expired=()=>page&&request.method==='GET'?redirect('/intern/login',''):fail(401,'DENIED',{'X-HB-Session':'expired'})
+    if(!/^[a-zA-Z0-9_-]{43}$/.test(token))return expired()
+    const derive=name=>createHmac('sha256',token).update(name).digest('base64url')
+    const session={csrf:derive('csrf'),scope:derive('scope'),principal:{actor:'vermietung',rights:[...rights]}}
+    const logout=path==='/intern/logout'
+    const pulse=path==='/intern/activity'
+    const csrf=logout&&post&&type===formType?new URLSearchParams(await request.text()).get('csrf'):request.headers.get('X-HB-CSRF')
+    const valid=logout?post&&type===formType&&csrf===session.csrf:
+      post?csrf===session.csrf&&(pulse||type==='application/json'):!pulse&&request.method==='GET'
+    try {
+      if(!sessions.use(token,Date.now(),valid))return expired()
+      if(!valid){
+        if(logout||pulse||post&&csrf!==session.csrf)return fail(403)
+        return fail(post?415:405,'INVALID')
+      }
+      if(logout){
+        sessions.end(token)
+        return redirect('/intern/login','')
+      }
+      if(pulse)return new Response(null,{status:204,headers:common})
+    }catch{return fail(503,'STORAGE')}
     try {
       if(path==='/api/pruefen'||path==='/api/review'){
         if(!rights.includes('plan'))return fail(403)
