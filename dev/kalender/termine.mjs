@@ -88,7 +88,7 @@ export function schedule(order,api,assessment){
     <p class="alert" data-changed></p>
     <label class="option-row"><input name="agreed" type="checkbox">${assessment?.agreement??'Der Kunde hat der Abweichung von der Wunschzeit zugestimmt.'}</label>
     ${weekendFields}
-    ${assessment?.confirmation??'<p class="muted">Die Buchung bestätigst du nach dem Speichern separat.</p>'}
+    ${assessment?.confirmation??(order.status==='booked'?'<p>Die Buchung ist bereits verbindlich. Du speicherst die vereinbarten Zeiten.</p>':'<p class="muted">Die Buchung bestätigst du nach dem Speichern separat.</p>')}
     <p role="status" data-result></p>
     ${actions(assessment?'Erneut prüfen und befristet vormerken':'Zeitplan speichern',true)}`,f=>{
       clearPreview()

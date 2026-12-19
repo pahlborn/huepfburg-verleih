@@ -1,4 +1,5 @@
 export default {
+  dispatch(env,command,run){return require('booking').dispatch(env,command,run)},
   async fetch(request,env){
     const path=new URL(request.url).pathname
     if(path.startsWith('/api/')){
