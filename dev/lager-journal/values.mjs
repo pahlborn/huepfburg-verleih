@@ -14,7 +14,8 @@ export function readValues(db,day,history=false) {
   const s={articles:[],parts:[],known:new Set(),exceptions:new Map(),bulkDue:new Map(),expected:[],movements:[],inspections:[]}
   for(const r of current(db,'master',day)) {
     const a={id:r.article,number:r.number_id,name:r.label,kind:r.category,mode:r.tracking,unit:r.unit_name}
-    for(const [key,value] of Object.entries({rentCents:r.rent,depositCents:r.deposit,target:r.target_qty,minimum:r.minimum_qty,exchangeGroup:r.exchange_name})) optional(a,key,value)
+    for(const [key,value] of Object.entries({rentCents:r.rent,depositCents:r.deposit,target:r.target_qty,minimum:r.minimum_qty,exchangeGroup:r.exchange_name,
+      barcode:r.barcode,manufacturer:r.manufacturer,note:r.article_note})) optional(a,key,value)
     if(r.policy==='free') a.inspection=null
     if(r.policy==='rule') {
       const rule=a.inspection={}
@@ -49,7 +50,8 @@ export function readValues(db,day,history=false) {
   for(const r of current(db,'expected',day)) s.expected.push({id:r.id,articleId:r.article,qty:r.qty,date:r.reported,expectedAt:r.arrival})
   if(history) {
     const rows=name=>db.prepare('SELECT r.* FROM lag_'+name+' r JOIN events e ON e.id=r.id WHERE r.on_day<=? ORDER BY r.on_day,e.seq').all(day)
-    for(const r of rows('movement')) s.movements.push({id:r.id,articleId:r.article,part:r.part,date:r.on_day,kind:r.kind,qty:r.qty,reason:r.reason})
+    for(const r of rows('movement')) s.movements.push({id:r.id,articleId:r.article,part:r.part,date:r.on_day,kind:r.kind,qty:r.qty,reason:r.reason,
+      ...r.document_ref!=null&&{reference:r.document_ref},...r.movement_note!=null&&{note:r.movement_note}})
     for(const r of rows('inspection')) s.inspections.push({articleId:r.article,part:r.part,date:r.on_day,result:r.result_id,due:r.due_day})
   }
   return s
@@ -71,7 +73,7 @@ function save(db,s,id,day) {
     db.prepare('DELETE FROM lag_'+table+' WHERE article=? AND on_day=?').run(id,day)
   put(db,'master',[id,day,a.number,a.name,a.kind,a.unit,a.mode,a.exchangeGroup,a.rentCents,a.depositCents,a.target,a.minimum,
     Number(s.known.has(id)),rule===undefined?'unknown':rule===null?'free':'rule',rule?.days,rule?.months,rule?.uses,rule?.count,
-    bit(rule?.fixed),bit(rule?.fixedAllowed),Number(!!rule?.reminders),s.bulkDue.get(id)])
+    bit(rule?.fixed),bit(rule?.fixedAllowed),Number(!!rule?.reminders),s.bulkDue.get(id),a.barcode,a.manufacturer,a.note])
   for(const x of a.assignments??[]){
     const set=x.type==='set'
     put(db,set?'set_use':'product_use',[id,day,x.id,set?1:3,x.qty,x.purpose,bit(x.compatibleOnly)])
@@ -102,7 +104,7 @@ export function change(db,e,apply,legacy=false) {
   if(!legacy) for(const message of s.exceptions.values()) check(false,message)
   if(kind==='article') put(db,'article',[id,db.prepare('SELECT COUNT(*) AS n FROM lag_article').get().n])
   for(const p of s.parts) if(!before.parts.some(x=>x.id===p.id)) put(db,'part',[p.id,id,p.origin])
-  for(const x of s.movements) put(db,'movement',[e.id,id,e.part,day,kind,x.qty,x.reason])
+  for(const x of s.movements) put(db,'movement',[e.id,id,e.part,day,kind,x.qty,x.reason,x.reference,x.note])
   for(const x of s.inspections) put(db,'inspection',[e.id,id,e.part,day,x.result,x.due])
   link(db,e,s.articles.find(a=>a.id===id))
   save(db,s,id,day)

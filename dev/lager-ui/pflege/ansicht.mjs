@@ -1,3 +1,4 @@
+import {supported,roles} from './erfassung.mjs'
 import {esc,local} from '../shared.mjs'
 
 const paths = {
@@ -15,7 +16,7 @@ const paths = {
   water:'M12 2Q5 10 5 14a7 7 0 1 0 14 0q0-4-7-12zM9 14q0 3 3 3',
   box:'M3 7 12 2l9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M8 5l9 5v4',
 }
-const icon = (id,size=19) => `<svg width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[id]}"/></svg>`
+export const icon = (id,size=19) => `<svg width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[id]}"/></svg>`
 const day = d=>d.slice(0,10).split('-').reverse().join('.')
 const time = ms=>local(ms).slice(11)
 const tone = s=>s.missing==null?'unknown':s.missing?'short':s.free?'free':'full'
@@ -134,7 +135,7 @@ export function overview(view,controls=''){
     for(const [key,name] of Object.entries({mat:'Matten',vest:'Warnwesten',wind:'Windmesser',noise:'Schallschutz'}))
       if(!roles[key]) gaps.push(name)
   }
-  return `<div class="home-top"><h1>Lagerverwaltung</h1>${rows.length?formButton('new',true):''}</div>
+  return `<div class="home-top"><h1>Lagerverwaltung</h1>${btn('new','Bisherige Maske')}${rows.length?btn('capture-new',titles.new,true):''}</div>
     ${period(data.scenario)}
     ${rows.length&&gaps.length?`<details class="pflege-note" data-gaps><summary>Offene Zuordnungen für Buchungen (${gaps.length})</summary><p>${gaps.join(' · ')}</p></details>`:''}
     ${rows.length?`${controls}
@@ -145,7 +146,7 @@ export function overview(view,controls=''){
       <label>${icon('search')}<input type="search" id="query" aria-label="Artikel suchen" placeholder="Name oder Nummer" value="${esc(query)}"></label>
       <select id="criterion" aria-label="Artikel filtern">${options(filters,criterion)}</select></div>
       <div id="listing">${listing(view)}</div>
-    </section>`:`<section class="panel inventory pflege-empty"><h2>${t.empty}</h2><p>${t.emptyHint}</p>${formButton('new',true)}</section>`}`
+    </section>`:`<section class="panel inventory pflege-empty"><h2>${t.empty}</h2><p>${t.emptyHint}</p>${btn('capture-new',titles.new,true)}</section>`}`
 }
 
 const group=(title,actions,body)=>`<section class="panel"><div class="d-head"><h2>${title}</h2><div class="pflege-actions">${actions}</div></div>${body}</section>`
@@ -153,7 +154,7 @@ const list=(items,render,empty='Keine Einträge')=>items.length?
   `<ul class="pflege-events">${items.map((item,i)=>'<li>'+render(item,i)+'</li>').join('')}</ul>`:`<p>${empty}</p>`
 const fields=(pairs,cls='')=>`<dl class="${cls}">${pairs.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`
 const money=n=>n==null?'Offen':(n/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'})
-const ruleText=r=>{
+export const ruleText=r=>{
   if(!r) return r===null?'Prüffrei':'Ungeklärt'
   return [r.months&&r.months+' Mon.',r.days&&r.days+(r.days===1?' Tag':' Tage'),r.uses&&r.uses+(r.count==='day'?(r.uses===1?' Miettag':' Miettage'):(r.uses===1?' Vermietung':' Vermietungen')),
     r.fixed?'Fester Turnus':null].filter(Boolean).join(' · ')
@@ -188,21 +189,24 @@ export function detail(data,row){
       <strong>Frei ${value(s.free)} · Fehlmenge ${value(s.missing)}</strong></div>`
   })
   const basics=fields([['Artikelnummer',a.number],['Artikelart',a.kind],['Bestandsführung',single?'Einzelstücke':'Mengenartikel'],
-    ['Einheit',a.unit],['Mietpreis',money(a.rentCents)],['Kaution',money(a.depositCents)],['Prüfregel',ruleText(a.inspection)]])
+    ['Einheit',a.unit],['Mietpreis',money(a.rentCents)],['Kaution',money(a.depositCents)],['Prüfregel',ruleText(a.inspection)],
+    ['Verwendung',roles[a.bookingRole]??a.bookingRole??'–'],['Barcode',a.barcode??'–'],
+    ['Hersteller',a.manufacturer??'–'],['Artikelnotiz',a.note??'–']])
   const locations=list(parts,p=>`<b>${position(p.id)} · ${p.qty} ${esc(a.unit)}</b> · Einkauf ${date(p.bought)}
+    ${p.equipment?.length?'<div>Passung · '+p.equipment.map(k=>esc(k.startsWith('M-')?'Mini-Zirkus':k)).join(' · ')+'</div>':''}
     <div>Technischer Zustand · ${stateLabel(p.state)}</div>
     <div>Prüfstatus am ${date(asOf)} · ${p.state==='retired'?'Kein aktueller Prüfbedarf':esc(label(p))+(p.due?' · Fälligkeit '+date(p.due):'')}</div>
     ${a.inspection?.uses?`<div>Nutzung · ${p.uses??0} von ${a.inspection.uses} ${a.inspection.count==='day'?(a.inspection.uses===1?'Miettag':'Miettagen'):(a.inspection.uses===1?'Vermietung':'Vermietungen')}</div>`:''}
     ${related(data.locations).filter(l=>l.part===p.id).map(l=>`<div>${l.qty} × ${esc(l.site)} · ${esc(l.place)}</div>`).join('')}`,
     row.known?'Kein Bestand':'Bestand unbekannt')
   const journal=list(related(data.movements).reverse(),m=>`<b>${{in:'Zugang',out:'Abgang',correction:'Korrektur'}[m.kind]} · ${m.qty>0?'+':''}${m.qty} ${esc(a.unit)}</b>
-    <div>${date(m.date)} · ${position(m.part)}</div><span>${esc(m.reason)}</span>`)
+    <div>${date(m.date)} · ${position(m.part)}</div><span>${[m.reason,m.reference,m.note].filter(Boolean).map(esc).join(" · ")}</span>`)
   const checks=list(related(data.inspections).reverse(),i=>`<b>${date(i.date)} · ${i.result==='pass'?'Bestanden':'Nicht bestanden'}</b>
     <div>${i.part==null?'Sammelprüfung':position(i.part)}${i.due?' · Fälligkeit laut Prüfung '+date(i.due):''}</div>`)
   const actions=parts.length?formButton('location')+formButton('state')+(single?formButton('inventory'):
     parts.some(p=>p.qty>1)?formButton('split'):''):row.known?'':formButton('zero')
   return `${btn('back','← Zurück zur Übersicht')}
-    <div class="d-head"><h1 tabindex="-1">${esc(a.name)}</h1>${formButton('edit')}</div>
+    <div class="d-head"><h1 tabindex="-1">${esc(a.name)}</h1>${supported(a)?btn('capture-edit',titles.edit,true)+btn('edit','Bisherige Maske'):formButton('edit')}</div>
     <p>${esc(a.number)} · ${esc(a.unit)} · Stand ${date(asOf)}</p>
     ${group('Bestand',formButton('move',true),metrics(summary))}
     ${group('Verfügbarkeit im Mietzeitraum','',`<p>${stamp(from)} bis ${stamp(to)} Uhr (Berlin)</p>${timed}`)}

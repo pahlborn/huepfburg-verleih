@@ -41,7 +41,7 @@ const server=createServer(async (req,res)=>{
   } catch (e) {
     if (e.message.startsWith('Keine Schreibberechtigung'))
       return fail(403,'FORBIDDEN','Sie dürfen diese Änderung nicht speichern.')
-    if (e.message.startsWith('Meldungs-ID'))
+    if (e.code==='CONFLICT'||e.message.startsWith('Meldungs-ID'))
       return fail(409,'CONFLICT',e.message)
     if (e.code?.startsWith('ERR_SQLITE'))
       return fail(500,'STORAGE','Bitte den gespeicherten Stand prüfen.')

@@ -83,7 +83,7 @@ export function change(kind,ctx,scenario,done){
     submit.textContent=writing?t.saving:t.loading
     try{
       if(step==='entry'){
-        const data=await exchange({action:'preview',events,scenario})
+        const data=await exchange({action:'preview',events,scenario,stockVersion:ctx.stockVersion})
         preview.innerHTML=recap(summary)+(event.date>scenario.asOf?
           '<p>Diese Änderung ist erst am '+date(event.date)+' im Bestand sichtbar.</p>':
           '<h3>Nach dem Speichern am gewählten Stichtag</h3>'+balance(data,event.articleId))
@@ -95,7 +95,7 @@ export function change(kind,ctx,scenario,done){
           '<p>Zur Bestätigung denselben Vorgang erneut senden. Er wird nur einmal gebucht.</p>'+recap(summary)
         show('retry')
       }else{
-        const data=await exchange({action:'write',events,scenario})
+        const data=await exchange({action:'write',events,scenario,stockVersion:ctx.stockVersion})
         stage='done'
         d.close()
         done(data,event)

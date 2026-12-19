@@ -63,6 +63,7 @@ function result(journal,input,status) {
   const {scenario={},query=''}=input
   const asOf=date(scenario.asOf ?? local(Date.now()).slice(0,10))
   const day=midnight(asOf)
+  const stockVersion=journal.version()
   const data=journal.snapshot(asOf)
   const catalog=withCurrentBom(data.catalog)
   const snapshot=()=>structuredClone({...data,catalog})
@@ -82,16 +83,17 @@ function result(journal,input,status) {
   const summary={}
   const matches=[]
   const term=query.trim().toLocaleLowerCase('de')
-  for (const {id,name,number,target=null,minimum=null} of articles) {
+  for (const {id,name,number,barcode,manufacturer,target=null,minimum=null} of articles) {
     const row=preview.rows.find(r=>r.id===id)
     const {stock:total,free:ready}=physical.rows.find(r=>r.id===id).segments[0]
     const free=row.segments.some(s=>s.free===null) ? null :
       row.continuity ? row.continuity.ids?.length ?? null : Math.min(...row.segments.map(s=>s.free))
     summary[id]={total,target,ready,minimum,free,warning:minimum!==null && ready!==null && ready<minimum}
-    if ([id,name,number,...row.parts.flatMap(p=>[p.id,p.inventory])].some(x=>x?.toLocaleLowerCase('de').includes(term)))
+    if ([id,name,number,barcode,manufacturer,...row.parts.flatMap(p=>[p.id,p.inventory])].some(x=>x?.toLocaleLowerCase('de').includes(term)))
       matches.push(id)
   }
-  return {ok:true,revision,status,...data,catalog,scenario:{...window,...data.scenario},preview,summary,matches}
+  check(journal.version()===stockVersion,'Der Bestand wurde inzwischen geändert. Bitte neu laden.')
+  return {ok:true,revision,status,stockVersion,...data,catalog,scenario:{...window,...data.scenario},preview,summary,matches}
 }
 
 export function execute(journal,input,actor='local') {
@@ -99,6 +101,9 @@ export function execute(journal,input,actor='local') {
   if (action==='read') return result(journal,input,'read')
   check(action==='write' || action==='preview','Unbekannte Aktion.')
   const simulate=action==='preview'
-  return journal.batch(actor,events,simulate,created=>
-    result(journal,input,simulate?'preview':created?'saved':'duplicate'))
+  return journal.batch(actor,events,simulate,(created,originalVersion)=>{
+    const data=result(journal,input,simulate?'preview':created?'saved':'duplicate')
+    if(simulate) data.stockVersion=originalVersion
+    return data
+  },input.stockVersion)
 }

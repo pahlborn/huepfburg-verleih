@@ -38,7 +38,7 @@ export function rowsOf(data){
 export function selectRows(rows,query,criterion){
   const search=query.trim().toLocaleLowerCase('de')
   return rows.filter(({article:a,parts,first,summary})=>
-    [a.name,a.number,a.kind,...parts.map(p=>p.inventory)].join(' ').toLocaleLowerCase('de').includes(search)&&
+    [a.name,a.number,a.kind,a.barcode,a.manufacturer,...parts.map(p=>p.inventory)].join(' ').toLocaleLowerCase('de').includes(search)&&
     (criterion==='all'||criterion===a.mode||criterion==='short'&&first||
       criterion==='check'&&parts.some(needsCheck)||criterion==='unknown'&&summary.total==null||
       criterion==='warning'&&summary.warning))

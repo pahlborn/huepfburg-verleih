@@ -1,6 +1,6 @@
 import {layout,foreign} from '../lager-journal/schema.mjs'
 
-export async function verifyLag(c) {
+export async function verifyLag(c,expected=layout) {
   const [columns]=await c.query(`SELECT t.TABLE_NAME AS tbl,t.ENGINE AS engine,c.COLUMN_NAME AS col,
     c.COLUMN_TYPE AS typ,c.IS_NULLABLE AS nullable FROM information_schema.TABLES t
     JOIN information_schema.COLUMNS c USING(TABLE_SCHEMA,TABLE_NAME)
@@ -23,7 +23,7 @@ export async function verifyLag(c) {
   const norm=s=>s.replaceAll('`','').replaceAll("_utf8mb4","").replaceAll("\\'","'")
     .replace(/'[^']*'|[^']+/g,x=>x.startsWith("'")?x:x.toLowerCase().replace(/[\s()]/g,''))
   const signatures=rules=>JSON.stringify(rules.map(norm).sort())
-  for(const [table,{fields,pk,relations,unique,checks:rules}] of Object.entries(layout)) {
+  for(const [table,{fields,pk,relations,unique,checks:rules}] of Object.entries(expected)) {
     const rows=columns.filter(r=>r.tbl===table)
     const indexes=keys.filter(r=>r.tbl===table&&!Number(r.n))
     const fks=refs.filter(r=>r.tbl===table)
