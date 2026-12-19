@@ -6,7 +6,7 @@ async function hash(text) {
 }
 async function inspect(order) {
   const {reference,s,v,price,digest,review:r}=order
-  const current=await hash(JSON.stringify([s,v,price.totalCents]))
+  const current=await hash(JSON.stringify([{...s,...order.submittedDates},v,price.totalCents]))
   const selection=await hash(JSON.stringify([reference,current,price]))
   const proof=r.safety
   const intact=current===digest

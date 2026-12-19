@@ -13,7 +13,7 @@ const interval=(from,to)=>dayOf(from)===dayOf(to)?clock(from)+'–'+clock(to):st
 const blockName=b=>b.type==='full'?'Vollsperre':'Übergabesperre'
 const active=o=>['held','booked'].includes(o.status)
 const pending=o=>active(o)&&!o.slot&&o.pendingPlan
-const deadline=o=>o.dueAt??o.clock?.dueAt
+const deadline=o=>o.status==='held'?(o.dueAt??o.clock?.dueAt):null
 const firstDay=o=>o.slot?dayOf(o.slot.start):o.wish.timeSlot==='vortag'?shift(o.wish.date,-1):o.wish.date
 function onDay(o,date){
   const s=o.slot
@@ -38,7 +38,7 @@ function status(o,now){
   if(!active(o)) return ['block',state(o)]
   if(o.conflict) return ['gap','Konflikt']
   if(o.mat?.missing || o.missingFan) return ['gap','Engpass']
-  if(pending(o)) return ['unplanned','Termin offen']
+  if(pending(o)) return ['unplanned',o.status==='booked'?'Gebucht · Termin offen':'Termin offen']
   if(o.lines.some(l=>l.toReturn)) return ['late',now>windowEnd(o.slot)?'Überfällig':'Rückgabe offen']
   if(o.lines.some(l=>l.toCheck)) return ['buffer','Kontrolle offen']
   if(o.lines.some(l=>l.toRelease)) return ['buffer','Freigabe offen']
@@ -51,7 +51,7 @@ function tile(o,date,now){
     const hint=date<o.wish.date?'Vortag':source(o)
     return `<button class="slot unplanned ${tone==='gap'?'gap':''}" data-open="${ref(o)}"
       aria-label="${caption(o)} · ${full(date)} · Termin offen · Wunsch ${requested(o)}${tone==='gap'?' · '+label:''}">
-      <b>Termin offen</b><small>${ref(o)}</small><small>${hint}${tone==='gap'?' · '+label:''}</small></button>`
+      <b>${o.status==='booked'?'Gebucht · ':''}Termin offen</b><small>${ref(o)}</small><small>${hint}${tone==='gap'?' · '+label:''}</small></button>`
   }
   const buffer=!inDay(s.start,rentalEnd(s),date)
   const from=dayOf(s.start)===date?clock(s.start):'…'
@@ -140,7 +140,7 @@ export function plan({day,orders,blocks,rights,now}){
       late:'Rückgabe offen',buffer:'Puffer oder Prüfung'}).map(([tone,title])=>'<span class="'+tone+'">'+title+'</span>').join('')}</div>
     </section>
     ${waiting.length?`<section class="panel open-dates"><h2>Offene Termine · ${waiting.length}</h2>
-      <p class="muted">Für diese Vormerkungen sind die Übergabezeiten noch offen.</p>
+      <p class="muted">Für diese Vorgänge sind die Übergabezeiten noch offen.</p>
       ${listing(waiting,now)}</section>`:''}
     ${issues.length?`<details class="panel"><summary>Offene Punkte · ${issues.length}</summary>${listing(issues,now)}</details>`:''}
     <section class="panel day-list"><div class="row"><h2>Tagesablauf · ${weekdays[index]}, ${short(day)}</h2>

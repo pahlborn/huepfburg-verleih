@@ -140,6 +140,16 @@ async function api(request, env, termsText) {
   const bookingCalendarId = resolveCalendarId(env,test)
   if (!bookingCalendarId) return fail('Kalenderkonfiguration prüfen.',503)
   env = {...env,bookingCalendarId}
+  if(path==='/api/review-tick' && request.method==='POST' && env.reviewTick===true && env.BUCKET.inventory) {
+    let pending=false
+    for(const {owner,order} of await env.BUCKET.testOrders()) {
+      if(!order.test || !order.dispatchEffects?.length) continue
+      try { if(!await deliverDispatch(env,owner)) pending=true }
+      catch { pending=true }
+    }
+    const result=await review.handle(request,env,{lease:withSubmissionLease,receipt,sendNotice,hash})
+    return pending ? fail('Kalender oder Versand ausstehend.',503) : result
+  }
   if(['/api/pruefen','/api/einladung','/api/review','/api/invite','/api/review-tick'].includes(path))
     return review.handle(request,env,{lease:withSubmissionLease,receipt,sendNotice,hash})
   const directAvailable = test && /^test_[A-Za-z0-9]+$/.test(env.MOLLIE_TEST_KEY || '')
@@ -319,4 +329,85 @@ async function api(request, env, termsText) {
     return fail('Der Kalender konnte Ihre Reservierung nicht bestätigen. Bitte versuchen Sie es mit denselben Angaben erneut.',503)
   }
 }
-module.exports={api}
+// Run outside the inventory transaction. A lost response is recoverable via
+// the same command key or the existing review timer, including direct orders.
+async function dispatch(env,command,run) {
+  const store=env.BUCKET
+  if(command.preview || !store?.inventory || !command.ref) return run()
+  const row=(await store.testOrders()).find(({order})=>order.test && order.reference===command.ref)
+  if(!row) return run()
+  const bookingCalendarId=resolveCalendarId(env,true)
+  if(!bookingCalendarId) throw Error('Kalenderkonfiguration prüfen.')
+  env={...env,bookingCalendarId}
+  const {order,owner}=row
+  const current=!order.disposition || order.disposition.version===command.version
+  if(current && await require('google-calendar').reviewConflict(env,order,AbortSignal.timeout(15000),command.action))
+    return {ok:false,code:'CONFLICT'}
+  if(command.action==='move' && current && command.slot) {
+    if(!Number.isSafeInteger(command.slot.party) || !Number.isSafeInteger(command.slot.end))
+      return {ok:false,code:'INVALID'}
+    const day=ms=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin'}).format(ms)
+    const start=day(command.slot.party),end=day(command.slot.end)
+    if(Date.parse(end)-Date.parse(start)!==Date.parse(order.s.endDate)-Date.parse(order.s.date))
+      return {ok:false,code:'CONFLICT'}
+    const id='ab'+order.reference.split('-').slice(1).join('').toLowerCase()
+    const blocked=await googleDays(env,order.s.slug,start,end,null,AbortSignal.timeout(15000),{eventId:id})
+    if(blocked.size) return {ok:false,code:'CONFLICT'}
+  }
+  const result=await run()
+  if(!result.ok || result.order?.source!=='online') return result
+  try {
+    if(await deliverDispatch(env,owner)) return result
+  } catch { /* The mutation already committed. Keep its original receipt. */ }
+  return {...result,deliveryPending:true}
+}
+
+async function deliverDispatch(env,owner) {
+  const store=env.BUCKET,key='test/orders/'+owner
+  const completed=await withSubmissionLease(store,key,async ({value:order,etag},signal)=>{
+    if(!order?.test) throw Error('Zuordnung prüfen.')
+    async function save(){
+      const saved=await store.put(key,JSON.stringify(order),{onlyIf:new Headers({'If-Match':'"'+etag+'"'})})
+      if(!saved) throw Error('Stand geändert.')
+      etag=saved.etag
+    }
+    const deferred=new Set()
+    for(const effect of order.dispatchEffects||[]) {
+      const {action,version,date,endDate}=effect
+      if(!effect.calendar) {
+        signal.throwIfAborted()
+        await updatePaidCalendar(env,order,action!=='cancel',effect)
+        effect.calendar=true
+        await save()
+      }
+      const title={confirm:'Ihre Buchungsbestätigung',move:'Umbuchung bestätigt',cancel:'Stornierung bestätigt'}[action]
+      const text=[order.reference,order.castle,date+' bis '+endDate,
+        action==='cancel'?'Die Buchung wurde storniert. Offene Beträge werden gesondert geklärt.':
+        action==='move'?'Der bisherige Termin am '+effect.from.date+' wurde ersetzt.':'Ihre Hüpfburg ist verbindlich gebucht.'].join('\n')
+      for(const [role,to] of [['customer',order.v.email.trim()],['operator',env.ORDER_RECIPIENT]]) {
+        if(effect[role] || deferred.has(role)) continue
+        signal.throwIfAborted()
+        const subject=role==='operator' && action==='confirm'?'Verbindliche Buchung':title
+        const kind='dispo-'+version+'-'+role
+        if(await sendNotice(env,order,kind,to,subject,text)==='zum Versand angenommen') {
+          effect[role]=true
+          await save()
+        } else {
+          // A definite rejection can be retried. Keep subsequent mail in
+          // sequence for this recipient only. A lost DATA reply is never retried.
+          const marker=await store.get('smtp/'+order.reference+'-'+kind)
+          if(!marker || await marker.json()==='Vor Übergabe abgewiesen') deferred.add(role)
+        }
+      }
+    }
+    if(!order.dispatchEffects) return true
+    const pending=order.dispatchEffects.filter(e=>!e.customer || !e.operator)
+    if(pending.length!==order.dispatchEffects.length) {
+      order.dispatchEffects=pending
+      await save()
+    }
+    return !order.dispatchEffects.length
+  })
+  return completed===true
+}
+module.exports={api,dispatch}

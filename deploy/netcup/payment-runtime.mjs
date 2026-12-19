@@ -32,6 +32,7 @@ async function retryPending(env) {
 }
 
 export default {
+  dispatch:website.dispatch,
   async fetch(request, env) {
     if (env.BOOKING_LIVE !== 'yes') {
       if(env.REVIEW_CONFIG) {

@@ -145,7 +145,8 @@ async function settle(env, id, key, updateCalendar, sendNotice) {
     record = await store.put(key, JSON.stringify(order), match(record.etag))
     if (!record) throw Error('Parallele Aktualisierung; erneut prüfen')
   }
-  if (order.paymentDone && order.status === 'gebucht') {
+  if (order.paymentDone && (order.status === 'gebucht' ||
+      (order.status === 'aufgehoben' && order.payment?.status === 'paid'))) {
     await updateQueue(store,id,false)
     return order
   }
@@ -179,6 +180,9 @@ async function settle(env, id, key, updateCalendar, sendNotice) {
     if (payment.status !== 'paid' && !released.includes(payment.status)) return order
   }
   const paid = order.payment.status === 'paid'
+  if (paid && order.status === 'aufgehoben') return order
+  if (paid && order.paymentMethod === 'direct' && env.BUCKET.inventory?.confirmPaid)
+    await env.BUCKET.inventory.confirmPaid(order)
   if (order.status !== 'gebucht' && order.status !== 'aufgehoben') {
     await updateCalendar(env, order, paid)
     if (!paid) order.releasePending = true

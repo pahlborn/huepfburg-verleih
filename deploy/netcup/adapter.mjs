@@ -50,7 +50,7 @@ export async function connect(pool,env) {
     cfg.password!==env.DB_PASSWORD || cfg.socketPath || cfg.multipleStatements ||
     cfg.ssl?.rejectUnauthorized!==true || cfg.ssl.verifyIdentity!==true) fail('STORAGE')
   const service=await openPersistent({connect:()=>pool.getConnection()}).catch(()=>fail('STORAGE'))
-  const hooks=Object.freeze({beforeReservation:service.beforeReservation,releaseReservation:service.releaseReservation})
+  const hooks=Object.freeze({confirmPaid:service.confirmPaid,beforeReservation:service.beforeReservation,releaseReservation:service.releaseReservation})
   const bucket=Object.assign(bookingStore(pool),{inventory:hooks})
   async function submit(isWarehouse,command,role) {
     if(typeof isWarehouse!=='boolean') fail('INVALID')

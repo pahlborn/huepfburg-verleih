@@ -85,6 +85,6 @@ export function transactionDesk({acquire,actor,rights,now,lockTimeout=3,persiste
         ...(['UNKNOWN','STORAGE'].includes(err.code) && typeof snapshot?.ref==='string' && {ref:snapshot.ref})}
     } finally {active.delete(job)}
   }
-  return {...persistent && {bind:input=>submit('bind',input),release:input=>submit('release',input)},run:input=>submit('run',input),stock:input=>submit('stock',input),
+  return {...persistent && {paid:input=>submit('paid',input),bind:input=>submit('bind',input),release:input=>submit('release',input)},run:input=>submit('run',input),stock:input=>submit('stock',input),
     async close(){closed=true;await Promise.allSettled([...active])}}
 }

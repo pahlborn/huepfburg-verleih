@@ -57,6 +57,21 @@ export function bindOrder(db,dispatch,project,{order,wish,config},at) {
   return {ok:true,order:held}
 }
 
+// Only the payment worker calls this under its reconciliation lease. Re-read
+// the verified credit inside the same transaction as the inventory change.
+export function confirmPaid(db,dispatch,project,{ref,id}) {
+  const {order}=find(db,ref)
+  check(order.paymentMethod==='direct' && order.payment?.status==='paid' &&
+    order.payment.id===id && !order.paymentIssue && !order.releasePending &&
+    ['reserviert','gebucht'].includes(order.status),'Zahlung prüfen.','CONFLICT')
+  const current=dispatch.run({action:'read',ref})
+  check(current.source==='online','Zuordnung prüfen.','CONFLICT')
+  if(current.status==='booked') return {ok:true}
+  const booked=dispatch.confirmPaid({action:'confirm',ref,version:current.version,key:'paid/'+ref})
+  project(booked,'paid')
+  return {ok:true}
+}
+
 export function releaseOrder(db,dispatch,project,{ref}) {
   const current=dispatch.run({action:'read',ref})
   check(current.source==='online','Zuordnung prüfen.','CONFLICT')
@@ -69,6 +84,7 @@ export function releaseOrder(db,dispatch,project,{ref}) {
 
 export function syncOrder(db,ref,projection,action) {
   const {order,key}=find(db,ref)
+  if(action==='paid') return // Worker retains the CAS token and the existing hold.
   if(action!=='online' && action!=='online-release') {
     const lease=db.prepare('SELECT body FROM booking_objects WHERE object_key=? FOR UPDATE').get('submission-lock/'+key)
     check(!lease || !(JSON.parse(lease.body).until>Date.now()),'Buchung wird bearbeitet.','BUSY')
@@ -81,12 +97,29 @@ export function syncOrder(db,ref,projection,action) {
       'Leistungsänderung erfordert Preisprüfung.','CONFLICT')
     if(bom) check(bom.offers.includes('S1')===order.s.extras.includes('safety-set-1') &&
       bom.offers.includes('noise')===order.s.extras.includes('schallschutz'),'Zubehöränderung erfordert Preisprüfung.','CONFLICT')
+    if(['confirm','move','cancel'].includes(action)) {
+      const {date,endDate}=order.s
+      if(action==='move') {
+        order.submittedDates={date,endDate}
+        order.s.date=day(slot.party)
+        order.s.endDate=day(slot.end)
+      }
+      // Persist intent with the inventory change. Each revision owns its
+      // original dates even if a later command arrives before recovery.
+      order.dispatchEffects??=[]
+      order.dispatchEffects.push({action,version:projection.version,from:{date,endDate},
+        date:order.s.date,endDate:order.s.endDate})
+    }
     order.disposition=projection
     const released=['cancelled','closed','rejected'].includes(status)
     if(order.review && status==='held') order.review.clock=projection.clock
     if(order.review && (released || status==='booked')) {
       order.review.phase=released?'rejected':'booked'
       order.review.outbox=[]
+      if(order.review.receipt) {
+        delete order.review.receipt
+        order.review.receiptUnconfirmed=true
+      }
     }
     order.status=released?'aufgehoben':status==='booked' || order.status==='gebucht'?'gebucht':'reserviert'
     save(db,key,order)

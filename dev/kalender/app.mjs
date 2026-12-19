@@ -147,7 +147,7 @@ async function save(input,retry=false){
     if(!result.order&&!result.block&&!result.inquiry)throw Object.assign(Error(),{code:'UNKNOWN'})
     unresolved=null;sessionStorage.removeItem(pendingKey)
     const conflicts=result.block?.conflicts
-    const note=retry?'Stand abgeglichen.':cmd.action==='declineInquiry'?'Anfrage abgelehnt.':
+    const note=result.deliveryPending?'Gespeichert. Kalender oder Versand noch offen. Bitte vor erneutem Versand prüfen.':retry?'Stand abgeglichen.':cmd.action==='declineInquiry'?'Anfrage abgelehnt.':
       cmd.action==='convertInquiry'?'Befristet vorgemerkt. Die Buchung ist noch nicht bestätigt.':
       cmd.action==='plan'?'Zeitplan gespeichert.':conflicts?.length?'Sperre gespeichert. Konflikt mit '+conflicts.join(', '):
       'Gespeichert.'
@@ -185,12 +185,12 @@ function requested(o){
   return `${wishInfo(w)}${surface}
     ${s?`<p><b>${o.status==='booked'?'Bestätigter Termin':'Zeitplan'}</b> · ${planned}<br>${s.collection?'Abholung beim Kunden':'Rückgabe'} · ${stamp(s.end)}${s.collection?' bis '+stamp(s.end+7200000):''}
       ${o.status==='held'?'<br>Vor der Bestätigung mit dem Kundenwunsch abgleichen. Die Buchung ist noch nicht bestätigt.':''}</p>`:
-      o.status==='held'?'<p class="notice"><strong>Termin offen</strong> · Bitte beide Übergaben abstimmen. Das Material ist vorläufig vorgemerkt. Eine Zusage steht aus.</p>':'<p>Kein Termin vereinbart.</p>'}`
+      o.status==='held'?'<p class="notice"><strong>Termin offen</strong> · Bitte beide Übergaben abstimmen. Das Material ist vorläufig vorgemerkt. Eine Zusage steht aus.</p>':o.pendingPlan&&o.status==='booked'?'<p>Verbindlich gebucht. Bitte beide Übergaben abstimmen.</p>':'<p>Kein Termin vereinbart.</p>'}`
 }
 function details(note=''){
   const o=order,s=o.slot,m=o.mat,held=o.status==='held',booked=o.status==='booked'
   const actions=[]
-  if(can('plan')&&held&&o.wish&&o.source==='online')actions.push(btn('plan',s?'Zeitplan ändern':'Termin abstimmen',!s))
+  if(can('plan')&&(held||booked&&o.pendingPlan)&&o.wish&&o.source==='online')actions.push(btn('plan',s?'Zeitplan ändern':'Termin abstimmen',!s))
   if(can('plan')&&held&&!s)actions.push(btn('reject','Ablehnen'),btn('tick','Frist prüfen'))
   if(can('plan')&&held&&s){
     actions.push(btn('edit','Zubehör bearbeiten',true))
@@ -200,17 +200,17 @@ function details(note=''){
   }
   if(can('inspect')&&held&&s&&o.safety&&!o.safety.verified)actions.push(btn('safety','Eigenabsicherung prüfen'))
   if(can('inspect')&&held&&s&&o.own&&!o.own.verified)actions.push(btn('verify','Eignung nachweisen'))
-  if(booked&&can('handover'))actions.push(btn('issue','Ausgabe',true),btn('return','Rückgabe'))
-  if(booked&&can('inspect')){
+  if(booked&&s&&can('handover'))actions.push(btn('issue','Ausgabe',true),btn('return','Rückgabe'))
+  if(booked&&s&&can('inspect')){
     if(o.lines.some(l=>l.toCheck))actions.push(btn('check','Kontrolle'))
     if(o.lines.some(l=>l.toRelease))actions.push(btn('release','Freigabe'))
   }
   if(booked&&can('plan')){
     if(!o.lines.some(l=>l.issued)){
-      if(!o.moved)actions.push(btn('move','Umbuchen'))
+      if(s&&!o.moved)actions.push(btn('move','Umbuchen'))
       actions.push(btn('cancel','Stornieren'))
     }
-    actions.push(btn('delay','Verzögerung'))
+    if(s)actions.push(btn('delay','Verzögerung'))
   }
   const time=(at,range)=>stamp(at)+(range?' bis '+stamp(at+7200000):'')
   const rows=s?[

@@ -23,6 +23,10 @@ export async function openPersistent({connect,now=Date.now}) {
       return {run:input=>input?.action==='online'?Promise.resolve({ok:false,code:'DENIED',message:deny().message}):d.run(input),
         stock:d.stock,async close(){await d.close();desks.delete(d)}}
     },
+    async confirmPaid(order) {
+      const result=await customer.paid({ref:order.reference,id:order.payment.id})
+      if(!result.ok) throw Object.assign(Error(result.message),{code:result.code})
+    },
     beforeReservation:(order,wish,config)=>customer.bind({order,wish,config}),
     async releaseReservation(order) {
       const result=await customer.release({ref:order.reference})

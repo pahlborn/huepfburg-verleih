@@ -282,7 +282,7 @@ async function ensureReservationEvent(env, order, signal, wish) {
 }
 module.exports = {resolveCalendarId,googleDays,blockedDays,ensureReservationEvent,changeHold}
 
-async function updatePaidCalendar(env, order, paid) {
+async function updatePaidCalendar(env, order, paid, effect) {
   const marker = await env.BUCKET.get('google-events/' + order.reference)
   if (!marker) throw Error('Kalenderreservierung fehlt')
   const id = 'ab' + order.reference.split('-').slice(1).join('').toLowerCase()
@@ -297,20 +297,34 @@ async function updatePaidCalendar(env, order, paid) {
   if (!found.ok) throw Error('Kalendereintrag nicht lesbar')
   const event = await found.json()
   if (!paid && event.status === 'cancelled') return
-  if (event.transparency === 'transparent' || !event.summary?.startsWith('[' + castleCodes[order.s.slug] + '] ')
-    || event.extendedProperties?.private?.reservation !== order.reference || event.status === 'cancelled'
-    || event.start?.date !== order.s.date || event.end?.date !== addDays(order.s.endDate,1)) throw Error('Geänderte Kalenderreservierung')
+  if (event.id !== id || event.transparency === 'transparent' || !event.summary?.startsWith('[' + castleCodes[order.s.slug] + '] ')
+    || event.extendedProperties?.private?.reservation !== order.reference || event.status === 'cancelled') throw Error('Geänderte Kalenderreservierung')
+  const matches = range => event.start?.date === range.date && event.end?.date === addDays(range.endDate,1)
+  const booked = event.summary.startsWith('[' + castleCodes[order.s.slug] + '] GEBUCHT ·')
+  if (effect?.action === 'move' && matches(effect) && booked) return
+  if (!matches(effect?.from || order.s) || !event.etag) throw Error('Geänderte Kalenderreservierung')
   const summary = event.summary.replace('] RESERVIERT ·', '] GEBUCHT ·')
-  if (paid && summary === event.summary && summary.includes('] GEBUCHT ·')) return
-  if (!event.summary.includes('] RESERVIERT ·')) throw Error('Unbekannter Kalenderstatus')
+  const patch = {summary}
+  if (effect?.action === 'move') {
+    if (!booked) throw Error('Buchung fehlt')
+    // A different booking can arrive between commit and recovery.
+    if ((await googleDays(env,order.s.slug,effect.date,effect.endDate,null,signal,{eventId:id})).size)
+      throw Error('Ersatztermin belegt')
+    patch.start = {date:effect.date}
+    patch.end = {date:addDays(effect.endDate,1)}
+  } else {
+    if (paid && booked) return
+    if (!(effect?.action === 'cancel' && booked) &&
+        !event.summary.startsWith('[' + castleCodes[order.s.slug] + '] RESERVIERT ·')) throw Error('Unbekannter Kalenderstatus')
+  }
   const result = await fetch(url + '?sendUpdates=none', {method:paid?'PATCH':'DELETE',
-    headers:{...headers,'If-Match':event.etag},signal,body:paid?JSON.stringify({summary}):undefined})
+    headers:{...headers,'If-Match':event.etag},signal,body:paid?JSON.stringify(patch):undefined})
   if (!result.ok) throw Error('Kalenderänderung fehlgeschlagen: ' + result.status)
 }
 module.exports.updatePaidCalendar = updatePaidCalendar
 
 // A review may verify the exact original V2 claim but never recreate it.
-async function reviewConflict(env,order,signal) {
+async function reviewConflict(env,order,signal,action) {
   const {slug,date,endDate}=order.s
   const {entries,migrated}=await holds(env.BUCKET,slug,true)
   const own=entries.find(h=>h.reference===order.reference)
@@ -326,8 +340,17 @@ async function reviewConflict(env,order,signal) {
   const event=await result.json()
   if(event.id!==id || event.status==='cancelled' || event.transparency==='transparent' ||
     event.extendedProperties?.private?.reservation!==order.reference ||
-    !event.summary?.startsWith('['+castleCodes[slug]+'] RESERVIERT ·') ||
-    event.start?.date!==date || event.end?.date!==addDays(endDate,1)) return true
+    !event.etag) return true
+  const matches=(range,status)=>event.summary?.startsWith('['+castleCodes[slug]+'] '+status+' ·') &&
+    event.start?.date===range.date && event.end?.date===addDays(range.endDate,1)
+  if(action==='move' || action==='cancel') {
+    // An earlier write may have succeeded without a reply. Only accept
+    // dates and states recorded by this order, never an unrelated event.
+    const pending=order.dispatchEffects?.filter(e=>!e.calendar) || []
+    return !matches(order.s,order.status==='gebucht'?'GEBUCHT':'RESERVIERT') &&
+      !pending.some(e=>matches(e.from,e.action==='confirm'?'RESERVIERT':'GEBUCHT') || matches(e,'GEBUCHT'))
+  }
+  if(!matches(order.s,'RESERVIERT')) return true
   return (await googleDays(env,slug,date,endDate,null,signal,{eventId:id})).size>0
 }
 module.exports.reviewConflict=reviewConflict

@@ -77,7 +77,7 @@ async function listing(env,actor) {
     if(r.release || order.releasePending) issues.push('Freigabe der Belegung offen')
     if(r.clock.personal && r.phase==='pending') issues.push('Persönliche Klärung erforderlich')
     if(order.paymentIssue || (r.phase==='paying' && !order.paymentDone && !order.payment)) issues.push('Zahlungszuordnung prüfen')
-    if(order.status==='gebucht' && !order.paymentDone) issues.push('Bestätigung ausstehend')
+    if(order.dispatchEffects?.length || (order.status==='gebucht' && !order.paymentDone && !order.disposition)) issues.push('Bestätigung ausstehend')
     let blocked=null
     if(['pending','approved'].includes(r.phase)) {
       try { blocked=await conflict(env,order,AbortSignal.timeout(10000)) }

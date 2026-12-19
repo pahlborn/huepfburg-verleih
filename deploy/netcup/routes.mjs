@@ -9,7 +9,13 @@ function dates(...arrays) {
 }
 
 export function createRoutes(env,adapter,website) {
-  const internal=createInternal(env,adapter,request=>website.fetch(request,env))
+  // The internal handler authenticates the session and checks CSRF first.
+  const internal=createInternal(env,{...adapter,submit(warehouse,command,role){
+    const run=()=>adapter.submit(warehouse,command,role)
+    if(warehouse || !role.rights.includes('plan') || !website.dispatch ||
+      !['confirm','move','cancel'].includes(command.action)) return run()
+    return website.dispatch(env,command,run)
+  }},request=>website.fetch(request,env))
   return async request=>{
     const url=new URL(request.url)
     if(url.origin!==env.PUBLIC_ORIGIN)return new Response(null,{status:403,headers:{'Cache-Control':'no-store'}})

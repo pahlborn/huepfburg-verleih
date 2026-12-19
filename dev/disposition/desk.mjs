@@ -1,6 +1,6 @@
 import {orders as loadOrders} from './reservations.mjs'
 import {links} from '../lager-journal/links.mjs'
-import {bindOrder,releaseOrder} from './binding.mjs'
+import {confirmPaid,bindOrder,releaseOrder} from './binding.mjs'
 import {inquiries,inquiryView} from './inquiries.mjs'
 import {createHash} from 'node:crypto'
 import {ledger} from './ledger.mjs'
@@ -172,6 +172,7 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
     }
   }
   return {...db.persistent && {
+    paid:input=>transaction(()=>confirmPaid(db,dispatch,project,input)),
     bind:input=>transaction(()=>bindOrder(db,dispatch,project,input,at)),
     release:input=>transaction(()=>releaseOrder(db,dispatch,project,input))},
     run,stock:input=>transaction(()=>stock(db,input,rights,at,db.persistent?actor:'local')),close:()=>db.close()}

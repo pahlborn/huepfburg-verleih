@@ -33,7 +33,7 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     CREATE TABLE IF NOT EXISTS dis_log(seq INTEGER PRIMARY KEY,ref TEXT,at INTEGER,actor TEXT,request TEXT,before TEXT,after TEXT);
     CREATE TABLE IF NOT EXISTS dis_blocks(ref TEXT PRIMARY KEY,body TEXT NOT NULL);
 `)
-  function process(c,at) {
+  function process(c,at,paid) {
     const originalRequest=encode(c)
     const {action,ref,key}=c
     const grant=grants.get(action)
@@ -63,7 +63,7 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
       const {alternatives}=equipmentFor(o.model,cap.catalog)
       const relevant=active(o) && (at<interval(o).to || o.lines.some(l=>l.issued>l.cleared))
       const conflict=relevant && (blocked(o,blocks,warn) || o.lines.some(l=>cap.free(l.id,l.part)<l.held))
-      const canIssue=permissions.has('handover') && o.status==='booked' && !conflict &&
+      const canIssue=permissions.has('handover') && o.status==='booked' && !o.pendingPlan && !conflict &&
         at>=o.slot.start && at<o.slot.end && !blocks.some(b=>b.from<=at && at<b.to)
       const mat=o.mats==null?null:{
         need:o.need,held:o.mats,missing:shortage(o),
@@ -123,7 +123,9 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     }
     check(components.some(r=>r.model===o.model) && active(o),'Modell oder Status prüfen.')
     check(at>=(o.updatedAt??at),'Zeit liegt vor der letzten Änderung.')
-    if(o.pendingPlan) check(create || ['plan','cancel','reject','tick'].includes(action),
+    const paidPlan=action==='plan' && o.pendingPlan && o.status==='booked'
+    if(paid) check(action==='confirm' && o.source==='online' && o.status==='held','Zahlungsstatus prüfen.','CONFLICT')
+    if(o.pendingPlan) check(paid || create || ['plan','cancel','reject','tick'].includes(action),
       'Bitte erst den Termin abstimmen und planen.','CONFLICT')
     const catalog=links(db,day(interval(o)?.from??at))
     const {roles}=catalog
@@ -131,7 +133,7 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     if(c.fullSet) c.mats=components.find(r=>r.model===o.model && r.purpose==='mat')?.qty
     if (o.status==='held' && !['cancel','reject','confirm'].includes(action)) o.notices.push(...tick(o.clock,at))
     if (['plan','edit','confirm','own','verify','propose','replace','tick'].includes(action))
-      check(o.status==='held','Nur für eine offene Vormerkung möglich.')
+      check(paidPlan || o.status==='held','Nur für eine offene Vormerkung möglich.')
     if (create || action==='edit') {
       check(at<(o.slot?.end??o.hold.to),'Mietzeit bereits abgelaufen.')
       check(create || c.slot===undefined && c.model===undefined,'Zum Terminwechsel bitte die Umbuchung verwenden.')
@@ -205,10 +207,10 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
         o.lines.push({id:roles.fan,part:c.part,unit:'Stück',held:1,issued:0,returned:0,checked:0,cleared:0})
       }
     } else if (action==='confirm') {
-      check(at<=o.slot.start,'Übergabe liegt bereits in der Vergangenheit.','CONFLICT')
+      check(o.pendingPlan ? paid && at<o.hold.to : at<=o.slot.start,'Übergabe liegt bereits in der Vergangenheit.','CONFLICT')
       check(!o.r02 || o.kit,'Tasche und Gebläse noch nicht eingeplant.','CONFLICT')
       check(!o.safety || o.safety.verified,'Eignung der Eigenabsicherung noch offen.','CONFLICT')
-      check(o.accessories!=='open' && !shortage(o) && (!o.kit || o.fan) && at<o.slot.end,
+      check(o.accessories!=='open' && !shortage(o) && (!o.kit || o.fan) && at<interval(o).to,
         'Zubehör, Fehlmenge oder Eignung noch offen.','CONFLICT')
       o.status='booked'
     } else if (action==='move') {
@@ -242,7 +244,7 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     storeOrder(db,o)
     return record(previous,o,view(o))
   }
-  function execute(input,simulate) {
+  function execute(input,simulate,paid=false) {
     const c=JSON.parse(encode(input))
     check(c && typeof c==='object' && !Array.isArray(c),'Vorgang prüfen.')
     const nested=db.isTransaction
@@ -250,7 +252,7 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     try {
       const at=now()
       check(Number.isSafeInteger(at) && Number.isFinite(new Date(at).valueOf()),'Uhrzeit prüfen.')
-      const result=process(c,at)
+      const result=process(c,at,paid)
       if(nested) db.exec((simulate?'ROLLBACK TO dispatch_change; ':'')+'RELEASE dispatch_change')
       else db.exec(simulate?'ROLLBACK':'COMMIT')
       return JSON.parse(encode(result))
@@ -260,5 +262,5 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
       throw error
     }
   }
-  return {run:c=>execute(c,false),preview:c=>execute(c,true),close:()=>db.close()}
+  return {confirmPaid:c=>execute(c,false,true),run:c=>execute(c,false),preview:c=>execute(c,true),close:()=>db.close()}
 }
