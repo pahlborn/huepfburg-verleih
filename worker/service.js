@@ -340,10 +340,10 @@ async function dispatch(env,command,run) {
   if(!bookingCalendarId) throw Error('Kalenderkonfiguration prüfen.')
   env={...env,bookingCalendarId}
   const {order,owner}=row
-  if(order.disposition?.version===command.version && command.action==='confirm' &&
-    await require('google-calendar').reviewConflict(env,order,AbortSignal.timeout(15000)))
+  const current=!order.disposition || order.disposition.version===command.version
+  if(current && await require('google-calendar').reviewConflict(env,order,AbortSignal.timeout(15000),command.action))
     return {ok:false,code:'CONFLICT'}
-  if(command.action==='move' && order.disposition?.version===command.version && command.slot) {
+  if(command.action==='move' && current && command.slot) {
     if(!Number.isSafeInteger(command.slot.party) || !Number.isSafeInteger(command.slot.end))
       return {ok:false,code:'INVALID'}
     const day=ms=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Berlin'}).format(ms)
@@ -371,6 +371,7 @@ async function deliverDispatch(env,owner) {
       if(!saved) throw Error('Stand geändert.')
       etag=saved.etag
     }
+    const deferred=new Set()
     for(const effect of order.dispatchEffects||[]) {
       const {action,version,date,endDate}=effect
       if(!effect.calendar) {
@@ -384,12 +385,18 @@ async function deliverDispatch(env,owner) {
         action==='cancel'?'Die Buchung wurde storniert. Offene Beträge werden gesondert geklärt.':
         action==='move'?'Der bisherige Termin am '+effect.from.date+' wurde ersetzt.':'Ihre Hüpfburg ist verbindlich gebucht.'].join('\n')
       for(const [role,to] of [['customer',order.v.email.trim()],['operator',env.ORDER_RECIPIENT]]) {
-        if(effect[role]) continue
+        if(effect[role] || deferred.has(role)) continue
         signal.throwIfAborted()
         const subject=role==='operator' && action==='confirm'?'Verbindliche Buchung':title
-        if(await sendNotice(env,order,'dispo-'+version+'-'+role,to,subject,text)==='zum Versand angenommen') {
+        const kind='dispo-'+version+'-'+role
+        if(await sendNotice(env,order,kind,to,subject,text)==='zum Versand angenommen') {
           effect[role]=true
           await save()
+        } else {
+          // A definite rejection can be retried. Keep subsequent mail in
+          // sequence for this recipient only. A lost DATA reply is never retried.
+          const marker=await store.get('smtp/'+order.reference+'-'+kind)
+          if(!marker || await marker.json()==='Vor Übergabe abgewiesen') deferred.add(role)
         }
       }
     }

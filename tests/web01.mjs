@@ -58,8 +58,12 @@ async function setup(t) {
 
 async function openAdapter(socket,now) {
   const service=await openPersistent({connect:()=>connection(socket),now})
-  const desk=await service.desk({actor:'sentinel',rights:['read','plan','handover','inspect','stock']})
-  return {run:cmd=>desk.run(cmd),stock:cmd=>desk.stock(cmd),
+  const desk=await service.desk({actor:'vermietung',rights:['read','plan','handover','inspect','stock']})
+  return {run:cmd=>desk.run(cmd),
+    async submit(command,role){
+      const session=service.desk(role)
+      try{return await session.run(command)}finally{await session.close()}
+    },
     confirmPaid:service.confirmPaid,
     beforeReservation:(...args)=>service.beforeReservation(...args),
     releaseReservation:(...args)=>service.releaseReservation(...args),
@@ -77,7 +81,7 @@ for(const delivery of [true,false])test(delivery?'M':'D',async t=>{
   Object.assign(w.env,{OWNER_RIGHTS:'read,plan',OWNER_KEY_SHA256:createHash('sha256').update(key).digest('hex')})
   const route=createRoutes(w.env,{
     availability:slug=>d.run({action:'availability',slug}),
-    submit:(_,command)=>d.run(command),
+    submit:(_,command,role)=>d.submit(command,role),
     offers:{read:()=>({times:{pickup:[],back:[],collection:[],delivery:[]}})}
   },{fetch:w.request,dispatch:site.dispatch})
   const login=await route(new Request(origin+'/intern/login',{method:'POST',headers:{origin},body:new URLSearchParams({key})}))
@@ -162,13 +166,18 @@ for(const delivery of [true,false])test(delivery?'M':'D',async t=>{
     assert.equal((await w.webhook()).status,200)
     assert.equal((await w.status(p)).payment,'paid')
     assert.equal((await submit(command('move',{slot:next,logisticsChecked:true}))).code,'CONFLICT')
-    assert.equal((await submit(command('issue',{all:true}))).code,'CONFLICT')
+    assert.equal((await submit(command('issue',{all:true}))).code,'DENIED')
+    assert.equal((await d.run(command('issue',{all:true}))).code,'CONFLICT')
   }
   a=success(await submit(command('plan',{slot:first,reason:'Abgestimmt',agreed:true}))).order
   const booked=delivery?4:2
   if(delivery){
     const confirm=command('confirm')
     // Lose the response after commit, before any external call.
+    const reservation=w.events[0].extendedProperties.private
+    reservation.reservation='foreign'
+    assert.equal((await submit(confirm)).code,'CONFLICT')
+    reservation.reservation=ref
     success(await d.run(confirm))
     assert.equal(w.mails.length,2)
     await restart()
@@ -181,7 +190,13 @@ for(const delivery of [true,false])test(delivery?'M':'D',async t=>{
   }
   a=await verify('booked',old,booked)
   const move=command('move',{slot:next,logisticsChecked:true})
-  w.events.push({summary:'[PARTY] GESPERRT',id:'other',start:{date:replacement},end:{date:'2027-06-18'}})
+  const reservation=w.events[0].extendedProperties.private
+  reservation.reservation='foreign'
+  assert.equal((await submit(move)).code,'CONFLICT')
+  assert.equal((await submit(command('cancel',{reason:'Test'}))).code,'CONFLICT')
+  reservation.reservation=ref
+  const other={summary:'[PARTY] GESPERRT',id:'other',start:{date:replacement},end:{date:'2027-06-18'}}
+  w.events.push(other)
   assert.equal((await submit(move)).code,'CONFLICT')
   w.events.pop()
   assert.equal((await submit({...move,logisticsChecked:false})).ok,false)
@@ -191,6 +206,11 @@ for(const delivery of [true,false])test(delivery?'M':'D',async t=>{
   assert.equal(w.mails.length,booked)
   await restart()
   w.faults.calendar=false
+  w.events.push(other)
+  assert.equal((await w.tick()).status,503)
+  assert.equal(w.events[0].start.date,old)
+  assert.equal(w.mails.length,booked)
+  w.events.pop()
   success(await submit(move))
   a=await verify('booked',replacement,booked+2)
   const cancel=command('cancel',{reason:'Kundenwunsch'})
@@ -206,4 +226,28 @@ for(const delivery of [true,false])test(delivery?'M':'D',async t=>{
   }
   await verify('cancelled',replacement,booked+4)
   assert.equal(w.attempts.length,booked+5)
+})
+
+// A definite, retryable refusal differs from a missing final SMTP response.
+// Preserve each recipient's sequence independently across recovery ticks.
+test('WEB01 · SMTP 450 vor Storno, Reihenfolge je Empfänger',async t=>{
+  const w=await reviewFixture(t)
+  const store=w.env.BUCKET
+  const to=w.order.values.email
+  const {date,endDate}=w.order.selection
+  const order={test:true,reference:'TEST-RECOVERY',castle:'Test',v:{email:to},status:'aufgehoben',
+    dispatchEffects:['confirm','cancel'].map((action,i)=>({action,version:i+1,date,endDate,calendar:true}))}
+  await store.put('test/orders/recovery',JSON.stringify(order))
+  store.inventory={beforeReservation:assert.fail,releaseReservation:assert.fail}
+  for(let i=0;i<2;i++){
+    w.faults.smtp={to,error:{responseCode:450}}
+    assert.equal((await w.tick()).status,503)
+    assert.deepEqual(w.mails.map(m=>m.to.address),[w.env.ORDER_RECIPIENT,w.env.ORDER_RECIPIENT])
+    await w.restart()
+  }
+  assert.equal((await w.tick()).status,200)
+  assert.equal((await w.tick()).status,200)
+  assert.equal(w.mails.length,4)
+  assert.match(w.mails[2].subject,/Buchungsbestätigung/)
+  assert.match(w.mails[3].subject,/Stornierung/)
 })

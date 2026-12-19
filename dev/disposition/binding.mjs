@@ -57,7 +57,7 @@ export function bindOrder(db,dispatch,project,{order,wish,config},at) {
   return {ok:true,order:held}
 }
 
-// Only the payment worker calls this under its submission lease. Re-read
+// Only the payment worker calls this under its reconciliation lease. Re-read
 // the verified credit inside the same transaction as the inventory change.
 export function confirmPaid(db,dispatch,project,{ref,id}) {
   const {order}=find(db,ref)

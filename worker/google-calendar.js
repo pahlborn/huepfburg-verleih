@@ -307,6 +307,9 @@ async function updatePaidCalendar(env, order, paid, effect) {
   const patch = {summary}
   if (effect?.action === 'move') {
     if (!booked) throw Error('Buchung fehlt')
+    // A different booking can arrive between commit and recovery.
+    if ((await googleDays(env,order.s.slug,effect.date,effect.endDate,null,signal,{eventId:id})).size)
+      throw Error('Ersatztermin belegt')
     patch.start = {date:effect.date}
     patch.end = {date:addDays(effect.endDate,1)}
   } else {
@@ -321,7 +324,7 @@ async function updatePaidCalendar(env, order, paid, effect) {
 module.exports.updatePaidCalendar = updatePaidCalendar
 
 // A review may verify the exact original V2 claim but never recreate it.
-async function reviewConflict(env,order,signal) {
+async function reviewConflict(env,order,signal,action) {
   const {slug,date,endDate}=order.s
   const {entries,migrated}=await holds(env.BUCKET,slug,true)
   const own=entries.find(h=>h.reference===order.reference)
@@ -337,8 +340,17 @@ async function reviewConflict(env,order,signal) {
   const event=await result.json()
   if(event.id!==id || event.status==='cancelled' || event.transparency==='transparent' ||
     event.extendedProperties?.private?.reservation!==order.reference ||
-    !event.summary?.startsWith('['+castleCodes[slug]+'] RESERVIERT ·') ||
-    event.start?.date!==date || event.end?.date!==addDays(endDate,1)) return true
+    !event.etag) return true
+  const matches=(range,status)=>event.summary?.startsWith('['+castleCodes[slug]+'] '+status+' ·') &&
+    event.start?.date===range.date && event.end?.date===addDays(range.endDate,1)
+  if(action==='move' || action==='cancel') {
+    // An earlier write may have succeeded without a reply. Only accept
+    // dates and states recorded by this order, never an unrelated event.
+    const pending=order.dispatchEffects?.filter(e=>!e.calendar) || []
+    return !matches(order.s,order.status==='gebucht'?'GEBUCHT':'RESERVIERT') &&
+      !pending.some(e=>matches(e.from,e.action==='confirm'?'RESERVIERT':'GEBUCHT') || matches(e,'GEBUCHT'))
+  }
+  if(!matches(order.s,'RESERVIERT')) return true
   return (await googleDays(env,slug,date,endDate,null,signal,{eventId:id})).size>0
 }
 module.exports.reviewConflict=reviewConflict
