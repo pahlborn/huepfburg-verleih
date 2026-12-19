@@ -255,4 +255,9 @@ test('Visible interaction signals activity, idle and hidden tabs stay quiet',asy
   timers.shift()()
   assert.equal(signals.length,2)
   assert.equal(timers.length,0)
+  listeners.input({isTrusted:true})
+  document.hidden=true
+  timers.shift()()
+  assert.equal(signals.length,2)
+  assert.equal(timers.length,0)
 })

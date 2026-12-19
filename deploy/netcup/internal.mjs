@@ -122,12 +122,13 @@ function activity(csrf,nonce){
     let pending,last=-Infinity
     function send(){
       pending=null
+      if(document.hidden)return
       last=performance.now()
       fetch('/intern/activity',{method:'POST',headers:{'X-HB-CSRF':'${csrf}'},credentials:'same-origin',redirect:'error'}).catch(()=>{})
     }
     function active(event){
       if(!event.isTrusted||document.hidden||pending)return
-      const delay=10000-(performance.now()-last)
+      const delay=1000-(performance.now()-last)
       if(delay<=0)send()
       else pending=setTimeout(send,delay)
     }
