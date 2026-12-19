@@ -15,7 +15,7 @@ export default function PrivacyPage() {
 
   return (
     <>
-      <PageHero title="Datenschutzerklärung" eyebrow="Rechtliches" />
+      <PageHero title="Datenschutzerklärung" eyebrow="Rechtliches" className="[&_h1]:text-[clamp(1.75rem,8vw,2.25rem)] sm:[&_h1]:text-5xl" />
       <div className="mx-auto flex max-w-4xl flex-col gap-10 px-4 py-10 sm:px-6">
         <DraftNotice>
           Der Text beschreibt den technischen Stand dieser Vorschau. Sobald Hosting, Datenbank, E-Mail-Versand und Zahlung

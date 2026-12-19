@@ -312,6 +312,7 @@ export function formular(kind,ctx,root){
         assignments.push({type:Object.hasOwn(models,id)?'model':'set',id,qty,purpose,compatibleOnly})
         add(label,qty+' × '+purpose+(compatibleOnly?' · Nur kompatibel':''))
       }
+      if(!role) add('Buchung',assignments.length?'Keine feste Buchungszuordnung.':'Nur Lagerverwendung – keiner Buchung zugeordnet.')
       if(role!==(article.bookingRole??'')){
         fields.bookingRole=role
         if(article.bookingRole) for(const [id,label] of targets){

@@ -298,7 +298,7 @@ export function BookingPanel({ anchoringUnclear, offers, directAvailable, winter
     </section>
   )
   return (
-    <form noValidate onSubmit={handleSubmit} className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-x-12">
+    <form noValidate onSubmit={handleSubmit} className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-x-12 [&_:is(input,select,textarea,button,a)]:scroll-mb-28">
       <fieldset disabled={locked} className="flex min-w-0 flex-col gap-10">
         <Step number={1} title="Zeitraum wählen">
           {typeof notice !== 'string' && (
@@ -317,7 +317,7 @@ export function BookingPanel({ anchoringUnclear, offers, directAvailable, winter
         </Step>
 
         <Step number={2} title="Ihre Kontaktdaten">
-          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Art der Buchung">
+          <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Art der Buchung">
             <OptionCard name="customerType" value="private" title="Privatperson" checked={!values.business} onChange={() => update('business', false)} />
             <OptionCard name="customerType" value="business" title="Firma oder Verein" checked={values.business} onChange={() => update('business', true)} />
           </div>
