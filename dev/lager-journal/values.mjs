@@ -91,7 +91,7 @@ function save(db,s,id,day) {
 export function change(db,e,apply,legacy=false) {
   const {articleId:id,date:day,kind}=e
   if(kind==='split'||(e.qty<0&&['out','correction'].includes(kind)))
-    if(db.prepare('SELECT 1 FROM lag_line WHERE part=? AND issued>cleared LIMIT 1').get(e.part))
+    if(db.prepare('SELECT 1 FROM lag_line WHERE part=? AND (issued>cleared OR (packed_ms IS NOT NULL AND issued=0)) LIMIT 1').get(e.part))
       throw Object.assign(Error('Offene Ausgabe zuerst zurücknehmen und freigeben.'),{code:'CONFLICT'})
   if(e.qty<0&&['out','correction'].includes(kind))
     check(!db.prepare(`SELECT 1 FROM lag_equipment q JOIN lag_override o

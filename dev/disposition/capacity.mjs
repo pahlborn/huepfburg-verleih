@@ -66,7 +66,8 @@ export function capacity(journal,orders,order,now) {
         if (!line) continue
         const span=interval(o)
         if (span.from<=t && t<span.to) remaining-=line.held
-        else if (t>=span.to && now>=span.to) remaining-=line.issued-line.cleared
+        else if (t>=span.to && now>=span.to)
+          remaining-=line.packed&&!line.issued?line.held:line.issued-line.cleared
       }
       minimum=Math.min(minimum,remaining)
     }

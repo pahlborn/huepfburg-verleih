@@ -6,10 +6,10 @@ import {openJournal} from '../lager-journal/journal.mjs'
 import {capacity,assign,shortage,active,positive,text,interval,requireThat as check,day,overlap} from './capacity.mjs'
 import {appointment,provisional,handoverWarning} from './plan.mjs'
 import {newClock,tick,checkMove,validateSlot} from './time.mjs'
-import {handover,presentLine} from './handover.mjs'
+import {handover,presentLine,miniKit,materialStep} from './handover.mjs'
 
 const grants=new Map(Object.entries({
-  reserve:'plan',plan:'plan',edit:'plan',confirm:'plan',move:'plan',delay:'plan',cancel:'plan',reject:'plan',tick:'plan',
+  pack:'handover',finishPack:'handover',correct:'handover',reserve:'plan',plan:'plan',edit:'plan',confirm:'plan',move:'plan',delay:'plan',cancel:'plan',reject:'plan',tick:'plan',
   propose:'plan',replace:'plan',own:'plan',verify:'inspect',issue:'handover',return:'handover',
   check:'inspect',release:'inspect',block:'plan',unblock:'plan'
 }))
@@ -36,7 +36,8 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
   function process(c,at,paid) {
     const originalRequest=encode(c)
     const {action,ref,key}=c
-    const grant=grants.get(action)
+    if(action==='correct') check(['pack','finishPack','issue','return','check','release'].includes(c.step),'Korrekturschritt prüfen.')
+    const grant=grants.get(action==='correct'?c.step:action)
     check(permissions.has('read') && (!grant || permissions.has(grant)),'Keine Berechtigung.','DENIED')
     check(action==='list' || text(ref),'Referenz fehlt.')
     if (grant) {
@@ -73,9 +74,9 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
       const names=Object.fromEntries(cap.parts.map(p=>[p.id,p.inventory??p.id]))
       const describe=l=>{
         const a=cap.catalog.articles.find(x=>x.id===l.id)
-        return {...presentLine(l,canIssue),name:a?.name,inventory:names[l.part]??a?.number}
+        return {...presentLine(l,canIssue && (!miniKit(o)||o.packComplete)),packed:!!l.packed,failed:!!l.failed,name:a?.name,inventory:names[l.part]??a?.number}
       }
-      return {...o,alternativeNames:Object.fromEntries(alternatives.map(p=>[p,names[p]??p])),alternatives,conflict,mat,dueAt:o.status==='held'?o.clock.dueAt:null,
+      return {...o,packComplete:!!o.packComplete,alternativeNames:Object.fromEntries(alternatives.map(p=>[p,names[p]??p])),alternatives,conflict,mat,dueAt:o.status==='held'?o.clock.dueAt:null,
         missingFan:o.kit && !o.fan?1:0,lines:o.lines.map(describe)}
     }
     if (action==='list') return orders.map(o=>view(o))
@@ -130,6 +131,10 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     const catalog=links(db,day(interval(o)?.from??at))
     const {roles}=catalog
     const config=equipmentFor(o.model,catalog)
+    if(action==='issue') check(!orders.some(other=>other.ref!==ref && active(other) &&
+      other.lines.some(x=>x.packed && x.cleared<x.held && o.lines.some(l=>l.part===x.part))),
+      'Material ist in einem anderen Vorgang gebunden.','CONFLICT')
+    if(['cancel','move'].includes(action)) check(!o.lines.some(l=>l.packed),'Zuerst Packen korrigieren.','CONFLICT')
     if(c.fullSet) c.mats=components.find(r=>r.model===o.model && r.purpose==='mat')?.qty
     if (o.status==='held' && !['cancel','reject','confirm'].includes(action)) o.notices.push(...tick(o.clock,at))
     if (['plan','edit','confirm','own','verify','propose','replace','tick'].includes(action))
@@ -233,6 +238,9 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
       }
       check(text(c.reason) && !o.lines.some(l=>l.issued),'Storno erfordert Grund und einen Vorgang ohne Ausgabe.')
       o.status='cancelled'
+    } else if(['pack','finishPack','correct'].includes(action) ||
+      (action!=='tick' && miniKit(o) && (action==='issue'||o.lines.some(l=>l.packed)))) {
+      materialStep(db,journal,o,c,at,actor,orders,view(o))
     } else if (action!=='tick') handover(o,c,at,journal,actor,view(o).lines.some(l=>l.canIssue))
     if (['reserve','plan','edit','confirm','move','replace'].includes(action)) {
       if(o.slot) validateSlot(o.slot)

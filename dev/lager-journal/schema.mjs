@@ -38,7 +38,7 @@ define('assignment','on_day:d purpose:c article:i','on_day,purpose',['on_day>lin
 define('equipment','on_day:d model:c rev slot_id:c purpose:c article:i part:i','on_day,model,rev,slot_id',
   ['model,rev,purpose>component','on_day,purpose,article>assignment',part],['on_day,model,rev,part'])
 define('reservation','ref:i model:c rev start_ms end_ms enabled','ref',['ref>dis_orders','model,rev>product'],[],['end_ms>start_ms','enabled IN (0,1)'])
-define('line','ref:i part:i article:i idx held issued returned checked cleared issued_ms:n? returned_ms:n?','ref,part',
+define('line','ref:i part:i article:i idx held issued returned checked cleared issued_ms:n? returned_ms:n? packed_ms:n? packed_by:t? failed_ms:n? material_ms:n? material_actor:t? usage_id:t? release_seq:n?','ref,part',
   ['ref>reservation',part],['ref,idx'],['held>0','held>=issued','issued>=returned','returned>=checked','checked>=cleared','cleared>=0'])
 
 export function foreign(spec) {
@@ -78,9 +78,9 @@ export const insert=(table,row)=>'INSERT INTO '+table+' VALUES ('+row.map(()=>'?
 export function initLocal(db) {
   if(db.dialect==='innodb') return
   if(db.prepare("SELECT 1 FROM sqlite_schema WHERE name='lag_article'").get()) {
-    for(const table of ['lag_master','lag_movement']){
+    for(const table of ['lag_master','lag_movement','lag_line']){
       const names=db.prepare('PRAGMA table_info('+table+')').all().map(row=>row.name)
-      if(names.join()!==Object.keys(layout[table].fields).join()) throw Error('Lager zuerst offline für MS1 migrieren.')
+      if(names.join()!==Object.keys(layout[table].fields).join()) throw Error('Lager zuerst offline für MS1/MS2 migrieren.')
     }
     return
   }

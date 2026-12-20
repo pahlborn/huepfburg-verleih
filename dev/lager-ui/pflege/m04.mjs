@@ -9,6 +9,7 @@ const field=(key,label,value='',attrs='')=>`<label>${label}<input name="${key}" 
 const euro=n=>n==null?'':(n/100).toFixed(2).replace('.',',')
 const digits='inputmode="numeric"'
 const decimal='inputmode="decimal"'
+import {materialView} from './material.mjs'
 
 export function mountM04(root,{data,articleId,partId,scenario,select,back,legacy,done,message}){
   const articles=data.catalog.articles
@@ -80,6 +81,7 @@ export function mountM04(root,{data,articleId,partId,scenario,select,back,legacy
               <button type="button" class="receive">Einbuchen</button>
             </div>`}
           <button type="button" data-old>Weitere Bewegungen in der bisherigen Maske</button></section>
+          ${p?materialView(data,a.id,p.id):''}
           <section><h2>${icon('date')} Letzte Bewegungen</h2>
           ${moves.map(m=>`<div><b>${date(m.date)} · ${m.qty>0?'+':''}${m.qty} ${esc(a.unit)}</b>
             <p>${[m.reason,m.reference,m.note].filter(Boolean).map(esc).join(' · ')}</p></div>`).join('')||'<p>Noch keine Bewegung</p>'}</section></aside>`:''}

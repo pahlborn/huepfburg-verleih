@@ -10,6 +10,12 @@ export function orders(db) {
     check(r.model===o.model&&r.ref===o.ref&&!!r.enabled===active(o)&&interval(o).from===r.start_ms&&interval(o).to===r.end_ms,
       'Reservierungsstand prüfen.','STORAGE')
     o.lines=lines.filter(l=>l.ref===r.ref).map(l=>({id:l.article,part:l.part,unit:'Stück',held:l.held,
+      ...l.packed_ms!=null&&{packed:true},...l.failed_ms!=null&&{failed:true},
+      ...l.packed_ms!=null&&{packedAt:l.packed_ms,packedBy:l.packed_by},
+      ...l.failed_ms!=null&&{failedAt:l.failed_ms},
+      ...l.material_ms!=null&&{materialAt:l.material_ms,materialActor:l.material_actor},
+      ...l.release_seq!=null&&{releaseSeq:l.release_seq},
+      ...l.usage_id!=null&&{usageId:l.usage_id},
       issued:l.issued,returned:l.returned,checked:l.checked,cleared:l.cleared,
       ...l.issued_ms!=null&&{issuedAt:l.issued_ms},...l.returned_ms!=null&&{returnedAt:l.returned_ms}}))
     return o
@@ -28,8 +34,9 @@ export function storeOrder(db,{lines,...o}) {
     db.prepare('INSERT INTO dis_orders VALUES (?,?)').run(ref,JSON.stringify(o))
     db.prepare('INSERT INTO lag_reservation VALUES (?,?,?,?,?,?)').run(ref,...values)
   }
-  lines.forEach((l,i)=>db.prepare('INSERT INTO lag_line VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-    .run(ref,l.part,l.id,i,l.held,l.issued,l.returned,l.checked,l.cleared,l.issuedAt??null,l.returnedAt??null))
+  lines.forEach((l,i)=>db.prepare('INSERT INTO lag_line VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(ref,l.part,l.id,i,l.held,l.issued,l.returned,l.checked,l.cleared,l.issuedAt??null,l.returnedAt??null,
+      l.packedAt??null,l.packedBy??null,l.failedAt??null,l.materialAt??null,l.materialActor??null,l.usageId??null,l.releaseSeq??null))
 }
 
 function reservationCase(o) {

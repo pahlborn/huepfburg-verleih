@@ -3,7 +3,7 @@ import {layout,foreign,definitions} from '../lager-journal/schema.mjs'
 import {checkTriggers,verify22,verifyLayout22,schema} from './upgrade22.mjs'
 import {createHash} from 'node:crypto'
 
-const additions={lag_master:['barcode','manufacturer','article_note'],lag_movement:['document_ref','movement_note']}
+const additions={lag_line:['packed_ms','packed_by','failed_ms','material_ms','material_actor','usage_id','release_seq'],lag_master:['barcode','manufacturer','article_note'],lag_movement:['document_ref','movement_note']}
 const requireState=ok=>{if(!ok) throw Error('MS1: DEV-Datenbank, Schema oder Wartungszustand prüfen.')}
 function plan(columns) {
   const expected=structuredClone(layout)
@@ -43,7 +43,7 @@ export function migrateLocal(db) {
     }
     const {changes}=plan(columns)
     for(const [table,extra] of changes)
-      for(const field of extra) db.exec('ALTER TABLE '+table+' ADD COLUMN '+field+' TEXT')
+      for(const field of extra) db.exec('ALTER TABLE '+table+' ADD COLUMN '+field+' '+layout[table].fields[field].type)
     requireState(!db.prepare('PRAGMA foreign_key_check').get())
     db.exec('COMMIT')
     return changes.length
@@ -72,7 +72,7 @@ export async function migrateDev(c) {
     const {expected,changes}=plan(columns)
     await verifyLayout22(c,expected)
     for(const [table,extra] of changes)
-      await c.query('ALTER TABLE '+table+' '+extra.map(k=>'ADD COLUMN '+k+' TEXT NULL').join(', '))
+      await c.query('ALTER TABLE '+table+' '+extra.map(k=>'ADD COLUMN '+k+' '+layout[table].fields[k].type+' NULL').join(', '))
     await verify22(c)
     return changes.length
   } finally {await c.execute('SELECT RELEASE_LOCK(?)',[lock])}

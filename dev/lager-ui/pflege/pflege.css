@@ -135,6 +135,11 @@ body:has(.pflege-help[open]) {overflow:hidden}
 .m04 .end{justify-content:flex-end}
 .m04 p{margin:0;color:#52647f;font-size:14px}
 .m04 .amount{font-size:28px}
+.m04 .material dl{display:grid;gap:12px;margin:0}
+.m04 .material dl div{display:grid;gap:3px}
+.m04 .material dt{font-size:14px;color:var(--muted)}
+.m04 .material dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.m04 .material ol{padding-left:22px;display:grid;gap:10px;overflow-wrap:anywhere}
 .m04 [role=alert]{color:#a42618}
 .m04 [role=status]:not(:empty){background:#eaf9f2;color:#086346;padding:14px;margin-bottom:16px}
 .m04 :focus-visible{outline:3px solid #245bed;outline-offset:3px}
