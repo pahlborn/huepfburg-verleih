@@ -6,7 +6,7 @@ import {openJournal} from '../lager-journal/journal.mjs'
 import {capacity,assign,shortage,active,positive,text,interval,requireThat as check,day,overlap} from './capacity.mjs'
 import {appointment,provisional,handoverWarning} from './plan.mjs'
 import {newClock,tick,checkMove,validateSlot} from './time.mjs'
-import {handover,presentLine,miniKit,materialStep} from './handover.mjs'
+import {handover,presentLine,usesPackList,lastBatch,materialStep} from './handover.mjs'
 
 const grants=new Map(Object.entries({
   pack:'handover',finishPack:'handover',correct:'handover',reserve:'plan',plan:'plan',edit:'plan',confirm:'plan',move:'plan',delay:'plan',cancel:'plan',reject:'plan',tick:'plan',
@@ -78,7 +78,9 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
       const names=Object.fromEntries(cap.parts.map(p=>[p.id,p.inventory??p.id]))
       const describe=l=>{
         const a=cap.catalog.articles.find(x=>x.id===l.id)
-        return {...presentLine(l,canIssue && (!miniKit(o)||o.packComplete)),packed:!!l.packed,failed:!!l.failed,name:a?.name,inventory:names[l.part]??a?.number}
+        return {...presentLine(l,canIssue && (!usesPackList(o)||o.packComplete)),packed:!!l.packed,failed:!!l.failed,
+          ...l.returned>0 && l.packed && a?.mode==='bulk' && {lastStep:lastBatch(db,o,l)?.step},
+          name:a?.name,mode:a?.mode,inventory:a?.mode==='bulk'?a.number:names[l.part]??a?.number}
       }
       return {...o,packComplete:!!o.packComplete,alternativeNames:Object.fromEntries(alternatives.map(p=>[p,names[p]??p])),alternatives,conflict,mat,dueAt:o.status==='held'?o.clock.dueAt:null,
         missingFan:o.kit && !o.fan?1:0,lines:o.lines.map(describe)}
@@ -95,6 +97,7 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     function record(before,after,result) {
       db.prepare('INSERT INTO dis_log(ref,at,actor,request,before,after) VALUES (?,?,?,?,?,?)')
         .run(ref,at,actor,originalRequest,encode(before??null),encode(after))
+      if(result===undefined) result=view(after)
       db.prepare('INSERT INTO dis_keys VALUES (?,?,?,?)').run(key,actor,originalRequest,encode(result))
       return result
     }
@@ -135,7 +138,7 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     const catalog=links(db,day(interval(o)?.from??at))
     const {roles}=catalog
     const config=equipmentFor(o.model,catalog)
-    if(action==='issue') check(!orders.some(other=>other.ref!==ref && active(other) &&
+    if(action==='issue' && !usesPackList(o)) check(!orders.some(other=>other.ref!==ref && active(other) &&
       other.lines.some(x=>x.packed && x.cleared<x.held && o.lines.some(l=>l.part===x.part))),
       'Material ist in einem anderen Vorgang gebunden.','CONFLICT')
     if(['cancel','move'].includes(action)) check(!o.lines.some(l=>l.packed),'Zuerst Packen korrigieren.','CONFLICT')
@@ -244,8 +247,8 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
       check(text(c.reason) && !o.lines.some(l=>l.issued),'Storno erfordert Grund und einen Vorgang ohne Ausgabe.')
       o.status='cancelled'
     } else if(['pack','finishPack','correct'].includes(action) ||
-      (action!=='tick' && miniKit(o) && (action==='issue'||o.lines.some(l=>l.packed)))) {
-      materialStep(db,journal,o,c,at,actor,orders,view(o))
+      (action!=='tick' && usesPackList(o) && (action==='issue'||c.positionIds!==undefined||o.lines.some(l=>l.packed)))) {
+      materialStep(db,journal,o,c,at,actor,orders,view(o),catalog)
     } else if (action!=='tick') handover(o,c,at,journal,actor,view(o).lines.some(l=>l.canIssue))
     if (['reserve','plan','edit','confirm','move','replace'].includes(action)) {
       if(o.slot) validateSlot(o.slot)
@@ -255,7 +258,7 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     o.version++
     o.updatedAt=at
     storeOrder(db,o)
-    return record(previous,o,view(o))
+    return record(previous,o)
   }
   function execute(input,simulate,paid=false,windowed=false) {
     const c=JSON.parse(encode(input))

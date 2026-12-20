@@ -17,7 +17,7 @@ function commitments(db,at) {
     // continue blocking later requests. Never add them twice.
     if (at>=ready) {
       const open=lines.filter(l=>l.issued>l.cleared || l.packed&&!l.issued)
-        .map(({id,part,issued,cleared})=>({id,part,qty:issued?issued-cleared:1}))
+        .map(({id,part,issued,cleared,held})=>({id,part,qty:issued?issued-cleared:held}))
       if (open.length) bindings.push({ref,from:ready,to:null,items:open})
     }
   }
@@ -59,10 +59,11 @@ export function stock(db,input,rights,at,actor='local') {
 // Current custody is relational. Audit rows supply chronology only.
 function materialView(db,data) {
   const pieces=new Map()
-  for(const a of data.catalog.articles) if(a.mode==='single') {
+  for(const a of data.catalog.articles) {
     for(const p of data.scenario.stock[a.id]??[]) if(p.qty)
       pieces.set(p.id,{part:p.id,id:a.id,ref:null,positionId:null,location:'Lager',
-        state:'Im Lager',at:null,actor:null,history:[]})
+        state:'Im Lager',at:null,actor:null,history:[],
+        ...(a.mode==='bulk' && {balances:[],total:p.qty})})
   }
   const rank=new Map()
   for(const o of orders(db)) {
@@ -70,6 +71,12 @@ function materialView(db,data) {
     for(const l of o.lines) {
       const row=pieces.get(l.part)
       if(!row) continue
+      if(row.balances) {
+        row.balances.push({ref:o.ref,positionId:position(o,l),held:l.held,packed:!!l.packed,
+          outside:l.issued-l.returned,inspection:l.returned-l.checked,release:l.checked-l.cleared,
+          cleared:l.cleared,failed:!!l.failed,at:l.materialAt??null})
+        continue
+      }
       const state=l.cleared?'Freigegeben':l.failed?'Beanstandet':l.checked?'Geprüft':
         l.returned?'Zurückgegeben':l.issued?'Ausgegeben':o.packComplete?'Packliste abgeschlossen':
         l.packed?'Gepackt':'Eingeplant'
@@ -97,8 +104,23 @@ function materialView(db,data) {
         if(old?.[counter]===l[counter] && !!old?.failed===!!l.failed) continue
       } else if(!c.positionIds?.includes(position(saved,l)) &&
         c.action!=='finishPack' && c.step!=='finishPack') continue
-      row.history.push({ref:r.ref,action:c.action,at:r.at,actor:r.actor,reason:c.reason,step:c.step,passed:c.passed})
+      const field=counter??({issue:'issued',return:'returned',check:'checked',release:'cleared'})[c.step]
+      const qty=field?Math.abs(l[field]-old[field])||l.returned-l.checked:l.held
+      row.history.push({ref:r.ref,version:saved.version,positionId:position(saved,l),qty,
+        action:c.action,at:r.at,actor:r.actor,reason:c.reason,step:c.step,passed:c.passed})
     }
+  }
+  for(const row of pieces.values()) {
+    if(!row.balances)continue
+    const sum=key=>row.balances.reduce((n,x)=>n+x[key],0)
+    const outside=sum('outside'),back=sum('inspection')+sum('release')
+    row.location=[['Lager',row.total-outside-back],['Beim Kunden',outside],['Rücknahme',back]]
+      .filter(([,n])=>n).map(([label,n])=>n+' × '+label).join(' · ')
+    row.state=row.balances.some(x=>x.failed)?'Beanstandet':sum('inspection')?'Zurückgegeben':
+      back?'Geprüft':outside?'Ausgegeben':row.balances.some(x=>x.packed&&!x.cleared)?'Gepackt':
+      sum('cleared')?'Freigegeben':row.balances.length?'Eingeplant':'Im Lager'
+    const latest=row.history.at(-1)
+    if(latest) Object.assign(row,{at:latest.at,actor:latest.actor})
   }
   return [...pieces.values()]
 }

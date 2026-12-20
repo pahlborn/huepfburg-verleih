@@ -1,3 +1,4 @@
+import {packOrder} from './pack-order.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
@@ -183,25 +184,29 @@ test('B03-A-01 · MySQL, freie Nummern, fehlender und gemeinsam knapper Windmess
   }
   await step('confirm')
   at=slot.start
-  await step('issue',{all:true})
+  const packed=await packOrder(c=>a.run(c),ref)
+  version=packed.version
+  const {positionIds}=packed
+  await step('issue',{positionIds})
   assert.equal((await read()).summary[ids.wind].total,1)
   assert.equal((await read()).summary[ids.wind].free,0)
-  await step('return',{items:[{part:parts.mat,qty:2}]})
+  await step('return',{positionIds:[JSON.stringify([ref,parts.mat])],qty:2})
   assert.equal((await rows()).find(r=>String(r.part)===parts.mat).returned,2)
-  await step('return',{all:true})
+  await step('return',{positionIds})
   const setState=async state=>{
     events.push({kind:'state',articleId:ids.wind,part:parts.wind,date:'2027-06-10',id:crypto.randomUUID(),state,reason:'Test'})
     await write()
   }
   await setState('defect')
-  const attempt=()=>a.run({action:'check',key:'blocked',ref,version,all:true,reason:'Test'})
+  const inspection={positionIds,clean:true,dry:true,passed:true,reason:'Kontrolle'}
+  const attempt=()=>a.run({action:'check',key:'blocked',ref,version,...inspection})
   assert.equal((await attempt()).ok,false)
   await setState('ready')
   assert.equal((await attempt()).ok,false)
   events.push({kind:'inspect',articleId:ids.wind,part:parts.wind,date:'2027-06-10',id:crypto.randomUUID(),result:'pass'})
   await write()
-  await step('check',{all:true,reason:'Kontrolle'})
-  await step('release',{all:true})
+  await step('check',inspection)
+  await step('release',{positionIds})
   assert.ok((await rows()).every(r=>r.held===r.cleared))
   at=slot.ready+1
   const after=await b.stock({action:'read',scenario:{asOf:'2027-06-10',from:at,to:at+60000}})
