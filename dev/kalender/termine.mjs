@@ -1,8 +1,9 @@
+import {request} from './http.mjs'
 import {esc,models,stamp,dayOf,shift} from './common.mjs'
 import {instant,local} from '../lager/berlin.mjs'
 import {siteConfig} from '../../lib/site-config.ts'
 
-const field=(key,label,value)=>`<label>${label}<input required type="datetime-local" name="${key}" value="${esc(value)}"></label>`
+const field=(key,label,value,required=true)=>`<label>${label}<input ${required?'required':''} type="datetime-local" name="${key}" value="${esc(value)}"></label>`
 const actions=(label,preview=false)=>`<div class="actions">
   <button type="button" data-cancel>Abbrechen</button>
   ${preview?'<button type="button" data-preview>Vorschau</button>':''}
@@ -58,10 +59,11 @@ export function schedule(order,api,assessment){
   const {date,delivery}=wish
   const outward=delivery?'Lieferung':'Selbstabholung'
   const inward=delivery?'Abholung beim Kunden':'Rückgabe am Lager'
-  const entry=(id,label)=>field(id,label,slot?local(slot[id]):'')
+  const optional=!assessment&&!wish.party
+  const entry=(id,label)=>field(id,label,slot?.[id]!=null?local(slot[id]):'',id!=='party'||!optional)
   function command(f){
     const plan={delivery,collection:delivery}
-    for(const [key] of times)plan[key]=instant(f[key].value)
+    for(const [key] of times)plan[key]=key==='party'&&optional&&!f[key].value?null:instant(f[key].value)
     const reason=f.reason.value.trim()
     if(!reason)throw Error('Bitte die Absprache zum Termin eintragen.')
     const cmd={ref,version,slot:plan,reason,...(assessment?assessment.command(f):{action:'plan'})}
@@ -76,6 +78,8 @@ export function schedule(order,api,assessment){
     <h3>Zeitplan · Berliner Ortszeit</h3>
     <p class="muted">${delivery?'Trage für beide Fahrten den Beginn des zweistündigen Zeitfensters ein.':'Trage für beide Übergaben die genauen Uhrzeiten ein.'}
       Plane die Zeit für Rücktransport, Reinigung, Trocknung und Kontrolle ein.</p>
+    <div data-offers class="actions"></div>
+    ${optional?'<p>Feierbeginn offen lassen, wenn keine Uhrzeit vereinbart ist.</p>':''}
     <div class="fields">
       ${entry('pack','Packbeginn')}
       ${entry('start',outward+(delivery?' ab':''))}
@@ -133,6 +137,29 @@ export function schedule(order,api,assessment){
   }
   form.oninput=refresh
   refresh()
+  if(document.querySelector('[data-times]')){
+    const offers=form.querySelector('[data-offers]')
+    request('/api/zeiten').then(r=>r.json()).then(({times})=>{
+      for(const [key,day,label,options] of [
+        ['start',startDate(wish),outward,delivery?times.delivery:times.pickup],
+        ['end',wish.endDate,inward,delivery?times.collection:times.back]
+      ]){
+        if(!options.length)continue
+        const select=document.createElement('select')
+        select.add(new Option('Vermieterfenster übernehmen …',''))
+        for(const t of options)select.add(new Option(period(instant(day+'T'+t),delivery),day+'T'+t))
+        const wrapper=document.createElement('label')
+        wrapper.append(label,select)
+        offers.append(wrapper)
+        select.onchange=()=>{
+          if(!select.value)return
+          f[key].value=select.value
+          select.value=''
+          f[key].dispatchEvent(new Event('input',{bubbles:true}))
+        }
+      }
+    }).catch(()=>{offers.textContent='Vermieterfenster nicht verfügbar. Zeiten bitte manuell abstimmen.'})
+  }
   form.querySelector('[data-preview]').onclick=async()=>{
     if(!form.reportValidity())return
     clearPreview()
@@ -152,7 +179,7 @@ export function booking(model,day,api,order=null){
   if(!api.rights.includes('plan'))return api.error('Du hast nur Lesezugriff.')
   const ref=order?.ref??newRef('TEL')
   const original=order?.slot
-  const initial=original?dayOf(original.party):day
+  const initial=original?(original.party===null?original.partyDate:dayOf(original.party)):day
   const command=f=>{
     const slot={delivery:f.delivery.checked,collection:f.collection.checked}
     for(const [key] of times)slot[key]=instant(f[key].value)
@@ -162,7 +189,7 @@ export function booking(model,day,api,order=null){
     return cmd
   }
   const form=bind(api,original?'Umbuchen':'Telefonanfrage',`
-    ${original?`<p><b>${esc(models[model])} · ${esc(ref)}</b><br>Bisheriger Feierbeginn · ${esc(stamp(original.party))}</p>`:
+    ${original?`<p><b>${esc(models[model])} · ${esc(ref)}</b><br>Bisheriger Feierbeginn · ${(original.party===null?'offen':esc(stamp(original.party)))}</p>`:
       '<p class="muted">Nur die Burg vormerken. Das Zubehör kann offenbleiben.</p>'}
     <div class="fields">
       ${original?'':`<label>Burg<select name="model">${Object.entries(models).map(([id,name])=>
@@ -173,7 +200,7 @@ export function booking(model,day,api,order=null){
     </div>
     <p data-window class="notice"></p>
     <details><summary>Zeiten anpassen · Berlin</summary>
-      <div class="fields">${times.map(([key,label,time])=>field(key,label,original?local(original[key]):initial+'T'+time)).join('')}</div>
+      <div class="fields">${times.map(([key,label,time])=>field(key,label,original?(original[key]===null?'':local(original[key])):initial+'T'+time)).join('')}</div>
     </details>
     ${weekendFields}
     ${original?'<label class="option-row"><input type="checkbox" name="logistics" required>Personal und Transport für den neuen Termin geprüft</label>':
