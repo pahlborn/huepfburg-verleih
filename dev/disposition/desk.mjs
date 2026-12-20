@@ -4,7 +4,7 @@ import {confirmPaid,bindOrder,releaseOrder} from './binding.mjs'
 import {inquiries,inquiryView} from './inquiries.mjs'
 import {createHash} from 'node:crypto'
 import {ledger} from './ledger.mjs'
-import {submit,entryClock,lastBookable} from './channel.mjs'
+import * as channel from './channel.mjs'
 import {midnight} from '../lager/berlin.mjs'
 import {onlineCommand,models} from './booking.mjs'
 import {stock} from './stock.mjs'
@@ -13,6 +13,7 @@ import {setTimeout as wait} from 'node:timers/promises'
 import {openDispatch} from './service.mjs'
 import {requireThat as check,overlap,interval,active,day} from './capacity.mjs'
 
+const {submit,entryClock,lastBookable}=channel
 const revision='R02'
 function decorate(o) {
   return {...o,source:o.source??'phone',alternatives:o.alternatives??[],
@@ -59,6 +60,10 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
 
   function present(o) {
     const order=decorate(o)
+    if(!db.persistent && order.source==='online' && rights.includes('plan')){
+      const row=db.prepare('SELECT body FROM booking_objects WHERE object_key=?').get('dev/mandate/'+order.ref)
+      if(row)order.testPhase=JSON.parse(row.body).phase
+    }
     if(order.source==='inquiry' && !rights.includes('plan') && order.safety)
       order.safety={surface:order.surface,verified:order.safety.verified}
     return order
@@ -67,10 +72,22 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
   async function handle(c) {
     check(rights.includes('read'),'Keine Berechtigung.','DENIED')
     const {action,from,to}=c
+    if(['pack','finishPack','issue'].includes(action))
+      check(rights.includes('handover'),'Keine Berechtigung.','DENIED')
+    if(!db.persistent && channel.localBooking){
+      const local=channel.localBooking(db,dispatch,project,c,rights,actor,at)
+      if(local)return local.order?{order:present(local.order)}:local
+    }
     if(action==='read' && c.view==='reservation') {
       check(rights.includes('plan') && rights.includes('stock'),'Keine Berechtigung.','DENIED')
       const order=decorate(dispatch.run({action:'read',ref:c.ref}))
       return {version:order.version,reservation:reservationDetail(db,order)}
+    }
+    if(action==='read' && !db.persistent && channel.bookingPending){
+      const order=present(dispatch.run(c))
+      if(order.source==='online' && order.status==='booked' && order.packComplete!=null && channel.bookingPending(db,order))
+        order.bookingPending=true
+      return {order}
     }
     if(action==='availability') {
       const model=models.get(c.slug)

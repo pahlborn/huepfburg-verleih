@@ -29,7 +29,7 @@ function claim(db,order,projection) {
   check(data.version===2 && Array.isArray(data.entries),'Belegungen prüfen.','STORAGE')
   const entries=data.entries.filter(h=>h.reference!==reference)
   if(['held','booked'].includes(projection.status)) {
-    const date=projection.slot?day(projection.slot.party):s.date
+    const date=projection.slot?.party!=null?day(projection.slot.party):s.date
     const endDate=projection.slot?day(projection.slot.end):s.endDate
     check(!entries.some(h=>h.date<=endDate && h.endDate>=date),'Termin belegt.','CONFLICT')
     entries.push({reference,date,endDate})
@@ -91,9 +91,12 @@ export function syncOrder(db,ref,projection,action) {
     check(order.status!=='ausstehend' && !order.releasePending && !order.review?.release &&
       !order.paymentIssue && (!order.checkoutStartedAt || order.paymentDone===true) &&
       (order.paymentMethod!=='direct' || order.paymentDone===true),'Vorgang zuerst abgleichen.','CONFLICT')
+    if(['pack','finishPack','issue'].includes(action))
+      check(order.status==='gebucht' && !order.dispatchEffects?.length && !order.devInvitation,
+        'Kalender und beide Bestätigungen zuerst abgleichen.','CONFLICT')
     const {slot,bom,status}=projection
     if(slot) check(slot.delivery===(order.s.fulfilment==='delivery') && !!slot.collection===slot.delivery &&
-      Date.parse(day(slot.end))-Date.parse(day(slot.party))===Date.parse(order.s.endDate)-Date.parse(order.s.date),
+      Date.parse(day(slot.end))-Date.parse(slot.party===null?slot.partyDate:day(slot.party))===Date.parse(order.s.endDate)-Date.parse(order.s.date),
       'Leistungsänderung erfordert Preisprüfung.','CONFLICT')
     if(bom) check(bom.offers.includes('S1')===order.s.extras.includes('safety-set-1') &&
       bom.offers.includes('noise')===order.s.extras.includes('schallschutz'),'Zubehöränderung erfordert Preisprüfung.','CONFLICT')

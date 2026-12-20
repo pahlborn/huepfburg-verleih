@@ -98,7 +98,7 @@ function agenda(day,orders,blocks){
     const put=(at,to,what)=>add(at,to,what,caption(o)+' · '+names[o.status],action(o,'Öffnen'))
     if(s.pack<s.start) put(s.pack,s.start,'Vorbereitung')
     put(s.start,s.delivery?s.start+7200000:null,s.delivery?'Lieferung':'Selbstabholung')
-    put(s.party,null,'Beginn der Feier')
+    if(s.party!=null)put(s.party,null,'Beginn der Feier')
     put(s.end,s.collection?windowEnd(s):null,s.collection?'Abholung beim Kunden':'Rückgabe')
     if(s.ready>windowEnd(s)) put(windowEnd(s),s.ready,'Puffer · Nachbereitung')
   }
