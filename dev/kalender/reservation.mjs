@@ -1,5 +1,5 @@
 import {siteConfig} from '../../lib/site-config.ts'
-import {esc,stamp,dayOf,clock,shift,models} from './common.mjs'
+import {dateField,esc,stamp,dayOf,clock,shift,models} from './common.mjs'
 import {wishInfo} from './termine.mjs'
 
 const value=x=>x?esc(x):'<span class="m03-empty">Nicht angegeben</span>'
@@ -62,8 +62,8 @@ export function reservationView(r,fromOpen) {
   </div></section>`
   const planRow=([key,label,day,editable])=>`<div class="m03-plan-row">
     <div><strong>${label}</strong>${key==='pack'?`<small class="m03-internal" data-r02-pack-hint>Intern${windowBoundary('pickup',1)?' · bis '+esc(windowBoundary('pickup',1))+' Uhr':''}</small>`:key==='ready'?`<small class="m03-internal" data-r02-ready-hint>Intern${windowBoundary('back',2)?' · ab '+esc(windowBoundary('back',2))+' Uhr':''}</small>`:''}</div>
-    ${editable?`<label class="m03-plan-field"><span>Datum</span><input type="date" name="${key}Date" aria-label="${label} Datum" value="${esc(day)}" ${readOnly?'disabled':''}></label>`:
-      `<label class="m03-plan-field m03-fixed-date"><span>Datum</span><input type="date" aria-label="${label} Datum" value="${esc(day)}" readonly></label>`}
+    <div class="m03-plan-field ${editable?'':'m03-fixed-date'}"><span>Datum</span>
+      ${dateField(day,label+' Datum',{name:editable?key+'Date':null,disabled:editable&&readOnly})}</div>
     <span class="m03-plan-window"><small>Zeitfenster</small>${key==='start'?windowSelect('pickup','Zeitfenster '+outbound):key==='end'?windowSelect('back','Zeitfenster '+inbound):'—'}</span>
     <label class="m03-plan-field m03-time-field"><span>Optional</span><input type="time" name="${key}" aria-label="${label} Uhrzeit (optional)" value="${esc(timeFor(key))}" ${readOnly?'disabled':''}></label>
   </div>`

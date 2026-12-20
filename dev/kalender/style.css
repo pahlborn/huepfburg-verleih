@@ -216,3 +216,13 @@ dialog>.m03 {margin-top:0}
   .m03-time-field span {position:absolute;top:-8px;left:8px}
   .m03-material-list {display:grid;grid-template-columns:1fr}
 }
+
+/* Locale-independent display for the schedule and reservation dates. */
+.de-date {position:relative;min-width:0}
+.jump .de-date {width:160px}
+.de-date input[data-german-date] {width:100%;font-variant-numeric:tabular-nums}
+.de-date.with-picker input[data-german-date] {padding-right:36px}
+.de-date input[type=date] {position:absolute;inset:0;opacity:0;pointer-events:none;width:100%}
+.de-date button[data-picker] {position:absolute;right:1px;top:1px;bottom:1px;min-width:34px;min-height:0;
+  display:grid;place-items:center;padding:0;background:transparent;color:inherit;border:0}
+.de-date button[data-picker]:hover {background:#e2f2ef}

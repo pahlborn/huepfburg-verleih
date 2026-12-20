@@ -1,3 +1,4 @@
+import {midnight} from '../lager/berlin.mjs'
 import {orders as loadOrders,storeOrder} from './reservations.mjs'
 import {links} from '../lager-journal/links.mjs'
 import {DatabaseSync} from 'node:sqlite'
@@ -37,6 +38,36 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     CREATE TABLE IF NOT EXISTS dis_log(seq INTEGER PRIMARY KEY,ref TEXT,at INTEGER,actor TEXT,request TEXT,before TEXT,after TEXT);
     CREATE TABLE IF NOT EXISTS dis_blocks(ref TEXT PRIMARY KEY,body TEXT NOT NULL);
 `)
+  function equipmentFor(model,catalog) {
+    const devices=catalog.equipment.filter(g=>g.model===model)
+    return {...Object.fromEntries(devices.map(g=>[g.slot_id,g.part])),
+      alternatives:devices.filter(g=>g.slot_id==='spare').map(g=>g.part)}
+  }
+
+  // Only test actual fan commitments, splitting at dated catalogue changes.
+  // A spare still needs explicit approval and is never an automatic substitute.
+  function sharedFans(orders,from,to,at,models){
+    const claims=new Map()
+    for(const o of orders){
+      if(!active(o)||!o.fan)continue
+      const span=interval(o)
+      const start=Math.max(from,span.from),end=Math.min(to,span.to)
+      if(start>=end)continue
+      const cuts=[start,...journal.changeDates(day(start),day(end-1)).map(midnight),end]
+      for(let i=1;i<cuts.length;i++){
+        const hold={from:cuts[i-1],to:cuts[i]}
+        const catalog=links(db,day(hold.from))
+        for(const model of models){
+          if(model===o.model||equipmentFor(model,catalog).fan!==o.fan)continue
+          const cap=capacity(journal,orders,{model,hold},at)
+          if(cap.free(catalog.roles.fan,o.fan)>0)continue
+          if(!claims.has(o.ref))claims.set(o.ref,[])
+          claims.get(o.ref).push({...hold,model})
+        }
+      }
+    }
+    return claims
+  }
   function process(c,at,paid,windowed) {
     const originalRequest=encode(c)
     const {action,ref,key}=c
@@ -56,11 +87,6 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     const rows=table=>db.prepare('SELECT body FROM '+table+' ORDER BY ref').all().map(row=>JSON.parse(row.body))
     const orders=loadOrders(db),blocks=rows('dis_blocks')
     const {components}=links(db,day(at))
-    function equipmentFor(model,catalog) {
-      const devices=catalog.equipment.filter(g=>g.model===model)
-      return {...Object.fromEntries(devices.map(g=>[g.slot_id,g.part])),
-        alternatives:devices.filter(g=>g.slot_id==='spare').map(g=>g.part)}
-    }
     const getCap=o=>capacity(journal,orders,o,at)
     function view(o,warn=true) {
       const cap=getCap(o)
@@ -278,5 +304,5 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
       throw error
     }
   }
-  return {planWindows:c=>execute(c,false,false,true),confirmPaid:c=>execute(c,false,true),run:c=>execute(c,false),preview:c=>execute(c,true),close:()=>db.close()}
+  return {sharedFans,planWindows:c=>execute(c,false,false,true),confirmPaid:c=>execute(c,false,true),run:c=>execute(c,false),preview:c=>execute(c,true),close:()=>db.close()}
 }

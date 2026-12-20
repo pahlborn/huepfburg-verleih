@@ -291,9 +291,10 @@ async function openReservation(note=''){
     f.onsubmit=e=>e.preventDefault()
     f.oninput=()=>{result.textContent='';dialog.querySelector('#feedback').textContent=''}
     f.querySelector('[data-r02-reject]').onclick=()=>act('reject')
-    f.querySelector('[data-r02-release]').onclick=()=>{result.textContent='';save(command())}
+    const validDates=()=>[...f.querySelectorAll('[data-german-date]')].every(input=>input.reportValidity())
+    f.querySelector('[data-r02-release]').onclick=()=>{if(validDates()){result.textContent='';save(command())}}
     f.querySelector('[data-r02-preview]').onclick=async()=>{
-      if(busy)return
+      if(busy||!validDates())return
       busy=true
       dialog.inert=true
       result.textContent=''
@@ -503,3 +504,32 @@ const saved=sessionStorage.getItem(pendingKey)
 day=/^\d{4}-\d{2}-\d{2}$/.test(params.get('day'))?params.get('day'):null
 if(saved)uncertain(JSON.parse(saved))
 else load(day,params.get('ref'),'',params.get('inquiry'),params.get('view')==='reservation')
+
+// Round-trip through the native date parser to reject e.g. 31.06. without
+// a timezone conversion or retaining the last valid value for submission.
+document.addEventListener('input',({target})=>{
+  const field=target.closest('.de-date')
+  if(!field)return
+  const text=field.querySelector('[data-german-date]')
+  const iso=field.querySelector('[type=date]')
+  if(!iso)return
+  if(target===text){
+    const match=/^(\d{2})\.(\d{2})\.(\d{4})$/.exec(text.value)
+    iso.value=match?match[3]+'-'+match[2]+'-'+match[1]:''
+  }else if(target===iso)text.value=iso.value.split('-').reverse().join('.')
+  text.setCustomValidity(iso.value?'':'Bitte ein gültiges Datum als TT.MM.JJJJ eingeben.')
+})
+function jumpDate(target){
+  if(!target.matches('[data-german-date]'))return
+  const jump=target.parentElement.querySelector('[data-jump]')
+  if(jump&&target.reportValidity()&&jump.value!==day)select(jump.value)
+}
+main.addEventListener('change',e=>jumpDate(e.target))
+main.addEventListener('keydown',e=>{if(e.key==='Enter')jumpDate(e.target)})
+document.addEventListener('click',e=>{
+  const button=e.target.closest('[data-picker]')
+  if(!button)return
+  const iso=button.parentElement.querySelector('[type=date]')
+  if(iso.showPicker)iso.showPicker()
+  else iso.click()
+})

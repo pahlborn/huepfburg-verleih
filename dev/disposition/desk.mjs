@@ -106,7 +106,11 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
       // Day rental. The final request still checks exact times and all material.
       const last=lastBookable(at),spans=[],winter=[],days=[]
       const catalog=links(db,day(at))
-      for(const o of loadOrders(db)) {
+      const orders=loadOrders(db)
+      const end=midnight(new Date(Date.parse(last)+86400000).toISOString().slice(0,10))
+      const fans=dispatch.sharedFans(orders,midnight(day(at)),end,at,[model])
+      for(const o of orders) {
+        if(fans.has(o.ref))spans.push(...fans.get(o.ref))
         if(!active(o))continue
         const {from,to}=interval(o)
         const extended=overdue(o,at,catalog)?.blocked.includes(model)
@@ -133,7 +137,9 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
       // Separate outstanding appointments from the week without reading the list twice.
       const orders=[],outsidePending=[]
       const catalog=links(db,day(at))
-      for(const o of dispatch.run({action:'list'})) {
+      const list=dispatch.run({action:'list'})
+      const fans=dispatch.sharedFans(list,from,to,at,[...models.values()])
+      for(const o of list) {
         const span=interval(o)
         const claim=overdue(o,at,catalog)
         if(overlap(span.from,span.to,from,to)||claim&&span.to<=from)
@@ -142,7 +148,7 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
       }
       const blocks=db.prepare('SELECT body FROM dis_blocks ORDER BY ref').all()
         .map(row=>JSON.parse(row.body)).filter(b=>overlap(b.from,b.to,from,to))
-      return {orders,blocks,outsidePending}
+      return {orders,blocks,outsidePending,...fans.size&&{sharedFans:Object.fromEntries(fans)}}
     }
     if(['inquiry','inquiries','declineInquiry','convertInquiry'].includes(action)) {
       const result=inquiries(db,dispatch,project,c,rights,actor,at)
