@@ -7,7 +7,7 @@ const names={booked:'Gebucht',held:'Vorgemerkt',cancelled:'Storniert',rejected:'
 const short=d=>d.slice(8)+'.'+d.slice(5,7)+'.'
 const full=d=>short(d)+d.slice(0,4)
 const inDay=(from,to,d)=>dayOf(from)<=d && dayOf(Math.max(from,to-1))>=d
-const windowEnd=s=>s.end+(s.collection?7200000:0)
+const windowEnd=s=>s.end+(s.collection&&!s.plan?7200000:0)
 const rentalEnd=s=>windowEnd(s)+(s.collection?0:1)
 const interval=(from,to)=>dayOf(from)===dayOf(to)?clock(from)+'–'+clock(to):stamp(from)+' – '+stamp(to)
 const blockName=b=>b.type==='full'?'Vollsperre':'Übergabesperre'

@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {execFileSync} from 'node:child_process'
+import {defaultHours} from '../disposition/test-effects.mjs'
 import {regularTimes} from './offers.mjs'
 import {customer} from './customer.mjs'
 import {connect} from './service.mjs'
@@ -35,6 +36,15 @@ const html=`<!doctype html><html lang="de"><head><meta charset="utf-8">
 <dialog aria-labelledby="heading"></dialog><script>${role==='owner'?bundle('test-booking.mjs'):''}</script><script>${bundle('app.mjs')}</script></body></html>`
 const service=await connect(file,role)
 const offers=regularTimes(file)
+if(role==='owner'&&process.env.HB_DEV_REVIEW_RESULT){
+  const {mandateGateway,simulatedProvider}=await import('../disposition/test-provider.mjs')
+  const outcome=process.env.HB_DEV_REVIEW_RESULT
+  const gateway=mandateGateway(service.submit,{status:job=>{
+    if(outcome==='error')throw Error('DEV')
+    return simulatedProvider(job,outcome,process.env.HB_DEV_CARD_UNTIL).status(job)
+  }})
+  await gateway.reviewDue()
+}
 const storefront=withCustomer?await customer(service,offers,file==='innodb'):null
 const server=createServer(async(req,res)=>{
   function reply(status,body,type='application/json'){
@@ -63,11 +73,13 @@ const server=createServer(async(req,res)=>{
     }
     const input=JSON.parse(body)
     if(settings)return reply(200,offers.save(input))
-    if(['customerInvitation','localMandateResult'].includes(input.action))return reply(403,{ok:false,code:'DENIED'})
+    if(['customerInvitation','localMandateResult','mandateJob','bindSetup','paymentOwner','claimReviews','reviewQueue','reviewResult','deliveryJob','deliveryAccepted'].includes(input.action))return reply(403,{ok:false,code:'DENIED'})
     delete input.offer
     if(path==='/api/dispo'&&withCustomer){
-      const expiresAt=Date.parse(process.env.HB_DEV_INVITE_UNTIL||'')||null
-      const submit=({windows,version})=>service.submit(false,{...input,offer:{windows,version,expiresAt}})
+      const hours=Number(process.env.HB_DEV_INVITE_HOURS??defaultHours)
+      if(!Number.isSafeInteger(hours)||hours<1||!Number.isSafeInteger(hours*3600000))return reply(409,{ok:false,code:'INVALID'})
+      const submit=({windows,version,times})=>service.submit(false,{...input,offer:{windows,version,times,hours,enabled:!!process.env.HB_DEV_MANDATE_RESULT,
+        sendResult:process.env.HB_DEV_INVITE_SEND??'accepted'}})
       if(input.action==='releaseReservation'){
         const result=await offers.withLock(submit)
         return reply(result.ok?200:409,result)
@@ -84,13 +96,17 @@ const server=createServer(async(req,res)=>{
       }
       if(['confirm','devInvite','reject'].includes(input.action)){
         const {windows}=offers.read()
-        if(expiresAt||windows.pickup.length||windows.back.length)input.offer={expiresAt}
+        if(windows.pickup.length||windows.back.length||process.env.HB_DEV_MANDATE_RESULT)input.offer={hours}
       }
     }
     const result=await service.submit(path==='/api/lager',input)
-    if(withCustomer&&result.ok&&['calendar','read','plan'].includes(input.action)){
+    if((withCustomer||process.env.HB_DEV_REVIEW_RESULT)&&result.ok&&['calendar','read','plan'].includes(input.action)){
       const {windows}=offers.read()
-      result.windowMode=!!(process.env.HB_DEV_INVITE_UNTIL||windows.pickup.length||windows.back.length)
+      if(role==='owner'&&input.action!=='plan'&&!input.view){
+        const {tasks}=await service.submit(false,{action:'reviewQueue'})
+        for(const order of result.orders??[result.order])if(order&&tasks?.includes(order.ref))order.reviewTask=true
+      }
+      result.windowMode=!!(process.env.HB_DEV_MANDATE_RESULT||windows.pickup.length||windows.back.length)
     }
     reply(result.ok===false?409:200,result)
   }catch(e){

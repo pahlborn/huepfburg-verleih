@@ -28,7 +28,14 @@ export function windowSlot(wish,p,windows,agreed){
   const pack=at(p.packDate,'pack')??midnight(p.packDate)
   const ready=at(p.readyDate,'ready')??midnight(next)
   check(p.packDate<=requestedStart(wish)&&p.readyDate>=wish.endDate,'Packdatum und Einsatzbereitschaft prüfen.')
-  const slot={pack,start,party,end,ready,delivery:false}
+  const delivery=wish.delivery
+  const slot={pack,start,party,end,ready,delivery,collection:delivery}
+  if(delivery){
+    check(pickupTo-start===7200000&&end-backFrom===7200000,'Zweistündige Lieferfenster prüfen.')
+    check(party===null||party<backFrom,'Feierbeginn vor der Rückholung eintragen.')
+    appointment(wish,{...slot,end:backFrom},agreed)
+    return {...slot,plan:p,pickupTo,backFrom}
+  }
   // Check wishes against the selected times, never mistake a bound for an agreement.
   appointment(wish,{...slot,start:pickupExact??start,end:backExact??end},agreed)
   check(agreed===true||(!wish.start||wish.start===p.start)&&(!wish.end||wish.end===p.end),

@@ -419,7 +419,7 @@ test('MS2-2B / PK-10 / SM-M00 · Sofortzahlung und bereits bestätigte Buchung b
 const windows={pickup:['09:00-11:00'],back:['18:00-20:00']}
 async function releaseFixture(t){
   const f=setup(t),o=await f.book()
-  const offer={windows,version:1,expiresAt}
+  const offer={windows,version:1,hours:2}
   const {reservation}=await success(f.desk,{action:'read',view:'reservation',ref:o.ref,offer})
   const plan={pickup:windows.pickup[0],back:windows.back[0],packDate:o.wish.date,readyDate:o.wish.endDate,
     pack:'',start:'',party:'',end:'',ready:''}
@@ -435,7 +435,7 @@ test('R02 · Freigabe prüft Angebot, Zeit, Preis, Sperren und alte Wege erneut'
   await rejectUnchanged(f,{...cmd,offer:{...cmd.offer,version:2}},f.desk,'VERSION')
   for(const plan of [{start:'08:59'},{ready:'19:59'},{pack:'09:01'},{end:'20:01'},{back:'17:00-18:00'}])
     await rejectUnchanged(f,{...cmd,plan:{...cmd.plan,...plan}})
-  f.time(expiresAt)
+  f.time(o.dueAt)
   await rejectUnchanged(f,cmd)
   f.time(received)
   f.changeFixture(f.objectKey(o.ref),b=>b.price.lines[0].cents++)
@@ -477,6 +477,20 @@ async function customerFixture(t){
   return {f,order,customer,setup,complete}
 }
 
+import {mandateGateway,simulatedProvider} from '../dev/disposition/test-provider.mjs'
+import {deadline} from '../dev/disposition/test-effects.mjs'
+
+async function bind(f,ref){
+  const job=(await success(f.desk,{action:'mandateJob',ref})).job
+  const provider=simulatedProvider(job,'valid','2027-07-31',()=>job.startedAt)
+  const gateway=mandateGateway((_,c)=>f.desk.run(c),provider)
+  const binding=await gateway.start(ref)
+  const result=await provider.status({...job,binding})
+  const event={action:'localMandateResult',step:'complete',ref,trigger:'background',
+    setupId:job.setupId,invitationId:job.invitationId,provider:result}
+  return {event,gateway,binding}
+}
+
 test('R02 · Zustimmung vom Kunden, eine Annahme mit offenem Saldo bei wiederholtem Ergebnis',async t=>{
   const {f,order,customer,setup,complete}=await customerFixture(t)
   const {ref}=order
@@ -486,12 +500,14 @@ test('R02 · Zustimmung vom Kunden, eine Annahme mit offenem Saldo bei wiederhol
   await rejectUnchanged(f,complete)
   await rejectUnchanged(f,consentCommand(order,f.mandate(ref).invitation))
   assert.equal((await success(f.desk,setup)).view.phase,'open')
-  const open=f.snapshot()
+  await rejectUnchanged(f,complete)
+  const {event}=await bind(f,ref)
+  await rejectUnchanged(f,complete)
   await success(f.desk,setup)
-  for(const provider of [{status:'open'},{status:'valid'},{status:'valid',until:'2027-06-09'}]){
-    assert.equal((await success(f.desk,{...complete,provider})).view.phase,'open')
+  for(const provider of [{status:'open'},{status:'valid'},{status:'valid',until:'2027-04-30'}]){
+    assert.equal((await success(f.desk,{...event,provider:{...event.provider,until:null,...provider}})).view.phase,'open')
   }
-  assert.deepEqual(f.snapshot(),open)
+  assert.equal(f.booking(ref).status,'reserviert')
   await rejectUnchanged(f,acceptCommand(order,f.mandate(ref).invitation))
   const {consent}=f.mandate(ref)
   assert.equal(consent.ref,ref)
@@ -499,7 +515,7 @@ test('R02 · Zustimmung vom Kunden, eine Annahme mit offenem Saldo bei wiederhol
   assert.equal(consent.at,received)
   assert.equal(consent.revision,'R03')
   assert.equal(consent.scope,'card-at-handover-only')
-  assert.equal((await success(f.desk,complete)).view.phase,'booked')
+  assert.equal((await success(f.desk,event)).view.phase,'booked')
   const booked=f.snapshot()
   for(const request of [complete,customer,setup,complete]){
     assert.equal((await success(f.desk,request)).view.phase,'booked')
@@ -524,7 +540,8 @@ for(const phase of ['invalid','cancelled'])test('R02 · '+phase+' schließt Buch
   const {f,order,setup,complete}=await customerFixture(t)
   const {ref}=order
   await success(f.desk,setup)
-  await success(f.desk,phase==='cancelled'?{...complete,step:'cancel'}:{...complete,provider:{status:'invalid'}})
+  const {event}=await bind(f,ref)
+  await success(f.desk,{...event,provider:{...event.provider,status:phase}})
   assert.equal((await success(f.desk,complete)).view.phase,phase)
   assert.equal(f.booking(ref).status,'reserviert')
   assert.equal(f.object('dev/mail/'+ref+'-ms2-customer'),null)
@@ -536,12 +553,13 @@ test('R02 · Erneute Prüfung nach Zustimmung und Rücknahme aller Wirkungen bei
   const {f,order,setup,complete}=await customerFixture(t)
   await success(f.desk,setup)
   const {ref}=order
+  const {event}=await bind(f,ref)
   const key='dev/card/'+f.mandate(ref).setupId
   for(const [object,field,wrong] of [[key,'ref','fremd'],[key,'currency','USD'],[key,'amountCents',16900],
       [key,'mode','live'],[key,'invitationId','andere'],['dev/calendar/'+ref,'version',0]]){
     const original=f.object(object)[field]
     f.changeFixture(object,value=>value[field]=wrong)
-    await rejectUnchanged(f,complete)
+    await rejectUnchanged(f,event)
     f.changeFixture(object,value=>value[field]=original)
   }
   f.time(expiresAt)
@@ -549,7 +567,7 @@ test('R02 · Erneute Prüfung nach Zustimmung und Rücknahme aller Wirkungen bei
   f.time(received)
   await success(f.desk,{action:'block',ref:'conflict',key:'conflict',type:'handover',reason:'DEV',
     from:slot.end,to:slot.end+hour})
-  await rejectUnchanged(f,complete)
+  await rejectUnchanged(f,event)
   assert.equal(f.mandate(ref).phase,'open')
   assert.equal(f.object(key).status,'open')
   assert.equal(f.object('dev/mail/'+ref+'-ms2-operator'),null)
@@ -566,9 +584,7 @@ test('R02 · Abweichende Einladungszeit sperrt Anzeige und Annahme',async t=>{
 test('R02 · Serverseitiger DEV-Abgleich ohne Kundenrückkehr ist idempotent',async t=>{
   const {f,order,setup,complete}=await customerFixture(t)
   await success(f.desk,setup)
-  const {setupId,invitation}=f.mandate(order.ref)
-  const event={action:'localMandateResult',step:'complete',ref:order.ref,setupId,
-    invitationId:invitation.id,provider:complete.provider}
+  const {event}=await bind(f,order.ref)
   await rejectUnchanged(f,{...event,setupId:'andere'})
   assert.equal((await success(f.desk,event)).view.phase,'booked')
   const after=f.snapshot()
@@ -580,16 +596,216 @@ test('R02 · Serverseitiger DEV-Abgleich ohne Kundenrückkehr ist idempotent',as
 test('R02 · Nach Ablauf offene Einrichtung halten und nur endgültige Absage lösen',async t=>{
   const {f,order,setup,complete}=await customerFixture(t)
   await success(f.desk,setup)
-  const {setupId,invitation}=f.mandate(order.ref)
-  const event={action:'localMandateResult',step:'complete',ref:order.ref,setupId,
-    invitationId:invitation.id,provider:complete.provider}
+  const {event}=await bind(f,order.ref)
   f.time(expiresAt)
   const reject=command('reject',order,{reason:'DEV abgelaufen'})
   await rejectUnchanged(f,complete)
   assert.equal((await success(f.desk,event)).view.phase,'open')
   await rejectUnchanged(f,reject)
-  await success(f.desk,{...event,provider:{status:'invalid'}})
+  await success(f.desk,{...event,provider:{...event.provider,status:'invalid'}})
   assert.equal((await success(f.desk,reject)).order.status,'cancelled')
   assert.equal(f.mandate(order.ref).phase,'expired')
   await rejectUnchanged(f,event)
+})
+
+test('ENT-01 · Frist ab belegtem Versand, Zeitsprung und fehlgeschlagene Übergabe',async t=>{
+  const {f,o,cmd}=await releaseFixture(t)
+  for(const stamp of ['2027-03-27T23:00Z','2027-10-30T23:00Z']){
+    const sentAt=Date.parse(stamp)
+    assert.equal(deadline(sentAt).expiresAt,sentAt+24*hour)
+  }
+  for(const sendResult of ['failed','deferred']){
+    cmd.offer.sendResult=sendResult
+    cmd.proof=(await success(f.desk,{action:'read',view:'reservation',ref:o.ref,offer:cmd.offer})).reservation.editor.proof
+    if(sendResult==='failed')await rejectUnchanged(f,cmd,f.desk,'CONFLICT')
+    else await success(f.desk,cmd)
+  }
+  const {ref}=o
+  const {invitation,access}=f.mandate(ref)
+  const view={action:'customerInvitation',token:access,ref}
+  assert.equal(invitation.sentAt,undefined)
+  await rejectUnchanged(f,view)
+  const sentAt=received+hour
+  const ack={action:'deliveryAccepted',ref,id:ref+'-MAIL-03',invitationId:invitation.id,sentAt,hours:2}
+  await rejectUnchanged(f,ack)
+  f.time(sentAt)
+  await success(f.desk,ack)
+  await success(f.desk,ack)
+  assert.equal(f.mandate(ref).invitation.expiresAt,sentAt+2*hour)
+  f.time(sentAt+2*hour-1)
+  await success(f.desk,view)
+  await rejectUnchanged(f,{...ack,sentAt:sentAt+1})
+  for(const d of [0,1]){
+    f.time(sentAt+2*hour+d)
+    await rejectUnchanged(f,view)
+  }
+})
+
+test('ENT-05-B und ENT-01 · nur gebundene Rückmeldung vor Ablauf, keine spätere Freigabe',async t=>{
+  const {f,order,setup}=await customerFixture(t)
+  const {ref}=order
+  await success(f.desk,setup)
+  const {gateway,event,binding}=await bind(f,ref)
+  assert.deepEqual(f.mandate(ref).consent.authorization,{decision:'ENT-05-B',when:'handover',method:'creditcard',
+    requiresCardChoice:true,included:['rent','booked-extras','delivery','separate-deposit'],otherClaims:false,chargeAtSetup:false})
+  await assert.rejects(gateway.webhook('id=tr_unknown'))
+  await rejectUnchanged(f,{...event,provider:{...event.provider,paymentId:'tr_unknown'}})
+  f.changeFixture('dev/mandate/'+ref,s=>s.consent.authorization.otherClaims=true)
+  await rejectUnchanged(f,event)
+  f.changeFixture('dev/mandate/'+ref,s=>s.consent.authorization.otherClaims=false)
+  f.time(expiresAt-1)
+  await gateway.webhook('id='+binding.paymentId)
+  assert.equal(f.mandate(ref).phase,'booked')
+  f.time(expiresAt+1)
+  const after=f.snapshot()
+  await gateway.reconcile(ref,'background')
+  await gateway.webhook('id='+binding.paymentId)
+  await success(f.desk,{...event,provider:{...event.provider,status:'cancelled'}})
+  await rejectUnchanged(f,command('reject',order))
+  assert.deepEqual(f.snapshot(),after)
+})
+
+test('M01 · gültig bis vor Übergabe, freiwilliger Kartenwechsel ohne zweite Buchung',async t=>{
+  const {f,order,setup,customer}=await customerFixture(t)
+  const {ref}=order
+  await success(f.desk,setup)
+  const {event}=await bind(f,ref)
+  await success(f.desk,{...event,provider:{...event.provider,until:'2027-05-31'}})
+  const {view}=await success(f.desk,customer)
+  assert.equal(view.phase,'booked')
+  assert.equal(view.warning,true)
+  const after=f.mandate(ref)
+  const replace={...customer,step:'replace',proof:view.proof,accepted:true}
+  await rejectUnchanged(f,{...replace,accepted:false})
+  await success(f.desk,replace)
+  assert.deepEqual(f.mandate(ref).mandate,after.mandate)
+  const {gateway}=await bind(f,ref)
+  await gateway.reconcile(ref,'return')
+  assert.equal((await success(f.desk,customer)).view.warning,false)
+  assert.equal(f.mandate(ref).previousMandate.id,after.mandate.id)
+  assert.equal(f.mandate(ref).bookedVersion,after.bookedVersion)
+  assert.equal((await success(f.desk,{action:'devBooking',ref})).mail.length,5)
+})
+
+for(const outcome of ['invalid','valid','short'])test('M02 · T−30, Wiederanlauf und Aufgabe · '+outcome,async t=>{
+  const {f,order,setup}=await customerFixture(t)
+  const {ref}=order
+  await success(f.desk,setup)
+  const {gateway,event}=await bind(f,ref)
+  await gateway.reconcile(ref,'background')
+  const mail=async()=> (await success(f.desk,{action:'devBooking',ref})).mail
+  const before=await mail()
+  const due=Date.parse('2027-05-11T00:00:00+02:00')
+  if(outcome==='short')f.changeFixture('dev/mandate/'+ref,s=>s.acceptedAt=due+24*hour)
+  f.time(due-1)
+  assert.equal(await gateway.reviewDue(),0)
+  f.time(due+24*hour*(outcome==='short'?2:0))
+  if(outcome==='short'){
+    assert.equal(await gateway.reviewDue(),0)
+    assert.equal(f.mandate(ref).review30,undefined)
+    return
+  }
+  let calls=0
+  const restarted=()=>mandateGateway((_,c)=>f.desk.run(c),{async status(){
+    calls++
+    if(calls===1)throw Error('timeout')
+    return {...event.provider,status:calls===2?'open':outcome}
+  }})
+  for(const status of ['error','pending',outcome]){
+    assert.equal(await restarted().reviewDue(),1)
+    assert.equal(f.mandate(ref).review30.status,status)
+  }
+  assert.equal(await restarted().reviewDue(),0)
+  assert.equal(calls,3)
+  assert.deepEqual((await success(f.desk,{action:'reviewQueue'})).tasks,outcome==='invalid'?[ref]:[])
+  assert.deepEqual(await mail(),before)
+  assert.equal(f.booking(ref).status,'gebucht')
+  assert.equal(f.object('dev/payment/'+ref),null)
+})
+
+import {testRuntime} from '../dev/disposition/test-runtime.mjs'
+test('R03 · TEST-Verkettung vom Versandbeleg bis Webhook und Wiederanlauf ohne externe Dienste',async t=>{
+  const {f,o,cmd}=await releaseFixture(t)
+  const {ref}=o
+  const submit=(_,c)=>f.desk.run(c)
+  let current={...f.object('dev/calendar/'+ref),etag:'v1'}
+  let at=received+5000,metadata
+  const sent=[],records=new Map()
+  const store={
+    async get(k){return records.has(k)?Response.json(records.get(k)):null},
+    async put(k,v){if(records.has(k))return null;records.set(k,JSON.parse(v));return true}
+  }
+  const config={submit,origin:'https://dev.invalid',approvedRevision:'R03-ENT-05-B',
+    calendar:{mode:'test',testCalendarId:'synthetic',approvedCalendarId:'synthetic',accessToken:async()=>'fixture',
+      request:async(url,init)=>{
+        if(init.method==='PATCH')Object.assign(current,JSON.parse(init.body))
+        return Response.json(current)
+      }},
+    mail:{mode:'test',store,mailboxes:{customer:'c@example.invalid',operator:'o@example.invalid'},
+      now:()=>at,lookup:async()=>null,sendBookingMail:async(id,message)=>{
+        sent.push({id,message})
+        return 'zum Versand angenommen'
+      }},
+    provider:{key:'test_fixture',now:()=>at,request:async(url,init)=>{
+      const body=init.body&&JSON.parse(init.body)
+      if(url.endsWith('/customers')){
+        metadata=body.metadata
+        return Response.json({id:'cst_test',mode:'test',metadata})
+      }
+      if(url.endsWith('/mandates/mdt_test'))return Response.json({mode:'test',id:'mdt_test',status:'valid',
+        method:'creditcard',details:{cardExpiryDate:'2027-07-31'}})
+      return Response.json({id:'tr_test',customerId:'cst_test',mode:'test',method:'creditcard',
+        amount:{currency:'EUR',value:'0.00'},sequenceType:'first',metadata,
+        status:'paid',mandateId:'mdt_test',_links:{checkout:{href:'https://www.mollie.com/checkout/tr_test'}}})
+    }}}
+  const runtime=testRuntime(config)
+  await runtime.sync(ref)
+  assert.equal(sent.length,2)
+  cmd.offer.sendResult='deferred'
+  cmd.proof=(await success(f.desk,{action:'read',view:'reservation',ref,offer:cmd.offer})).reservation.editor.proof
+  await success(f.desk,cmd)
+  f.time(at)
+  await assert.rejects(testRuntime({...config,approvedRevision:null}).sync(ref))
+  assert.equal(sent.length,2)
+  await runtime.sync(ref)
+  assert.equal(sent.length,3)
+  assert.equal(f.mandate(ref).invitation.sentAt,at)
+  const link=new URL(sent[2].message.text.split('\n').at(-1))
+  const customer={action:'customerInvitation',ref,token:new URLSearchParams(link.hash.slice(1)).get('token')}
+  const {view}=await success(f.desk,customer)
+  await success(f.desk,{...customer,step:'setup',proof:view.proof,accepted:true})
+  await assert.rejects(testRuntime({...config,approvedRevision:null}).resume(ref))
+  assert.equal(metadata,undefined)
+  const {session}=await runtime.begin(ref)
+  await assert.rejects(runtime.returned(session,'#return=unknown'))
+  assert.equal(f.booking(ref).status,'reserviert')
+  const notify=()=>runtime.webhook(new Request('https://dev.invalid/api/mandat/webhook',
+    {method:'POST',body:new URLSearchParams({id:'tr_test'})}))
+  assert.equal((await notify()).status,204)
+  assert.equal((await notify()).status,204)
+  await runtime.returned(session,'#return='+session.setupId)
+  await testRuntime(config).resume(ref)
+  assert.equal(f.booking(ref).status,'gebucht')
+  assert.match(current.summary,/GEBUCHT/)
+  assert.equal(sent.length,5)
+  assert.deepEqual(sent.map(s=>s.id),[1,2,3,4,5].map(n=>ref+'-MAIL-0'+n))
+})
+
+test('M02 · abgebrochener Prüfer, zwei parallele Wiederanläufe, nur eine Anbieterabfrage',async t=>{
+  const {f,order,setup}=await customerFixture(t)
+  const {ref}=order
+  await success(f.desk,setup)
+  const {gateway,event}=await bind(f,ref)
+  await gateway.reconcile(ref,'background')
+  const due=Date.parse('2027-05-11T00:00:00+02:00')
+  f.time(due)
+  const [lost]=(await success(f.desk,{action:'claimReviews'})).jobs
+  assert.equal(await gateway.reviewDue(),0)
+  f.time(due+60001)
+  let calls=0
+  const run=()=>mandateGateway((_,c)=>f.desk.run(c),{status:async()=>{calls++;return event.provider}}).reviewDue()
+  assert.deepEqual((await Promise.all([run(),run()])).sort(),[0,1])
+  await success(f.desk,{action:'reviewResult',...lost,provider:{...event.provider,status:'invalid'}})
+  assert.equal(f.mandate(ref).review30.status,'valid')
+  assert.equal(calls,1)
 })

@@ -23,7 +23,7 @@ from ablauf21_test import customer, new_context
 RENT_DAY = '2027-06-10'
 NEXT_DAY = '2027-06-11'
 WEEK_DAY = '2027-05-24'
-INVITE_UNTIL = '2027-05-03T08:00:00.000Z'
+INVITE_UNTIL = '2027-05-02T08:00:00.000Z'
 NOTES = 'Synthetische R02-Anfrage für das Vereinsfest.'
 
 
@@ -239,7 +239,7 @@ def run(browser, mobile, shots):
     with tempfile.TemporaryDirectory(prefix='hb-r02-') as folder, \
             database('sqlite', Path(folder)) as db:
         path, env = db
-        local = path, dict(env, HB_DEV_INVITE_UNTIL=INVITE_UNTIL)
+        local = path, dict(env)
         with server(local) as (url, shop), new_context(browser, mobile) as context:
             configure(context, url, mobile)
             ref = request_reservation(context, shop, RENT_DAY, mobile, notes=NOTES)

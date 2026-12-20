@@ -17,7 +17,7 @@ from playwright.sync_api import Error as BrowserError, expect, sync_playwright
 
 from ablauf19_test import act, database, epoch, server
 from ablauf21_test import new_context
-from r02_test import INVITE_UNTIL, RENT_DAY, choose_windows, configure, post, request_reservation
+from r02_test import RENT_DAY, choose_windows, configure, post, request_reservation
 from r02_test import response_to, show_reservation
 
 
@@ -64,10 +64,15 @@ def check_result(page, result):
 
 def run(browser, engine, result):
     mobile = engine == 'sqlite'
+    follow_up = result == 'm01'
+    if follow_up:
+        result = 'valid'
     with tempfile.TemporaryDirectory(prefix='hb-r02-customer-') as folder, \
             database(engine, Path(folder)) as db:
-        local = db[0], dict(db[1], HB_DEV_INVITE_UNTIL=INVITE_UNTIL,
-                            HB_DEV_MANDATE_RESULT=result, HB_DEV_CARD_UNTIL='2027-06-30')
+        local = db[0], dict(db[1],
+                            HB_DEV_MANDATE_RESULT=result,
+                            HB_DEV_CARD_UNTIL='2027-05-31' if follow_up else '2027-06-30',
+                            HB_DEV_REPLACEMENT_UNTIL='2027-07-31')
         with server(local) as (url, shop), new_context(browser, mobile) as context:
             configure(context, url, mobile)
             ref = request_reservation(context, shop, RENT_DAY, mobile)
@@ -124,13 +129,32 @@ def run(browser, engine, result):
             check_invitation(customer_page, shop, ref)
             check_result(customer_page, result)
             assert operator_state(context, url, ref) == persisted
+            if follow_up:
+                expect(customer_page.locator('main')).to_contain_text('vor der Übergabe ab')
+                act(customer_page.locator('[data-replace]'), mobile)
+                expect(customer_page.locator('[data-replace]')).to_have_count(0)
+                check_result(customer_page, 'valid')
+                assert operator_state(context, url, ref) == persisted
             print(f'R02 customer · {engine} · {result} · {persisted[0]} / {persisted[1]} · OK', flush=True)
+
+
+        if follow_up:
+            for outcome, status in [('error', 'error'), ('open', 'pending'), ('invalid', 'invalid'), ('valid', 'invalid')]:
+                restart = db[0], dict(local[1], HB_DEV_REVIEW_RESULT=outcome)
+                with server(restart, '2027-05-11T09:00:00+02:00') as (url,), new_context(browser, mobile) as ctx:
+                    assert operator_state(ctx, url, ref) == persisted
+                    info = post(ctx, url, action='devBooking', ref=ref)
+                    assert len(info['mail']) == 5 and info['review30']['status'] == status
+                    order = post(ctx, url, action='read', ref=ref)['order']
+                    assert bool(order.get('reviewTask')) == (status == 'invalid')
+            assert info['review30']['attempts'] == 3
+            print(f'{engine} · M01/M02 · Karte gewechselt, drei Prüfversuche, eine Aufgabe, fünf Belege · OK')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('engine', choices=('sqlite', 'innodb'), nargs='?')
-    parser.add_argument('result', choices=('valid', 'open', 'invalid', 'cancelled'), nargs='?', default='valid')
+    parser.add_argument('result', choices=('valid', 'open', 'invalid', 'cancelled', 'm01'), nargs='?', default='valid')
     args = parser.parse_args()
     cases = ((args.engine, args.result),) if args.engine else CASES
     with sync_playwright() as pw:

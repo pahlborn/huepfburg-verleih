@@ -14,13 +14,17 @@ function timestamp(t) {
     throw Error('Zeitpunkt in Millisekunden erforderlich.')
 }
 
-export function validateSlot({pack,start,party,partyDate,end,ready,delivery,collection=false}) {
+export function validateSlot({pack,start,party,partyDate,end,ready,delivery,collection=false,backFrom}) {
   for (const t of [pack,start,end,ready]) timestamp(t)
   if(party===null) {
     if(typeof partyDate!=='string' || !/^\d{4}-\d{2}-\d{2}$/.test(partyDate) ||
       day(instant(partyDate+'T00:00'))!==partyDate || day(start)>partyDate || day(end)<partyDate ||
       end<=instant(partyDate+'T00:00')) throw Error('Miettag prüfen.')
   } else timestamp(party)
+  if(collection&&backFrom!==undefined){
+    if(backFrom!==end-2*hour||ready<end)throw Error('Rückholfenster prüfen.')
+    end=backFrom
+  }
   if (typeof delivery!=='boolean' || typeof collection!=='boolean' ||
       (delivery && start+2*hour>end) || (collection && end+2*hour>ready) || !(pack<=start && start<end && (party===null || start<=party && party<end) && end<=ready))
     throw Error('Packbeginn, Übergabe, Feier, Rückgabe und Wiederverwendbarkeit prüfen.')

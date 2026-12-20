@@ -8,10 +8,13 @@ import {models} from './booking.mjs'
 import {reservationDetail} from './reservations.mjs'
 import {currentPrice} from './online.mjs'
 import {windowSlot} from './windows.mjs'
+import {defaultHours,deadline,documentFor} from './test-effects.mjs'
 import {conditions} from './test-terms.mjs'
 
 const terms='Ich ermächtige den Hüpfburg-Verleih Ahlborn, meine über Mollie hinterlegte Kreditkarte ausschließlich bei Abholung oder Lieferung mit der vereinbarten Miete einschließlich Extras und Lieferkosten sowie der Kaution zu belasten, wenn ich dann Kartenzahlung wähle. Für Stornokosten, Nichtabholung und Nachforderungen gilt diese Erlaubnis nicht. Es gelten die Zahlungsbedingungen. Ich kann diese Zahlungsberechtigung jederzeit widerrufen.'
 const scope='card-at-handover-only'
+const authorization={decision:'ENT-05-B',when:'handover',method:'creditcard',requiresCardChoice:true,
+  included:['rent','booked-extras','delivery','separate-deposit'],otherClaims:false,chargeAtSetup:false}
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const verify=ok=>check(ok,'Einladung, Zustimmung und Zuordnung prüfen.','CONFLICT')
 const read=(db,key)=>{
@@ -25,8 +28,10 @@ function write(db,key,value){
 function valid(db,state){
   const {mandate:m,invitation:i,consent:c}=state
   return m?.status==='valid' && m.mode==='test' && m.currency==='EUR' && m.amountCents===0 &&
-    (!i.slot.plan || (cardCovers(m.until,day(i.slot.end)) && c?.source==='customer' &&
-      m.selection===i.selection && state.setupId===m.id && m.checkedAt>=c.at && m.checkedAt<i.expiresAt)) &&
+    (!i.slot.plan || (cardCovers(m.until,day(m.checkedAt)) && c?.source==='customer' &&
+      m.selection===i.selection && state.setupId===m.id &&
+      (state.binding&&m.customerId===state.binding.customerId&&m.paymentId===state.binding.paymentId&&
+        text(m.mandateId)&&read(db,'dev/provider/'+m.mandateId)?.setupId===state.setupId&&same(c.authorization,authorization)) && m.checkedAt>=c.at && m.checkedAt<i.expiresAt)) &&
     m.ref===i.ref && m.invitationId===i.id && text(m.id) &&
     same(read(db,'dev/card/'+m.id),m) && c?.scope===scope && c.ref===i.ref &&
     c.invitationId===i.id && c.text===terms && c.conditions===conditions && c.revision==='R03' && c.at>=i.issuedAt && c.at<i.expiresAt &&
@@ -98,12 +103,18 @@ function checkOnline(db,b,order,at,slot){
     if(e.id===own.id&&same(e,own))return false
     const from=e.start?.date??(e.start?.dateTime&&day(Date.parse(e.start.dateTime)))
     const until=e.end?.date??(e.end?.dateTime&&day(Date.parse(e.end.dateTime)-1))
-    return !from||!until||((e.summary?.startsWith('[MINI]')||!/^\[(PARTY|CLOWN)\]/.test(e.summary))&&
+    return !from||!until||((e.summary?.startsWith(own.summary.split(' ')[0])||!/^\[(MINI|PARTY|CLOWN)\]/.test(e.summary))&&
       from<=last&&(e.end.date?until>first:until>=first))
   }),'Konflikt mit einer bestehenden Kalenderbelegung.','CONFLICT')
 }
+function offerFor(order,offer){
+  if(!order.wish?.delivery)return offer
+  const ranges=key=>(offer.times?.[key]??[]).filter(t=>Number(t.slice(0,2))<=21)
+    .map(t=>t+'-'+String(Number(t.slice(0,2))+2).padStart(2,'0')+t.slice(2))
+  return {...offer,windows:{pickup:ranges('delivery'),back:ranges('collection')}}
+}
 function editorFor(detail,state,offer,at){
-  return {...offer,expired:at>=state?.invitation.expiresAt,phase:state?.phase??null,expiresAt:state?.invitation.expiresAt??offer.expiresAt,
+  return {windows:offer.windows,hours:state?.invitation.hours??offer.hours??defaultHours,sentAt:state?.invitation.sentAt,expired:at>=state?.invitation.expiresAt,phase:state?.phase??null,expiresAt:state?.invitation.expiresAt??null,
     plan:detail.slot?.plan??null,proof:digest([detail,offer])}
 }
 
@@ -121,22 +132,55 @@ function customerFlow(db,dispatch,project,c,rights,at){
   const path='dev/mandate/'+ref
   const state=read(db,path)
   const i=state?.invitation
-  verify(i?.ref===ref&&i.slot?.plan&&at>=i.issuedAt)
-  if(callback)verify(step==='complete'&&text(c.setupId)&&state.setupId===c.setupId&&i.id===c.invitationId)
+  verify(i?.ref===ref&&i.slot?.plan&&Number.isSafeInteger(i.sentAt)&&at>=i.sentAt)
+  if(callback)verify(step==='complete'&&text(c.setupId)&&[state.setupId,state.change?.setupId].includes(c.setupId)&&i.id===c.invitationId)
   else verify(state.access===token&&at<i.expiresAt)
   const order=dispatch.run({action:'read',ref})
   const {b}=lookup(db,ref)
+  if(i.sentAt!=null){
+    const mail=read(db,'dev/mail/'+ref+'-invitation')
+    verify(mail?.invitationId===i.id&&mail.sentAt===i.sentAt&&mail.hours===i.hours&&
+      mail.expiresAt===i.expiresAt&&deadline(i.sentAt,i.hours).expiresAt===i.expiresAt)
+  }
   verify(b?.devInvitation===i.id&&b.test===true&&selectionOf(b,order)===i.selection)
   verify(same(i.slot,order.slot)||state.phase==='booked'&&same(i.slot,order.original))
   const {pickup,back,start,end,party}=order.slot.plan
   const revision='R03'
-  const proof=digest([i.id,i.selection,i.text,conditions,revision,scope,i.amountCents,i.depositCents])
-  const view={ref,date:b.s.date,pickupDate:day(order.slot.start),pickup,back,start,end,party,expiresAt:i.expiresAt,
+  const proof=digest([i.id,i.selection,i.text,conditions,revision,scope,authorization,i.amountCents,i.depositCents])
+  const address=b.v.otherDelivery?[b.v.venueStreet,b.v.venuePostal,b.v.venueCity]:[b.v.deliveryStreet,b.v.addressPostal,b.v.deliveryCity]
+  const view={ref,model:order.model,delivery:order.slot.delivery,address:order.slot.delivery?address:null,
+    endDate:b.s.endDate,lines:b.price.lines,date:b.s.date,pickupDate:day(order.slot.start),pickup,back,start,end,party,expiresAt:i.expiresAt,
     amountCents:i.amountCents,depositCents:i.depositCents}
   const result=phase=>({view:{...view,phase}})
   if(state.phase==='booked'){
     checkPacking(db,ref,b,state,()=>order)
-    return result('booked')
+    const warning=!cardCovers(state.mandate.until,day(i.slot.start))
+    if(step==='replace'){
+      verify(warning&&c.proof===proof&&c.accepted===true)
+      state.change??={setupId:randomUUID(),startedAt:at}
+      write(db,path,state)
+    }
+    if(callback&&state.change&&state.change.setupId===c.setupId){
+      const {binding,setupId}=state.change,p=c.provider
+      verify(binding&&p?.customerId===binding.customerId&&p.paymentId===binding.paymentId&&
+        read(db,'dev/provider/'+p.paymentId)?.setupId===setupId&&at<i.expiresAt)
+      if(p.status==='valid'&&cardCovers(p.until,day(i.slot.start))){
+        verify(/^mdt_[A-Za-z0-9]+$/.test(p.mandateId)&&!read(db,'dev/provider/'+p.mandateId))
+        write(db,'dev/provider/'+p.mandateId,{ref,setupId,paymentId:p.paymentId,customerId:p.customerId})
+        state.previousMandate=state.mandate
+        state.setupId=setupId
+        state.binding=binding
+        state.mandate={...state.mandate,id:setupId,customerId:p.customerId,paymentId:p.paymentId,
+          mandateId:p.mandateId,until:p.until,checkedAt:at}
+        write(db,'dev/card/'+setupId,state.mandate)
+        delete state.change
+        delete state.claim30
+        delete state.review30
+        verify(valid(db,state))
+      }else if(['invalid','cancelled','valid'].includes(p.status))delete state.change
+      write(db,path,state)
+    }
+    return {view:{...view,phase:'booked',warning:!cardCovers(state.mandate.until,day(i.slot.start)),proof}}
   }
   verify(order.status==='held'&&i.version===order.version&&i.text===terms&&
     b.status==='reserviert'&&b.review?.phase==='pending'&&!b.releasePending&&!b.paymentMethod&&
@@ -144,14 +188,15 @@ function customerFlow(db,dispatch,project,c,rights,at){
     i.amountCents===b.price.totalCents&&i.depositCents===b.price.depositCents)
   if(step==='view')return {view:{...view,phase:state.phase,terms,conditions,revision,proof}}
   if(!callback)verify(c.proof===proof)
+  if(step==='check')return result(state.phase)
   if(step==='setup'){
     verify(c.accepted===true)
     if(state.phase!=='invited')return result(state.phase)
     checkOnline(db,b,order,at,order.slot)
-    verify(!order.conflict&&reservationDetail(db,order))
+    verify(!order.conflict&&reservationDetail(db,order,true))
     const id=randomUUID()
     verify(!read(db,'dev/card/'+id))
-    state.consent={ref,invitationId:i.id,at,text:terms,conditions,revision,scope,source:'customer',
+    state.consent={ref,invitationId:i.id,at,text:terms,conditions,revision,scope,authorization,source:'customer',
       amountCents:i.amountCents,depositCents:i.depositCents,selection:i.selection}
     state.setupId=id
     state.phase='open'
@@ -166,10 +211,22 @@ function customerFlow(db,dispatch,project,c,rights,at){
   const m=read(db,key)
   verify(m?.ref===ref&&m.invitationId===i.id&&m.selection===i.selection&&m.id===state.setupId&&
     m.mode==='test'&&m.currency==='EUR'&&m.amountCents===0&&m.status==='open'&&at>=state.consent.at)
-  const status=step==='cancel'?'cancelled':c.provider?.status
+  verify(state.binding&&read(db,'dev/provider/'+state.binding.paymentId)?.setupId===state.setupId)
+  verify(callback&&c.provider?.customerId===state.binding.customerId&&c.provider.paymentId===state.binding.paymentId&&
+      ['return','webhook','background'].includes(c.trigger))
+  state.lastTrigger=c.trigger
+  state.checkedAt=at
+  write(db,path,state)
+  const status=c.provider.status
   if(!['valid','invalid','cancelled'].includes(status))return result('open')
   if(status==='valid'&&at>=i.expiresAt)return result('open')
-  if(status==='valid'&&!cardCovers(c.provider.until,b.s.endDate))return result('open')
+  if(status==='valid'&&!cardCovers(c.provider.until,day(at)))return result('open')
+  if(status==='valid'){
+    const {customerId,paymentId,mandateId}=c.provider
+    verify(/^mdt_[A-Za-z0-9]+$/.test(mandateId)&&!read(db,'dev/provider/'+mandateId))
+    write(db,'dev/provider/'+mandateId,{ref,setupId:state.setupId,paymentId,customerId})
+    Object.assign(m,{customerId,paymentId,mandateId})
+  }
   Object.assign(m,{status,checkedAt:at,until:c.provider?.until??null})
   write(db,key,m)
   state.mandate=m
@@ -178,7 +235,7 @@ function customerFlow(db,dispatch,project,c,rights,at){
   if(status!=='valid')return result(status)
   // Recheck the order and accept in this same transaction. No owner click.
   checkOnline(db,b,order,at,order.slot)
-  verify(reservationDetail(db,order)&&valid(db,state))
+  verify(reservationDetail(db,order,true)&&valid(db,state))
   localBooking(db,dispatch,project,{action:'devAccept',ref,invitationId:i.id,version:i.version,
     key:'accept/'+i.id},rights,'dev-customer-flow',at,true)
   return result('booked')
@@ -187,16 +244,111 @@ function customerFlow(db,dispatch,project,c,rights,at){
 export function localBooking(db,dispatch,project,c,rights,actor,at,automatic=false){
   const {action,ref,version,key}=c
   check(typeof action==='string','Aktion prüfen.')
+  if(action==='plan')verify(!c.slot?.plan&&c.slot?.backFrom===undefined)
+  if(action==='deliveryJob'||action==='deliveryAccepted'){
+    verify(rights.includes('plan')&&rights.includes('stock')&&text(ref))
+    const order=dispatch.run({action:'read',ref}),{b}=lookup(db,ref)
+    const event=read(db,'dev/calendar/'+ref),state=read(db,'dev/mandate/'+ref)
+    verify(b?.test&&event?.extendedProperties?.private?.reservation===ref&&event.version===order.version)
+    const i=state?.invitation
+    const path='dev/mail/'+ref+'-invitation'
+    if(action==='deliveryAccepted'){
+      const mail=read(db,path)
+      verify(i?.id===c.invitationId&&mail?.invitationId===i.id&&c.id===ref+'-MAIL-03'&&
+        c.sentAt>=i.issuedAt&&c.sentAt<=at&&i.hours===c.hours)
+      if(state.phase!=='sending'){
+        verify(i.sentAt===c.sentAt)
+        return {accepted:true}
+      }
+      const timing=deadline(c.sentAt,i.hours)
+      verify(timing.expiresAt<=i.slot.start&&order.status==='held'&&i.version===order.version)
+      Object.assign(i,timing)
+      state.phase='invited'
+      write(db,path,{...mail,...timing})
+      write(db,'dev/mandate/'+ref,state)
+      return {accepted:true}
+    }
+    const docs=['eingang','vermieter','invitation','ms2-customer','ms2-operator']
+      .map(suffix=>read(db,'dev/mail/'+ref+'-'+suffix)).filter(m=>m?.ref===ref&&m.kind)
+    const status=order.status
+    verify(['held','booked','cancelled'].includes(status))
+    const window=order.slot?.plan
+    const description=[event.description,window&&JSON.stringify(window)].filter(Boolean).join('\n')
+    return {docs,calendar:{ref,eventId:event.id,model:order.model,date:b.s.date,endDate:b.s.endDate,
+      version:order.version,status,description},access:state?.phase==='sending'?state.access:null}
+  }
+  if(['reviewQueue','claimReviews','reviewResult'].includes(action)){
+    verify(rights.includes('plan')&&rights.includes('stock'))
+    const jobs=[],tasks=[]
+    const rows=db.prepare("SELECT body FROM booking_objects WHERE object_key LIKE 'dev/mandate/%'").all()
+    for(const row of rows){
+      const state=JSON.parse(row.body),r=state.invitation.ref
+      if(!state.binding||state.phase!=='booked'||(action==='reviewResult'&&r!==ref))continue
+      if(action==='reviewQueue'&&state.review30?.status!=='invalid')continue
+      const {b}=lookup(db,r)
+      if(b?.status!=='gebucht'||b.devInvitation!==state.invitation.id)continue
+      const due=new Date(Date.parse(b.s.date)-30*86400000).toISOString().slice(0,10)
+      if(state.review30?.status==='invalid')tasks.push(r)
+      if(day(state.acceptedAt)>due||day(at)<due||day(at)>=b.s.date||
+         ['valid','invalid'].includes(state.review30?.status)||!valid(db,state))continue
+      if(action==='reviewQueue')continue
+      if(action==='claimReviews'){
+        if(state.claim30?.until>at)continue
+        const claim=randomUUID()
+        state.claim30={claim,until:at+60000}
+        write(db,'dev/mandate/'+r,state)
+        jobs.push({ref:r,claim,invitationId:state.invitation.id,setupId:state.setupId,binding:state.binding})
+        continue
+      }
+      if(state.setupId!==c.setupId||!c.claim||state.claim30?.claim!==c.claim||state.claim30.until<=at)continue
+      delete state.claim30
+      const m=state.mandate,p=c.provider
+      const bound=p&&p.customerId===m.customerId&&p.paymentId===m.paymentId&&p.mandateId===m.mandateId
+      const status=bound&&p.status==='invalid'?'invalid':
+        bound&&p.status==='valid'&&cardCovers(p.until,day(at))?'valid':p?.status==='open'?'pending':'error'
+      state.review30={due,checkedAt:at,status,attempts:(state.review30?.attempts??0)+1}
+      write(db,'dev/mandate/'+r,state)
+    }
+    return {jobs,tasks}
+  }
+  if(action==='paymentOwner'){
+    const owner=read(db,'dev/provider/'+c.paymentId)
+    verify(rights.includes('plan')&&rights.includes('stock')&&/^tr_[A-Za-z0-9]+$/.test(c.paymentId)&&owner&&
+      [read(db,'dev/mandate/'+owner.ref)?.setupId,read(db,'dev/mandate/'+owner.ref)?.change?.setupId].includes(owner.setupId))
+    return {ref:owner.ref}
+  }
+  if(action==='mandateJob'||action==='bindSetup'){
+    const path='dev/mandate/'+ref,state=read(db,path),i=state?.invitation
+    verify(rights.includes('plan')&&rights.includes('stock')&&i?.ref===ref&&i.slot?.plan&&
+      state.consent?.invitationId===i.id&&state.consent.revision==='R03'&&state.consent.text===terms&&
+      state.consent.conditions===conditions&&state.consent.scope===scope&&same(state.consent.authorization,authorization)&&text(state.setupId))
+    const current=state.change??state
+    if(action==='bindSetup'){
+      const {customerId,paymentId}=c.binding
+      verify((state.phase==='open'||state.change)&&c.setupId===current.setupId&&
+        /^cst_[A-Za-z0-9]+$/.test(customerId)&&/^tr_[A-Za-z0-9]+$/.test(paymentId))
+      if(current.binding)verify(same(current.binding,c.binding))
+      else{
+        verify(!read(db,'dev/provider/'+paymentId))
+        write(db,'dev/provider/'+paymentId,{ref,setupId:current.setupId})
+        current.binding=c.binding
+        write(db,path,state)
+      }
+    }
+    return {job:{ref,invitationId:i.id,setupId:current.setupId,startedAt:current.startedAt??state.consent.at,
+      expiresAt:i.expiresAt,binding:current.binding}}
+  }
   if(action==='customerInvitation'||action==='localMandateResult')return customerFlow(db,dispatch,project,c,rights,at)
   if(action==='releaseReservation'||action==='read'&&c.view==='reservation'&&c.offer){
     check(rights.includes('plan')&&rights.includes('stock')&&c.offer,'Keine Berechtigung.','DENIED')
     const order=dispatch.run({action:'read',ref})
-    const detail=reservationDetail(db,{...order,lines:order.lines.map(l=>({...l,positionId:JSON.stringify([ref,l.part])}))})
+    const enabled=c.offer.windows.pickup.length||c.offer.windows.back.length||order.slot?.plan||c.offer.enabled
+    if(enabled)c.offer=offerFor(order,c.offer)
+    const detail=reservationDetail(db,{...order,lines:order.lines.map(l=>({...l,positionId:JSON.stringify([ref,l.part])}))},!!enabled)
     const state=read(db,'dev/mandate/'+ref)
-    const enabled=c.offer.expiresAt||c.offer.windows.pickup.length||c.offer.windows.back.length||order.slot?.plan
     const editor=detail&&enabled&&(!state||order.slot?.plan)?editorFor(detail,state,c.offer,at):null
     if(action==='read'){
-      if(editor&&state?.access&&!editor.expired)editor.access=state.access
+      if(editor&&state?.access&&state.phase!=='sending'&&!editor.expired)editor.access=state.access
       return {version:order.version,reservation:detail&&{...detail,editor}}
     }
     check(text(key)&&key.length<=128,'Vorgangsschlüssel prüfen.')
@@ -209,26 +361,38 @@ export function localBooking(db,dispatch,project,c,rights,actor,at,automatic=fal
       return {order}
     }
     check(editor&&version===order.version&&!state,'Stand geändert.','VERSION')
-    check(editor.proof===c.proof,'Angebot oder Auftrag hat sich geändert.','VERSION')
-    check(at<detail.dueAt&&at<offer.expiresAt,'Frist abgelaufen. Bitte persönlich klären.','CONFLICT')
+    check(at<detail.dueAt,'Frist abgelaufen. Bitte persönlich klären.','CONFLICT')
     const {b}=lookup(db,ref)
     const slot=windowSlot(order.wish,c.plan,offer.windows,c.agreed)
     checkOnline(db,b,order,at,slot)
+    check(editor.proof===c.proof,'Angebot oder Auftrag hat sich geändert.','VERSION')
     const planned=dispatch.planWindows({action:'plan',ref,version,key:randomUUID(),slot,agreed:true,
       reason:c.agreed===true?'Zeitfenster abgestimmt':'Zeitfenster freigegeben'})
     project(planned,'plan')
+    check(!offer.sendResult||['accepted','deferred'].includes(offer.sendResult),'Versand nicht bestätigt. Keine Einladung erstellt.','CONFLICT')
+    const {sentAt,hours,expiresAt}=deadline(at,offer.hours)
     const {invitation}=localBooking(db,dispatch,project,{action:'devInvite',ref,version:planned.version,
-      key:randomUUID(),expiresAt:offer.expiresAt},rights,actor,at)
+      key:randomUUID(),expiresAt},rights,actor,at)
+    write(db,'dev/mail/'+ref+'-invitation',{...documentFor(b,slot,'MAIL-03'),sentAt,hours,
+      invitationId:invitation.id,expiresAt:invitation.expiresAt,slot,amountCents:invitation.amountCents,
+      depositCents:invitation.depositCents,lines:invitation.lines})
+    if(offer.sendResult==='deferred'){
+      const path='dev/mandate/'+ref,pending=read(db,path),mail='dev/mail/'+ref+'-invitation'
+      pending.phase='sending'
+      for(const field of ['expiresAt','sentAt'])delete pending.invitation[field]
+      write(db,path,pending)
+      write(db,mail,{...read(db,mail),expiresAt:null,sentAt:null})
+    }
     write(db,receipt,{fingerprint,id:invitation.id})
     return {order:planned}
   }
   if(c.offer&&action==='reject'){
     const order=dispatch.run({action:'read',ref})
-    if(reservationDetail(db,order))calendar(db,lookup(db,ref).b,order,false)
+    if(reservationDetail(db,order,true))calendar(db,lookup(db,ref).b,order,false)
     delete c.offer
   }
   if(c.offer&&['confirm','devInvite'].includes(action)){
-    check(!reservationDetail(db,dispatch.run({action:'read',ref})),'Bitte im Reservierungsdialog freigeben.','CONFLICT')
+    check(!reservationDetail(db,dispatch.run({action:'read',ref}),true),'Bitte im Reservierungsdialog freigeben.','CONFLICT')
     delete c.offer
   }
   if(['plan','edit','own','verify','propose','replace','tick','reject','cancel','devConsent','devInvite'].includes(action)){
@@ -274,7 +438,14 @@ export function localBooking(db,dispatch,project,c,rights,actor,at,automatic=fal
   verify(state?state.invitation?.ref===ref && b.devInvitation===state.invitation.id:!b.devInvitation)
   const stale=state && state.phase!=='booked' && (at>=state.invitation.expiresAt || state.invitation.version!==order.version ||
     !order.slot || state.invitation.selection!==selectionOf(b,order) || state.invitation.text!==terms)
-  if(action==='devBooking')return {phase:state?.phase??null,invitation:state?.invitation,stale:!!stale,conditions}
+  if(action==='devBooking'){
+    const mail=[]
+    for(const suffix of ['eingang','vermieter','invitation','ms2-customer','ms2-operator']){
+      const record=read(db,'dev/mail/'+ref+'-'+suffix)
+      if(record?.kind&&record.ref===ref)mail.push({kind:record.kind,role:record.role,sentAt:record.sentAt})
+    }
+    return {phase:state?.phase??null,invitation:state?.invitation,stale:!!stale,conditions,mail,review30:state?.review30}
+  }
   check(text(key)&&key.length<=128,'Vorgangsschlüssel prüfen.')
   const receipt='dev/ms2-receipt/'+digest(key)
   const prior=read(db,receipt)
@@ -307,7 +478,11 @@ export function localBooking(db,dispatch,project,c,rights,actor,at,automatic=fal
     b.devInvitation=invitation.id
     write(db,objectKey,b)
     state={phase:'invited',invitation,balanceCents:amountCents,invitedBy:actor}
-    if(order.slot.plan)state.access=randomUUID()
+    if(order.slot.plan){
+      state.access=randomUUID()
+      invitation.sentAt=at
+      invitation.hours=(invitation.expiresAt-at)/3600000
+    }
   }else{
     const i=state?.invitation
     verify(i && i.ref===ref && i.version===version && i.id===c.invitationId && i.text===terms &&
@@ -331,7 +506,8 @@ export function localBooking(db,dispatch,project,c,rights,actor,at,automatic=fal
       for(const role of ['customer','operator']){
         const mail='dev/mail/'+ref+'-ms2-'+role
         verify(!read(db,mail))
-        write(db,mail,{ref,role,version:booked.version,at,subject:'Buchungsbestätigung',balanceCents:amountCents,depositCents})
+        write(db,mail,{ref,role,version:booked.version,at,subject:'Buchungsbestätigung',balanceCents:amountCents,depositCents,
+          ...order.slot.plan&&{...documentFor(b,order.slot,role==='customer'?'MAIL-04':'MAIL-05'),sentAt:at}})
       }
       Object.assign(state,{phase:'booked',acceptedBy:actor,acceptedAt:at,bookedVersion:booked.version})
     }

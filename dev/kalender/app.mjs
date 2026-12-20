@@ -205,12 +205,12 @@ function requested(o){
   const wish=siteConfig.timeSlots.find(x=>x.value===(w?.timeSlot??o.timeSlot))?.label
   const site=siteConfig.surfaces.find(x=>x.value===o.surface)?.label
   const s=o.slot
-  const planned=s?stamp(s.start)+(s.delivery?' bis '+stamp(s.start+7200000):''):''
+  const planned=s?.plan?esc(s.plan.pickup):s?stamp(s.start)+(s.delivery?' bis '+stamp(s.start+7200000):''):''
   const surface=site?'<p>Untergrund · '+esc(site)+'</p>':''
   if(!w)return (wish?'<p class="notice">Wunschzeit · '+esc(wish)+'<br>Geplant · '+planned+
     (o.status==='held'?'<br>Vor der Bestätigung mit dem Kundenwunsch abgleichen.':'')+'</p>':'')+surface
   return `${wishInfo(w)}${surface}
-    ${s?`<p><b>${o.status==='booked'?'Bestätigter Termin':'Zeitplan'}</b> · ${planned}<br>${s.collection?'Abholung beim Kunden':'Rückgabe'} · ${stamp(s.end)}${s.collection?' bis '+stamp(s.end+7200000):''}
+    ${s?`<p><b>${o.status==='booked'?'Bestätigter Termin':'Zeitplan'}</b> · ${planned}<br>${s.collection?'Abholung beim Kunden':'Rückgabe'} · ${s.plan?esc(s.plan.back):stamp(s.end)}${s.collection&&!s.plan?' bis '+stamp(s.end+7200000):''}
       ${o.status==='held'?'<br>Vor der Bestätigung mit dem Kundenwunsch abgleichen. Die Buchung ist noch nicht bestätigt.':''}</p>`:
       o.status==='held'?'<p class="notice"><strong>Termin offen</strong> · Bitte beide Übergaben abstimmen. Das Material ist vorläufig vorgemerkt. Eine Zusage steht aus.</p>':o.pendingPlan&&o.status==='booked'?'<p>Verbindlich gebucht. Bitte beide Übergaben abstimmen.</p>':'<p>Kein Termin vereinbart.</p>'}`
 }
@@ -239,8 +239,7 @@ async function openReservation(note=''){
     }
     return
   }
-  if(!can('plan')||!can('stock')||o.source!=='online'||o.model!=='M'||o.status!=='held'||
-    o.surface!=='rasen'||o.wish?.delivery!==false||o.wish.date!==o.wish.endDate||o.bom?.offers?.length!==0){
+  if(!can('plan')||!can('stock')||o.source!=='online'||o.status!=='held'||o.surface!=='rasen'||!o.wish){
     hash()
     return details()
   }
@@ -252,7 +251,9 @@ async function openReservation(note=''){
     if(version!==o.version||(reservation&&reservation.ref!==o.ref))
       return show('Stand geändert','<button data-refresh-reservation>Stand neu laden</button>')
     if(!reservation){hash();return details()}
-    show('Mini-Zirkus · Selbstabholung',reservationView(reservation,!!origin?.closest('.open-dates')))
+    const outbound=o.wish.delivery?'Lieferung mit Aufbau':'Selbstabholung'
+    const inbound=o.wish.delivery?'Rückholung mit Abbau':'Rückgabe am Lager'
+    show(models[o.model]+' · '+outbound,reservationView(reservation,!!origin?.closest('.open-dates')))
     const f=dialog.querySelector('[data-r02]')
     if(!f)return
     if(reservation.editor.phase){
@@ -301,12 +302,16 @@ async function openReservation(note=''){
         await call({...cmd,plan:p,ref:o.ref,version,key:crypto.randomUUID(),preview:true})
         const euro=n=>(n/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'})
         const range=(w,t)=>w+' Uhr'+(t?' · vereinbart um '+t+' Uhr':'')
+        const c=reservation.customer
+        const address='venueStreet' in c?[c.venueStreet,c.venuePostal,c.venueCity]:[c.deliveryStreet,c.addressPostal,c.deliveryCity]
         result.textContent=['Vorschau · nicht gespeichert', 'Einladung · '+o.ref,
           'Guten Tag '+[reservation.customer.firstName,reservation.customer.lastName].filter(Boolean).join(' ')+',',
-          'Ihre Reservierung für Mini-Zirkus am '+o.wish.date.split('-').reverse().join('.')+' ist noch keine Buchung.',
-          'Selbstabholung · '+range(p.pickup,p.start),p.party?'Beginn der Feier · '+p.party+' Uhr':'',
-          'Rückgabe am Lager · '+range(p.back,p.end),'Miete · '+euro(reservation.rent)+' · Kaution separat · '+euro(reservation.deposit),
-          'Bitte schließen Sie Ihre Buchung bis '+stamp(reservation.editor.expiresAt)+' Uhr ab.'].filter(Boolean).join('\n')
+          'Ihre Reservierung für '+models[o.model]+' ist noch keine Buchung.',
+          o.wish.delivery&&'Lieferadresse · '+address.join(' '),
+          outbound+' · '+(o.wish.timeSlot==='vortag'?shift(o.wish.date,-1):o.wish.date).split('-').reverse().join('.')+' · '+range(p.pickup,p.start),p.party?'Beginn der Feier · '+p.party+' Uhr':'',
+          inbound+' · '+o.wish.endDate.split('-').reverse().join('.')+' · '+range(p.back,p.end),
+          ...reservation.price.lines.map(l=>l.label+' · '+euro(l.cents)),'Gesamtpreis · '+euro(reservation.rent)+' · Kaution separat · '+euro(reservation.deposit),
+          'Die Einladung gilt '+reservation.editor.hours+' Stunden ab Versand.'].filter(Boolean).join('\n')
         result.scrollIntoView({block:'nearest'})
       }catch(e){error(e.message)}
       finally{busy=false;dialog.inert=false}
@@ -319,8 +324,7 @@ async function openReservation(note=''){
 function details(note=''){
   const o=order,s=o.slot,m=o.mat,held=o.status==='held',booked=o.status==='booked'
   const actions=[]
-  const windowed=held&&o.source==='online'&&o.model==='M'&&o.surface==='rasen'&&o.wish?.delivery===false&&
-    o.wish.date===o.wish.endDate&&o.bom?.offers?.length===0&&o.kit&&o.lines.length===3&&
+  const windowed=held&&o.source==='online'&&o.surface==='rasen'&&o.wish&&o.bom?.offers?.every(k=>k==='S1')&&o.kit&&
     (s?.plan||state.windowMode&&!o.testPhase)
   if(windowed&&can('plan')&&can('stock'))actions.push('<button data-refresh-reservation>Reservierung öffnen</button>')
   if(!s?.plan&&can('plan')&&o.testPhase!=='consented'&&(held||booked&&o.pendingPlan)&&o.wish&&o.source==='online')actions.push(btn('plan',s?'Zeitplan ändern':'Termin abstimmen',!s))
@@ -366,6 +370,7 @@ function details(note=''){
     ${requested(o)}
     ${o.safety?.verified&&can('inspect')?'<p>Nachweis · '+esc(o.safety.site)+' · '+esc(o.safety.reason)+'</p>':''}
     ${o.safety?'<p class="notice">'+(o.inquiryRef?'Absicherung':'Eigenabsicherung')+' · '+(o.safety.verified?'geprüft':'Eignungsnachweis offen')+'</p>':''}
+    ${o.reviewTask?'<p class="alert">Aufgabe · Mandat ungültig. Kartenwechsel mit dem Kunden klären. Die Buchung bleibt bestehen.</p>':''}
     ${o.conflict?'<p class="alert">Konflikt mit einer Sperre oder dem verfügbaren Material.</p>':''}
     ${held&&o.accessories==='open'?'<p class="notice">Zubehör offen</p>':''}
     ${o.missingFan?'<p class="alert">Gebläse fehlt. '+(o.proposal?'Vorschlag · '+esc(o.alternativeNames?.[o.proposal]??o.proposal)+' ist noch nicht reserviert.':'')+'</p>':''}

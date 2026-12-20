@@ -148,7 +148,7 @@ Für den Prüffall vom 1. Mai mit Miettag 10. Juni gelten ausschließlich diese 
 
 ```sh
 export HB_DEV_NOW=2027-05-01T10:00:00+02:00
-export HB_DEV_INVITE_UNTIL=2027-05-03T08:00:00Z
+export HB_DEV_INVITE_HOURS=24
 export HB_DEV_MANDATE_RESULT=valid
 export HB_DEV_CARD_UNTIL=2027-06-30
 HB_DEV_CUSTOMER=1 LAGER_ROLE=owner node dev/kalender/server.mjs innodb 0
@@ -156,7 +156,7 @@ HB_DEV_CUSTOMER=1 LAGER_ROLE=owner node dev/kalender/server.mjs innodb 0
 
 1. Unter **Übergabezeiten** die beiden verbindlichen Zeitfenster für Selbstabholung und Rückgabe eintragen. Im Prüffall sind das `09:00-11:00` und `18:00-20:00`. Die einzelnen Wunschzeiten im Kundenformular bleiben davon unabhängig.
 2. Auf der Kundenseite Mini-Zirkus für einen Miettag auf Rasen ohne Extras zur Selbstabholung am Vormittag anfragen. In der Disposition **Offene Termine** und dieselbe Referenz öffnen. Alle fünf Uhrzeiten dürfen leer bleiben. Ohne genaue interne Zeiten hält das System den Bestand vom Beginn des Packtags bis zum Ende des gewählten Tages der Einsatzbereitschaft belegt. Die beiden Übergabefenster prüft es vollständig.
-3. **Vorschau** verändert nichts. **Reservierung freigeben** erzeugt eine lokale Einladung. Die Frist ist eine explizite DEV-Vorgabe, keine Entscheidung über die spätere Gültigkeitsdauer. Ohne Frist oder ohne beide Fenster ist keine Freigabe über R02 möglich. Ohne konfigurierte Fenster und Frist bleibt die frühere lokale Demo erreichbar.
+3. **Vorschau** verändert nichts. **Reservierung freigeben** erzeugt eine lokale Einladung. Nach ENT-01 gilt eine zentral konfigurierbare Dauer von 24 Stunden ab Versand. Die interne Prüffrist bleibt separat. Ohne beide Fenster gibt es keine Freigabe im neuen Dialog.
 4. Über **Einladung öffnen** die Kundenseite auf dem zweiten lokalen Dienst aufrufen. Die Adresse nicht kopieren oder protokollieren. Zum Fortsetzen die Einladung erneut über den Vorgang öffnen. Die Checkbox verwendet ausschließlich den vorhandenen Entwurf R03. Keine Kartendaten eingeben.
 5. Die Testeinrichtung über 0 € starten. Bei gültigem simuliertem Ergebnis wird der Auftrag im DEV automatisch angenommen. **Keine** zusätzliche Vermieterbestätigung. Kalender neu laden und den Vorgang in seiner Mietwoche öffnen. Miete offen, Kaution separat. Nachrichten und externer Kalender sind lokale Belege.
 
@@ -169,3 +169,23 @@ python3 dev/kalender/r02_customer_test.py
 python3 dev/kalender/r02_customer_test.py sqlite open
 python3 dev/kalender/r02_customer_test.py sqlite invalid
 ```
+
+## MS2 2B R03 · isolierte Prüfungen
+
+Der DEV-Server verwendet nur lokale Dienste und synthetische Daten. Bei Lieferung bilden die angebotenen Liefer- und Abholzeiten jeweils den Beginn eines zweistündigen Fensters. Bei Selbstabholung gelten die beiden konfigurierten Bereiche. Eine genaue Zeit ist optional. Der Materialbedarf bleibt an der vorhandenen Vorgangsreferenz.
+
+Die oben gezeigte Uhr und der Aufbau gelten weiter. Für M01 eine aktuell gültige Karte mit Ablauf vor Übergabe simulieren, zum Beispiel mit `HB_DEV_CARD_UNTIL=2027-05-31` und `HB_DEV_REPLACEMENT_UNTIL=2027-07-31`. Der Wechsel im Einladungsdialog ist freiwillig und innerhalb der Einladungsfrist möglich. Der bisherige Nachweis bleibt bis zur erfolgreichen Prüfung der Ersatzkarte erhalten. Die Baroption bleibt bestehen.
+
+Für M02 den lokalen Dienst auf demselben Bestand mit Prüfuhr 11. Mai und `HB_DEV_REVIEW_RESULT` neu starten. Pro Start erfolgt ein Prüflauf. Die Folge `error`, `open`, `invalid`, `valid` zeigt zwei Wiederanläufe und eine einmalige Aufgabe am gebuchten Vorgang. Ein abgeschlossener Lauf wird nicht wiederholt. Keine automatische Mail oder Zahlung. Der Lauf betrifft nur den Zeitpunkt 30 Tage vor Mietbeginn.
+
+```sh
+node --test tests/ms2-booking.mjs tests/r03-integrations.mjs
+python3 dev/kalender/r03_test.py sqlite smoke
+python3 dev/kalender/r03_test.py innodb smoke
+python3 dev/kalender/r03_test.py sqlite full
+python3 dev/kalender/r03_test.py innodb full
+python3 dev/kalender/r02_customer_test.py sqlite m01
+python3 dev/kalender/r02_customer_test.py innodb m01
+```
+
+Die Variantenläufe enden nach dem erneuten Öffnen der bestätigten Buchung. Die fünf lokalen Versandbelege sind kein Postfachnachweis. Die isolierte Komposition in `dev/disposition/test-runtime.mjs` ist weder im lokalen HTTP-Dienst noch im Auslieferungspaket aktiviert. Die Tests injizieren Antworten für die Test-API, den Kalender und die beiden Postfachrollen. Eine spätere Einbindung benötigt eine freigegebene Kundenfassung, einen autorisierten TEST-Host mit geschützter Rückkehrsitzung, die vorhandene Website-Vormerkung, einen dauerhaften bedingt schreibbaren Speicher und einen Abgleich mit den beiden freigegebenen Postfächern. Der interne Versandmodus `deferred` hält den Zugang bis zum bestätigten Versand gesperrt. Niemals Versand oder Einrichtung über die Browser-Rückkehr allein bestätigen.

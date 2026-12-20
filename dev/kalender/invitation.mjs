@@ -21,14 +21,16 @@ function invitation(){
     const v=await send()
     main.replaceChildren()
     line('small','Hüpfburg Haimhausen · DEV · Kein Versand oder Einzug')
-    line('h1','Ihre Einladung für Mini-Zirkus')
+    line('h1','Ihre Einladung für '+({M:'Mini-Zirkus',P:'Partyburg',C:'Clown Standard'})[v.model])
     line('p',v.ref)
-    line('h2',v.date.split('-').reverse().join('.'))
+    line('h2',v.date.split('-').reverse().join('.')+(v.date===v.endDate?'':' – '+v.endDate.split('-').reverse().join('.')))
+    if(v.delivery)line('p','Lieferadresse · '+v.address.join(' '))
     const range=(w,t)=>w+' Uhr'+(t?' · vereinbart um '+t+' Uhr':'')
-    line('p','Selbstabholung · '+v.pickupDate.split('-').reverse().join('.')+' · '+range(v.pickup,v.start))
+    line('p',(v.delivery?'Lieferung mit Aufbau':'Selbstabholung')+' · '+v.pickupDate.split('-').reverse().join('.')+' · '+range(v.pickup,v.start))
     if(v.party)line('p','Beginn der Feier · '+v.party+' Uhr')
-    line('p','Rückgabe am Lager · '+range(v.back,v.end))
-    line('strong','Miete · '+euro(v.amountCents)+' · Kaution separat · '+euro(v.depositCents))
+    line('p',(v.delivery?'Rückholung mit Abbau':'Rückgabe am Lager')+' · '+v.endDate.split('-').reverse().join('.')+' · '+range(v.back,v.end))
+    for(const l of v.lines)line('p',l.label+' · '+euro(l.cents))
+    line('strong','Gesamtpreis · '+euro(v.amountCents)+' · Kaution separat · '+euro(v.depositCents))
     line('p','Einladung gültig bis '+new Date(v.expiresAt).toLocaleString('de-DE',{timeZone:'Europe/Berlin',dateStyle:'medium',timeStyle:'short'})+' Uhr (Berlin).')
     function button(label,key,submit){
       const b=line('button',label)
@@ -48,6 +50,10 @@ function invitation(){
     }
     if(v.phase==='booked'){
       line('h2','Buchung bestätigt · DEV')
+      if(v.warning){
+        line('p','Ihre Karte läuft vor der Übergabe ab. Sie können jetzt eine andere Karte hinterlegen, später mit uns wechseln oder bei Übergabe bar zahlen. Die Buchung bleibt bestätigt.')
+        button('Karte wechseln · DEV-Simulation','replace',{step:'replace',accepted:true})
+      }
       line('p','Die Miete ist offen. Die Kaution bleibt separat. Das Mandat wurde simuliert.')
       return
     }
@@ -59,7 +65,7 @@ function invitation(){
       const summary=line('summary','Zahlungsbedingungen · Entwurf '+v.revision)
       const copy=line('p',v.conditions)
       details.append(summary,copy)
-      line('p','Sobald der lokale Simulator ein gültiges Testmandat meldet, wird Ihre Reservierung im DEV automatisch gebucht. Dies kann auch nach dem Schließen der Seite geschehen.')
+      line('p','Sobald der lokale Simulator ein gültiges Testmandat meldet, wird Ihre Reservierung im DEV automatisch gebucht.')
       const label=line('label','')
       const box=document.createElement('input')
       box.type='checkbox'
