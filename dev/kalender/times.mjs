@@ -18,6 +18,9 @@ export async function times({show,error}){
     <p class="muted">Trenne mehrere Uhrzeiten mit Kommas. Für Fahrten zum Kunden gib jeweils den Beginn des zweistündigen Fensters ein.</p>
     ${Object.entries(options).map(([k,label])=>`<label>${label} · ${['pickup','back'].includes(k)?'Uhrzeit':'Fensterbeginn'}
       <input autocomplete="off" name="${k}" value="${esc(data.times[k].join(', '))}" placeholder="HH:mm"></label>`).join('')}
+    ${data.windows?`<fieldset><legend>Verbindliche Zeitfenster im Reservierungsdialog</legend>
+      <p>Mehrere Zeitfenster mit Komma trennen. Ohne Angebot bleibt die Freigabe gesperrt.</p>
+      ${['pickup','back'].map(k=>`<label>${options[k]}<input name="${k}Windows" value="${esc(data.windows[k].join(', '))}" placeholder="HH:mm-HH:mm"></label>`).join('')}</fieldset>`:''}
     <div role="status"></div><button class="primary">Zeiten speichern</button></form>`)
   const f=d.querySelector('form')
   f.oninput=()=>{f.querySelector('[role=status]').textContent='';d.querySelector('#feedback').textContent=''}
@@ -32,12 +35,15 @@ export async function times({show,error}){
       }
       times[k]=a
     }
+    const windows=data.windows&&Object.fromEntries(['pickup','back'].map(k=>[k,
+      f.elements[k+'Windows'].value.split(',').map(t=>t.trim()).filter(Boolean)]))
     f.inert=true
     try{
       const response=await request('/api/zeiten',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({version:data.version,times})})
+        body:JSON.stringify({version:data.version,times,windows})})
       const result=await response.json()
       if(!f.isConnected)return
+      if(result.code==='INVALID')return error('Bitte Zeitfenster im Format HH:mm-HH:mm mit aufsteigenden Zeiten eingeben.')
       if(!response.ok)return error(result.code==='VERSION'?'Die Zeiten wurden inzwischen geändert. Schließe das Fenster und öffne es erneut.':errorText(result.code))
       data=result
       for(const k in options)f.elements[k].value=data.times[k].join(', ')

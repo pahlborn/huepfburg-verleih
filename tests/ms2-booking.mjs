@@ -415,3 +415,53 @@ test('MS2-2B / PK-10 / SM-M00 · Sofortzahlung und bereits bestätigte Buchung b
   assert.deepEqual(f.booking(booked.ref),oldBooking)
   assertHeld(f,direct)
 })
+
+const windows={pickup:['09:00-11:00'],back:['18:00-20:00']}
+async function releaseFixture(t){
+  const f=setup(t),o=await f.book()
+  const offer={windows,version:1,expiresAt}
+  const {reservation}=await success(f.desk,{action:'read',view:'reservation',ref:o.ref,offer})
+  const plan={pickup:windows.pickup[0],back:windows.back[0],packDate:o.wish.date,readyDate:o.wish.endDate,
+    pack:'',start:'',party:'',end:'',ready:''}
+  return {f,o,cmd:command('releaseReservation',o,{offer,proof:reservation.editor.proof,plan})}
+}
+
+test('R02 · Freigabe prüft Angebot, Zeit, Preis, Sperren und alte Wege erneut',async t=>{
+  const {f,o,cmd}=await releaseFixture(t)
+  const before=f.snapshot()
+  await success(f.desk,{...cmd,preview:true})
+  assert.deepEqual(f.snapshot(),before)
+  await rejectUnchanged(f,cmd,f.open(['read','plan']),'DENIED')
+  await rejectUnchanged(f,{...cmd,offer:{...cmd.offer,version:2}},f.desk,'VERSION')
+  for(const plan of [{start:'08:59'},{ready:'19:59'},{pack:'09:01'},{end:'20:01'},{back:'17:00-18:00'}])
+    await rejectUnchanged(f,{...cmd,plan:{...cmd.plan,...plan}})
+  f.time(expiresAt)
+  await rejectUnchanged(f,cmd)
+  f.time(received)
+  f.changeFixture(f.objectKey(o.ref),b=>b.price.lines[0].cents++)
+  await rejectUnchanged(f,cmd,f.desk,'CONFLICT')
+  f.changeFixture(f.objectKey(o.ref),b=>b.price.lines[0].cents--)
+  await success(f.desk,{action:'block',ref:'outside',key:'outside',type:'handover',reason:'DEV',
+    from:slot.start+2*hour,to:slot.end-hour})
+  const {reservation}=await success(f.desk,{action:'read',view:'reservation',ref:o.ref,offer:cmd.offer})
+  cmd.proof=reservation.editor.proof
+  await success(f.desk,{...cmd,preview:true})
+  await success(f.desk,{action:'block',ref:'inside',key:'inside',type:'handover',reason:'DEV',
+    from:slot.start+hour,to:slot.start+2*hour})
+  await rejectUnchanged(f,cmd,f.desk,'CONFLICT')
+})
+
+test('R02 · Freigabe schließt konkurrierende Ablehnung und Bestätigung aus',async t=>{
+  const {f,o,cmd}=await releaseFixture(t)
+  const {order}=await success(f.desk,cmd)
+  const after=f.snapshot()
+  await success(f.desk,cmd)
+  assert.deepEqual(f.snapshot(),after)
+  assert.equal(order.status,'held')
+  assert.equal(order.slot.party,null)
+  for(const action of ['confirm','reject','plan','cancel','devConsent','devInvite']){
+    await rejectUnchanged(f,command(action,order,{reason:'DEV'}))
+  }
+  await rejectUnchanged(f,command('reject',o,{reason:'DEV'}))
+  assert.equal(f.mandate(o.ref).phase,'invited')
+})

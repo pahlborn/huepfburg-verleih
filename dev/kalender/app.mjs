@@ -178,8 +178,8 @@ async function save(input,retry=false){
       'Gespeichert.'
     const next=result.order
     dialog.inert=false
-    const date=next?(next.slot?.party!=null?dayOf(next.slot.party):next.wish?.date??day):cmd.from?dayOf(cmd.from):day
-    refresh={date,ref:next?.ref,notice:note,cycle:!!cmd.positionIds||cmd.action==='finishPack'||cmd.action==='correct',reference:next?.ref??result.block?.ref??cmd.ref,inquiry:result.inquiry?.ref}
+    const date=cmd.action==='releaseReservation'?day:next?(next.slot?.party!=null?dayOf(next.slot.party):next.wish?.date??day):cmd.from?dayOf(cmd.from):day
+    refresh={date,ref:next?.ref,notice:note,cycle:cmd.action==='releaseReservation'||!!cmd.positionIds||cmd.action==='finishPack'||cmd.action==='correct',reference:next?.ref??result.block?.ref??cmd.ref,inquiry:result.inquiry?.ref}
     await reloadSaved()
   }catch(e){
     dialog.inert=false
@@ -253,6 +253,64 @@ async function openReservation(note=''){
       return show('Stand geändert','<button data-refresh-reservation>Stand neu laden</button>')
     if(!reservation){hash();return details()}
     show('Mini-Zirkus · Selbstabholung',reservationView(reservation,!!origin?.closest('.open-dates')))
+    const f=dialog.querySelector('[data-r02]')
+    if(!f)return
+    if(reservation.editor.phase){
+      const {link,expired,phase}=reservation.editor
+      if(link){
+        const a=document.createElement('a')
+        a.href=link
+        a.rel='noopener noreferrer'
+        a.target='_blank'
+        a.textContent='Einladung öffnen · Kundenansicht im DEV'
+        f.append(a)
+      }
+      if(expired&&phase==='invited'){
+        const button=document.createElement('button')
+        button.type='button'
+        button.textContent='Unbenutzte Einladung ablehnen'
+        button.onclick=()=>act('reject')
+        f.append(button)
+      }
+      return
+    }
+    f.onchange=()=>{
+      const hint=(selector,label,time)=>{
+        f.querySelector(selector).textContent=time?'Intern · '+label+' '+time+' Uhr':'Intern'
+      }
+      hint('[data-r02-pack-hint]','bis',f.elements.pickup.value.split('-')[0])
+      hint('[data-r02-ready-hint]','ab',f.elements.back.value.split('-')[1])
+    }
+    const result=f.querySelector('[data-r02-result]')
+    const command=()=>{
+      const plan=Object.fromEntries(new FormData(f))
+      delete plan.agreed
+      return {action:'releaseReservation',plan,agreed:f.elements.agreed.checked,proof:reservation.editor.proof}
+    }
+    f.onsubmit=e=>e.preventDefault()
+    f.oninput=()=>{result.textContent='';dialog.querySelector('#feedback').textContent=''}
+    f.querySelector('[data-r02-reject]').onclick=()=>act('reject')
+    f.querySelector('[data-r02-release]').onclick=()=>{result.textContent='';save(command())}
+    f.querySelector('[data-r02-preview]').onclick=async()=>{
+      if(busy)return
+      busy=true
+      dialog.inert=true
+      result.textContent=''
+      try{
+        const {plan:p,...cmd}=command()
+        await call({...cmd,plan:p,ref:o.ref,version,key:crypto.randomUUID(),preview:true})
+        const euro=n=>(n/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'})
+        const range=(w,t)=>w+' Uhr'+(t?' · vereinbart um '+t+' Uhr':'')
+        result.textContent=['Vorschau · nicht gespeichert', 'Einladung · '+o.ref,
+          'Guten Tag '+[reservation.customer.firstName,reservation.customer.lastName].filter(Boolean).join(' ')+',',
+          'Ihre Reservierung für Mini-Zirkus am '+o.wish.date.split('-').reverse().join('.')+' ist noch keine Buchung.',
+          'Selbstabholung · '+range(p.pickup,p.start),p.party?'Beginn der Feier · '+p.party+' Uhr':'',
+          'Rückgabe am Lager · '+range(p.back,p.end),'Miete · '+euro(reservation.rent)+' · Kaution separat · '+euro(reservation.deposit),
+          'Bitte schließen Sie Ihre Buchung bis '+stamp(reservation.editor.expiresAt)+' Uhr ab.'].filter(Boolean).join('\n')
+        result.scrollIntoView({block:'nearest'})
+      }catch(e){error(e.message)}
+      finally{busy=false;dialog.inert=false}
+    }
   }catch(e){
     if(pending.isConnected&&dialog.open&&order===o)
       show('Reservierung',`<p role="alert">${esc(e.message)}</p><button data-reload>Kalender neu laden</button>`)
@@ -261,14 +319,18 @@ async function openReservation(note=''){
 function details(note=''){
   const o=order,s=o.slot,m=o.mat,held=o.status==='held',booked=o.status==='booked'
   const actions=[]
-  if(can('plan')&&o.testPhase!=='consented'&&(held||booked&&o.pendingPlan)&&o.wish&&o.source==='online')actions.push(btn('plan',s?'Zeitplan ändern':'Termin abstimmen',!s))
+  const windowed=held&&o.source==='online'&&o.model==='M'&&o.surface==='rasen'&&o.wish?.delivery===false&&
+    o.wish.date===o.wish.endDate&&o.bom?.offers?.length===0&&o.kit&&o.lines.length===3&&
+    (s?.plan||state.windowMode&&!o.testPhase)
+  if(windowed&&can('plan')&&can('stock'))actions.push('<button data-refresh-reservation>Reservierung öffnen</button>')
+  if(!s?.plan&&can('plan')&&o.testPhase!=='consented'&&(held||booked&&o.pendingPlan)&&o.wish&&o.source==='online')actions.push(btn('plan',s?'Zeitplan ändern':'Termin abstimmen',!s))
   if(can('plan')&&held&&!s)actions.push(btn('reject','Ablehnen'),btn('tick','Frist prüfen'))
-  if(can('plan')&&held&&s){
+  if(can('plan')&&held&&s&&!s.plan){
     if(o.testPhase!=='consented')actions.push(btn('edit','Zubehör bearbeiten',true))
     if(m&&o.testPhase!=='consented')actions.push(btn('own','Eigene Matten'))
     if(o.missingFan)actions.push(o.proposal?btn('replace','Ersatz bestätigen'):btn('propose','Ersatz vorschlagen'))
-    if(o.source==='online'&&window.testBooking)actions.push(btn('devBooking','Testmandat · DEV'))
-    if(!o.testPhase)actions.push(btn('confirm','Buchung bestätigen'))
+    if(!windowed&&o.source==='online'&&window.testBooking)actions.push(btn('devBooking','Testmandat · DEV'))
+    if(!windowed&&!o.testPhase)actions.push(btn('confirm','Buchung bestätigen'))
     actions.push(btn('reject','Ablehnen'))
     if(o.testPhase!=='consented')actions.push(btn('tick','Frist prüfen'))
   }
@@ -292,9 +354,9 @@ function details(note=''){
   const rows=s?[
     ['Miettag',rentalDay.split('-').reverse().join('.')+(rentalDay!==dayOf(s.end)?' bis '+dayOf(s.end).split('-').reverse().join('.'):'')],
     ['Belegung',stamp(s.pack)+' bis '+stamp(s.ready)],
-    ['Packbeginn',stamp(s.pack)],[s.delivery?'Lieferung':'Selbstabholung',time(s.start,s.delivery)],
-    ['Feierbeginn',s.party===null?'Uhrzeit offen':stamp(s.party)],[s.collection?'Abholung beim Kunden':'Rückgabe',time(s.end,s.collection)],
-    ['Wieder einsatzbereit',stamp(s.ready)]]:[]
+    ['Packbeginn',s.plan&&!s.plan.pack?'Uhrzeit offen':stamp(s.pack)],[s.delivery?'Lieferung':'Selbstabholung',s.plan?s.plan.pickup+(s.plan.start?' · '+s.plan.start:''):time(s.start,s.delivery)],
+    ['Feierbeginn',s.party===null?'Uhrzeit offen':stamp(s.party)],[s.collection?'Abholung beim Kunden':'Rückgabe',s.plan?s.plan.back+(s.plan.end?' · '+s.plan.end:''):time(s.end,s.collection)],
+    ['Wieder einsatzbereit',s.plan&&!s.plan.ready?'Uhrzeit offen':stamp(s.ready)]]:[]
   show(models[o.model]+' · '+o.ref,`
     ${note?'<p class="notice" role="status">'+esc(note)+'</p>':''}
     <p><b>${esc(o.rejected?'Abgelehnt':names[o.status]||o.status)}</b> · ${o.source==='inquiry'?'Aus Anfrage':o.source==='online'?'Online':o.source==='owner'?'Intern':'Telefon'} · Stand ${o.version}</p>
