@@ -46,10 +46,10 @@ function hash(inquiry,reservation=false){
 function inbox(ref='',note=''){
   return inquiries({...api(),call,hash,openOrder:(date,id)=>load(date,id)},ref,note)
 }
-let cycleStep='pack'
+let cycleStep
 function close(){
   if(busy||unresolved||refresh)return
-  cycleStep='pack'
+  cycleStep=undefined
   dialog.close()
   if(dialog.querySelector('.m03'))dialog.replaceChildren()
   order=null
@@ -232,7 +232,8 @@ async function openReservation(note=''){
           '.m03-title h3').querySelector('.cycle')
         bindCycle(root,cycle,{onStep:render,onAction:input=>save(materialCommand(input))})
       }
-      render(cycleStep)
+      // Retain the selected tab after a save. On opening or reloading, use the fresh order.
+      render((note && cycleStep) || cycle.resumeStep)
     }catch(e){
       if(loading.isConnected&&dialog.open)show('Materialkreislauf',`<p role="alert">${esc(e.message)}</p><button data-refresh-reservation>Erneut laden</button>`)
     }

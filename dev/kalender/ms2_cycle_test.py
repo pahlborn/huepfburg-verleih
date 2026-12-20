@@ -51,24 +51,48 @@ def exercise(ctx, base, ref, html):
     numbers = [line['inventory'] for line in read()['lines']]
     assert sorted(numbers) == ['INV-M-1', 'INV-bag-M', 'INV-fan-2']
 
-    def compare(states):
+    def compare(stage, expected_step, states):
+        order = read()
         page.reload()
         expect(items).to_have_count(3)
+        expect(cycle).to_have_attribute('data-cycle-step', expected_step)
+        expect(cycle.locator(f'[data-cycle-step-button={expected_step}]')).to_have_attribute('aria-current', 'step')
+        if expected_step != 'pack':
+            expect(cycle.get_by_text('Früherer Packstand:', exact=False)).to_have_count(0)
+            expect(cycle.locator('[data-cycle-action=pack], [data-cycle-action=finishPack], [data-cycle-print=pickup]')).to_have_count(0)
         warehouse = ctx.new_page()
-        for idx, (number, state) in enumerate(zip(numbers, states)):
-            expect(items.nth(idx)).to_contain_text(number)
-            expect(items.nth(idx)).to_contain_text(state)
-            warehouse.goto(base+'/lager?from='+str(epoch('2027-06-10T08:00:00+02:00'))+'&to='+str(epoch('2027-06-10T21:00:00+02:00')))
+        warehouse.goto(base+'/lager?from='+str(epoch('2027-06-10T08:00:00+02:00'))+'&to='+str(epoch('2027-06-10T21:00:00+02:00')))
+        for idx, (number, (location, state)) in enumerate(zip(numbers, states, strict=True)):
+            item = items.nth(idx)
+            expect(item.get_by_text(f'Inventarnummer: {number}', exact=True)).to_be_visible()
+            expect(item.get_by_text(f'Aufenthalt: {location} · Zustand: {state}', exact=True)).to_be_visible()
             warehouse.reload()
             warehouse.get_by_role('button', name='Artikel anlegen', exact=True).click()
             search = warehouse.get_by_role('combobox', name='Artikel suchen')
             search.fill(number)
+            if expected_step == 'pack' and idx == 0:
+                results = warehouse.get_by_role('listbox', name='Artikelauswahl')
+                expect(search).to_be_focused()
+                expect(results.get_by_role('option')).to_have_count(1)
+                search.press('ArrowDown')
+                expect(results.get_by_role('option')).to_be_focused()
+                warehouse.keyboard.press('Tab')
+                expect(warehouse.get_by_role('button', name='Neuer Artikel', exact=True)).to_be_focused()
+                expect(results).to_be_hidden()
+                expect(search).to_have_attribute('aria-expanded', 'false')
+                warehouse.keyboard.press('Shift+Tab')
+                expect(search).to_be_focused()
+                print('M04 Tastatur: Tab schließt die Artikelauswahl', flush=True)
             search.press('ArrowDown')
             warehouse.keyboard.press('Enter')
             expect(warehouse.locator('.m04 [data-part][aria-pressed=true]')).to_contain_text(number)
-            expect(warehouse.locator('.m04 .material')).to_contain_text(state)
+            material = warehouse.locator('.m04 .material')
+            for label, value in [('Aufenthaltsort', location), ('Materialstatus', state)]:
+                field = material.locator('dl div').filter(has=warehouse.get_by_text(label, exact=True))
+                expect(field.locator('dd')).to_have_text(value)
         warehouse.close()
-        print('M03 + M04', states, flush=True)
+        assert read() == order, f'{stage}: Reload verändert den gespeicherten Stand'
+        print(f'{stage} V{order["version"]}: {expected_step}, M03 + M04 {states}', flush=True)
 
     for idx in range(3):
         expect(cycle.locator('[data-cycle-action=finishPack]')).to_have_count(0)
@@ -77,25 +101,29 @@ def exercise(ctx, base, ref, html):
     change('pack', 0)
     for n in numbers:
         expect(cycle.locator('.cycle-preview')).to_contain_text(n)
-    compare(['Gepackt']*3)
+    compare('Stücke gepackt, Packabschluss offen', 'pack', [('Lager', 'Gepackt')]*3)
     change('finishPack')
-    step('handover')
+    compare('Packabschluss', 'handover', [('Lager', 'Packliste abgeschlossen')]*3)
     change('issue')
     change('correct', 0, 'issue')
     expect(cycle.locator('[data-cycle-action=issue]')).to_contain_text('Offenes Stück')
     change('issue')
-    compare(['Beim Kunden']*3)
-    step('return')
+    step('pack')
+    expect(cycle.get_by_text('Früherer Packstand: gepackt', exact=True)).to_have_count(3)
+    compare('Ausgabe, zuletzt manuell Packliste geöffnet', 'return', [('Beim Kunden', 'Ausgegeben')]*3)
     change('return', 0)
     expect(cycle.locator('.cycle-preview')).to_contain_text('noch beim Kunden')
     expect(cycle.locator('.cycle-preview')).to_contain_text('10.06.2027')
-    compare(['Rücknahme', 'Beim Kunden', 'Beim Kunden'])
+    pending = ('Rücknahme', 'Zurückgegeben – Kontrolle offen')
+    with_customer = ('Beim Kunden', 'Ausgegeben')
+    compare('Teilrücknahme', 'return', [pending, with_customer, with_customer])
+    expect(cycle.locator('[data-cycle-action=return]')).to_have_count(2)
     step('storage')
     expect(cycle.locator('[data-cycle-action=check]')).to_have_count(1)
     step('return')
     for idx in (1, 2):
         change('return', idx)
-    step('storage')
+    compare('Vollständige Rücknahme, Kontrolle offen', 'storage', [pending]*3)
 
     def inspect(idx, passed):
         item = items.nth(idx)
@@ -105,13 +133,15 @@ def exercise(ctx, base, ref, html):
         change('check', idx)
 
     inspect(0, False)
-    expect(items.nth(0)).to_contain_text('Beanstandet')
+    compare('Beanstandung', 'storage', [('Rücknahme', 'Beanstandet – gesperrt'), pending, pending])
     expect(items.nth(0).locator('[data-cycle-action=release]')).to_have_count(0)
     change('correct', 0, 'check')
     for idx in range(3):
         inspect(idx, True)
+    compare('Vollständige Kontrolle, Freigabe offen', 'storage', [('Rücknahme', 'Geprüft')]*3)
+    for idx in range(3):
         change('release', idx)
-    compare(['Freigegeben']*3)
+    compare('Vollständige Freigabe', 'storage', [('Lager', 'Freigegeben')]*3)
     assert all(l['cleared'] == 1 for l in read()['lines'])
 
 
