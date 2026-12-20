@@ -265,10 +265,10 @@ async function openReservation(note=''){
         a.textContent='Einladung öffnen · Kundenansicht im DEV'
         f.append(a)
       }
-      if(expired&&phase==='invited'){
+      if(expired&&['invited','invalid','cancelled'].includes(phase)){
         const button=document.createElement('button')
         button.type='button'
-        button.textContent='Unbenutzte Einladung ablehnen'
+        button.textContent='Abgelaufene Reservierung ablehnen'
         button.onclick=()=>act('reject')
         f.append(button)
       }

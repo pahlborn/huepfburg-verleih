@@ -30,7 +30,7 @@ const html=`<!doctype html><html lang="de"><head><meta charset="utf-8">
 <style>${read('../dispo/style.css')}\n${read('style.css')}</style></head>
 <body><header class="mast"><div class="wrap"><strong>Hüpfburg <span>Haimhausen</span></strong>
 <span class="sample">DEV · ${role==='read'?'Nur lesen':'Vermietung'}</span>
-<div class="actions">${withCustomer?'<button data-times>Übergabezeiten</button>':''}<button data-lager>Lagerverwaltung</button><button data-help>Hilfe</button></div></div></header>
+<div class="actions">${withCustomer?'<button data-times disabled>Übergabezeiten</button>':''}<button data-lager>Lagerverwaltung</button><button data-help>Hilfe</button></div></div></header>
 <main class="wrap" aria-live="polite">Kalender wird geladen …</main>
 <dialog aria-labelledby="heading"></dialog><script>${role==='owner'?bundle('test-booking.mjs'):''}</script><script>${bundle('app.mjs')}</script></body></html>`
 const service=await connect(file,role)
@@ -63,7 +63,7 @@ const server=createServer(async(req,res)=>{
     }
     const input=JSON.parse(body)
     if(settings)return reply(200,offers.save(input))
-    if(input.action==='customerInvitation')return reply(403,{ok:false,code:'DENIED'})
+    if(['customerInvitation','localMandateResult'].includes(input.action))return reply(403,{ok:false,code:'DENIED'})
     delete input.offer
     if(path==='/api/dispo'&&withCustomer){
       const expiresAt=Date.parse(process.env.HB_DEV_INVITE_UNTIL||'')||null

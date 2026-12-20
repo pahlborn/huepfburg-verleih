@@ -1,5 +1,5 @@
 import {materialLabel} from '../material-label.mjs'
-import {stamp,itemName} from './common.mjs'
+import {stamp,itemName,dayOf} from './common.mjs'
 
 // #72 owns the transitions. This projection only selects controls for the supplied snapshot.
 export function hasCycle(o){
@@ -54,7 +54,9 @@ export function materialView(o,rights,now){
   const summary=title+' · '+ref+' · Stand '+version+'\n'
   const list=describe=>items.map((item,index)=>[item.name,item.inventory||'Inventarnummer fehlt',
     describe(lines[index])].join(' · ')).join('\n')
-  const previews={pickup:summary+'Übergabe '+stamp(slot.start)+'\n'+list(l=>l.packed?'gepackt':'offen')}
+  const appointment=(key,range)=>slot.plan?dayOf(slot[key]).split('-').reverse().join('.')+' · '+
+    slot.plan[range]+(slot.plan[key]?' · '+slot.plan[key]:''):stamp(slot[key])
+  const previews={pickup:summary+'Übergabe '+appointment('start','pickup')+'\n'+list(l=>l.packed?'gepackt':'offen')}
   if(lines.some(l=>l.returned))previews.return=summary+list(l=>l.returned?
     'zurück'+(l.returnedAt?' am '+stamp(l.returnedAt):''):l.issued?'noch beim Kunden':'nicht ausgegeben')+
     '\nKeine Kautionsfreigabe durch die Rücknahme.'
@@ -63,7 +65,7 @@ export function materialView(o,rights,now){
       (lines.some(l=>l.failed)?'Beanstandung':lines.every(l=>l.checked)?'Freigabe offen':'Kontrolle offen'):
       returned?'Teilrücknahme':
       issued?'Ausgegeben':packComplete?'Packen abgeschlossen':items.filter(l=>l.packed).length+' von 3 gepackt',
-    message:o.bookingPending?'Buchung zuerst abgleichen. Packen und Ausgabe gesperrt.':o.conflict?'Konflikt · Verfügbarkeit klären.':'Übergabe '+stamp(slot.start)+' · Rücknahme '+stamp(slot.end),
+    message:o.bookingPending?'Buchung zuerst abgleichen. Packen und Ausgabe gesperrt.':o.conflict?'Konflikt · Verfügbarkeit klären.':'Übergabe '+appointment('start','pickup')+' · Rücknahme '+appointment('end','back'),
     payment:!o.bookingPending&&o.testPhase==='booked'?'Miete offen · Testkarte eingerichtet':'Separat prüfen',
     deposit:'Separat prüfen · keine automatische Freigabe'}
 }

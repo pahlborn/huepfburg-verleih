@@ -97,7 +97,7 @@ export function reservationView(r,fromOpen) {
           ${!readOnly?`<label><input type="checkbox" name="agreed"> Abweichende Wunschzeiten mit dem Kunden abgestimmt</label>
           ${!editor.windows.pickup.length||!editor.windows.back.length?'<p>Bitte zuerst unter Übergabezeiten beide Zeitfenster hinterlegen.</p>':''}
           <p>${editor.expiresAt?'DEV · Einladung bis '+time(editor.expiresAt):'Keine DEV-Einladungsfrist festgelegt.'}</p>`:''}
-          ${editor.expired?'<p class="alert">Einladung abgelaufen. Bitte persönlich klären.</p>':readOnly?'<p>Einladung erstellt · Zeitplan nur zur Ansicht.</p>':`<div class="m03-actions">
+          ${editor.expired?'<p class="alert">Einladung abgelaufen. Bitte persönlich klären.</p>':readOnly?'<p>'+({open:'Testmandat offen',cancelled:'Einrichtung abgebrochen',invalid:'Testmandat ungültig'}[editor.phase]??'Einladung erstellt')+' · Keine verbindliche Buchung. Zeitplan nur zur Ansicht.</p>':`<div class="m03-actions">
             <button type="button" data-r02-reject>Ablehnen</button><button type="button" data-r02-preview>Vorschau</button>
             <button type="button" class="primary m03-primary" data-r02-release ${!editor.expiresAt||!editor.windows?.pickup?.length||!editor.windows?.back?.length?'disabled':''}>Reservierung freigeben</button>
           </div>`}

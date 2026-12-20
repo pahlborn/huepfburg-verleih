@@ -3,6 +3,7 @@
 import {createHash,randomUUID} from 'node:crypto'
 import {isDeepStrictEqual as same} from 'node:util'
 import {requireThat as check,text,day} from './capacity.mjs'
+import {midnight} from '../lager/berlin.mjs'
 import {models} from './booking.mjs'
 import {reservationDetail} from './reservations.mjs'
 import {currentPrice} from './online.mjs'
@@ -24,6 +25,8 @@ function write(db,key,value){
 function valid(db,state){
   const {mandate:m,invitation:i,consent:c}=state
   return m?.status==='valid' && m.mode==='test' && m.currency==='EUR' && m.amountCents===0 &&
+    (!i.slot.plan || (cardCovers(m.until,day(i.slot.end)) && c?.source==='customer' &&
+      m.selection===i.selection && state.setupId===m.id && m.checkedAt>=c.at && m.checkedAt<i.expiresAt)) &&
     m.ref===i.ref && m.invitationId===i.id && text(m.id) &&
     same(read(db,'dev/card/'+m.id),m) && c?.scope===scope && c.ref===i.ref &&
     c.invitationId===i.id && c.text===terms && c.conditions===conditions && c.revision==='R03' && c.at>=i.issuedAt && c.at<i.expiresAt &&
@@ -104,22 +107,87 @@ function editorFor(detail,state,offer,at){
     plan:detail.slot?.plan??null,proof:digest([detail,offer])}
 }
 
-export function localBooking(db,dispatch,project,c,rights,actor,at){
+function cardCovers(until,last){
+  if(typeof until!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(until)||until<last)return false
+  try{return day(midnight(until))===until}catch{return false}
+}
+
+// Customer actions originate only on the separate loopback storefront. The
+// simulated provider result is configured by the DEV runner, never by a form.
+function customerFlow(db,dispatch,project,c,rights,at){
+  const callback=c.action==='localMandateResult'
+  const {ref,token,step='view'}=c
+  check((callback||text(token))&&text(ref)&&rights.includes('plan')&&rights.includes('stock'),'Einladung prüfen.')
+  const path='dev/mandate/'+ref
+  const state=read(db,path)
+  const i=state?.invitation
+  verify(i?.ref===ref&&i.slot?.plan&&at>=i.issuedAt)
+  if(callback)verify(step==='complete'&&text(c.setupId)&&state.setupId===c.setupId&&i.id===c.invitationId)
+  else verify(state.access===token&&at<i.expiresAt)
+  const order=dispatch.run({action:'read',ref})
+  const {b}=lookup(db,ref)
+  verify(b?.devInvitation===i.id&&b.test===true&&selectionOf(b,order)===i.selection)
+  verify(same(i.slot,order.slot)||state.phase==='booked'&&same(i.slot,order.original))
+  const {pickup,back,start,end,party}=order.slot.plan
+  const revision='R03'
+  const proof=digest([i.id,i.selection,i.text,conditions,revision,scope,i.amountCents,i.depositCents])
+  const view={ref,date:b.s.date,pickupDate:day(order.slot.start),pickup,back,start,end,party,expiresAt:i.expiresAt,
+    amountCents:i.amountCents,depositCents:i.depositCents}
+  const result=phase=>({view:{...view,phase}})
+  if(state.phase==='booked'){
+    checkPacking(db,ref,b,state,()=>order)
+    return result('booked')
+  }
+  verify(order.status==='held'&&i.version===order.version&&i.text===terms&&
+    b.status==='reserviert'&&b.review?.phase==='pending'&&!b.releasePending&&!b.paymentMethod&&
+    !b.paymentIssue&&!b.paymentDone&&!b.payment&&!b.checkoutStartedAt&&
+    i.amountCents===b.price.totalCents&&i.depositCents===b.price.depositCents)
+  if(step==='view')return {view:{...view,phase:state.phase,terms,conditions,revision,proof}}
+  if(!callback)verify(c.proof===proof)
+  if(step==='setup'){
+    verify(c.accepted===true)
+    if(state.phase!=='invited')return result(state.phase)
+    checkOnline(db,b,order,at,order.slot)
+    verify(!order.conflict&&reservationDetail(db,order))
+    const id=randomUUID()
+    verify(!read(db,'dev/card/'+id))
+    state.consent={ref,invitationId:i.id,at,text:terms,conditions,revision,scope,source:'customer',
+      amountCents:i.amountCents,depositCents:i.depositCents,selection:i.selection}
+    state.setupId=id
+    state.phase='open'
+    write(db,'dev/card/'+id,{id,ref,invitationId:i.id,selection:i.selection,mode:'test',
+      currency:'EUR',amountCents:0,status:'open'})
+    write(db,path,state)
+    return result(state.phase)
+  }
+  verify(['cancel','complete'].includes(step)&&['open','cancelled','invalid'].includes(state.phase))
+  if(state.phase!=='open')return result(state.phase)
+  const key='dev/card/'+state.setupId
+  const m=read(db,key)
+  verify(m?.ref===ref&&m.invitationId===i.id&&m.selection===i.selection&&m.id===state.setupId&&
+    m.mode==='test'&&m.currency==='EUR'&&m.amountCents===0&&m.status==='open'&&at>=state.consent.at)
+  const status=step==='cancel'?'cancelled':c.provider?.status
+  if(!['valid','invalid','cancelled'].includes(status))return result('open')
+  if(status==='valid'&&at>=i.expiresAt)return result('open')
+  if(status==='valid'&&!cardCovers(c.provider.until,b.s.endDate))return result('open')
+  Object.assign(m,{status,checkedAt:at,until:c.provider?.until??null})
+  write(db,key,m)
+  state.mandate=m
+  state.phase=status==='valid'?'consented':status
+  write(db,path,state)
+  if(status!=='valid')return result(status)
+  // Recheck the order and accept in this same transaction. No owner click.
+  checkOnline(db,b,order,at,order.slot)
+  verify(reservationDetail(db,order)&&valid(db,state))
+  localBooking(db,dispatch,project,{action:'devAccept',ref,invitationId:i.id,version:i.version,
+    key:'accept/'+i.id},rights,'dev-customer-flow',at,true)
+  return result('booked')
+}
+
+export function localBooking(db,dispatch,project,c,rights,actor,at,automatic=false){
   const {action,ref,version,key}=c
   check(typeof action==='string','Aktion prüfen.')
-  if(action==='customerInvitation'){
-    check(text(c.token)&&text(ref),'Einladung prüfen.')
-    const state=read(db,'dev/mandate/'+ref)
-    const i=state?.invitation
-    verify(state?.access===c.token&&i?.ref===ref&&i.slot?.plan)
-    const order=dispatch.run({action:'read',ref})
-    const {b}=lookup(db,ref)
-    verify(b?.devInvitation===i.id&&order.status==='held'&&i.version===order.version&&
-      at>=i.issuedAt&&at<i.expiresAt&&selectionOf(b,order)===i.selection)
-    const {pickup,back,start,end,party}=i.slot.plan
-    return {view:{ref,date:b.s.date,pickup,back,start,end,party,expiresAt:i.expiresAt,
-      amountCents:i.amountCents,depositCents:i.depositCents}}
-  }
+  if(action==='customerInvitation'||action==='localMandateResult')return customerFlow(db,dispatch,project,c,rights,at)
   if(action==='releaseReservation'||action==='read'&&c.view==='reservation'&&c.offer){
     check(rights.includes('plan')&&rights.includes('stock')&&c.offer,'Keine Berechtigung.','DENIED')
     const order=dispatch.run({action:'read',ref})
@@ -165,8 +233,21 @@ export function localBooking(db,dispatch,project,c,rights,actor,at){
   }
   if(['plan','edit','own','verify','propose','replace','tick','reject','cancel','devConsent','devInvite'].includes(action)){
     const state=read(db,'dev/mandate/'+ref)
-    if(state?.invitation.slot?.plan&&state.phase!=='booked')
-      verify(action==='reject'&&state.phase==='invited'&&!state.consent&&!state.mandate&&at>=state.invitation.expiresAt)
+    if(state?.invitation.slot?.plan&&!['booked','expired'].includes(state.phase)){
+      const {invitation:i,mandate:m,phase}=state
+      const unused=phase==='invited'&&!state.consent&&!m&&!state.setupId
+      const terminal=['invalid','cancelled'].includes(phase)&&m?.status===phase&&m.id===state.setupId&&
+        m.ref===ref&&m.invitationId===i.id&&same(read(db,'dev/card/'+m.id),m)
+      verify(action==='reject'&&(unused||terminal)&&at>=i.expiresAt)
+      const order=dispatch.run({action:'read',ref})
+      const {b}=lookup(db,ref)
+      verify(order.version===i.version&&b?.devInvitation===i.id&&b.status==='reserviert'&&
+        !b.payment&&!b.checkoutStartedAt&&!b.paymentIssue&&selectionOf(b,order)===i.selection)
+      calendar(db,b,order,false)
+      state.phase='expired'
+      delete state.access
+      write(db,'dev/mandate/'+ref,state)
+    }
   }
   if(['plan','edit','own','verify','propose','replace','tick'].includes(action)){
     verify(read(db,'dev/mandate/'+ref)?.phase!=='consented')
@@ -181,6 +262,7 @@ export function localBooking(db,dispatch,project,c,rights,actor,at){
   }
   const path='dev/mandate/'+ref
   let state=read(db,path)
+  if(action==='devAccept'&&state?.invitation.slot?.plan)verify(automatic)
   const {b,objectKey}=lookup(db,ref)
   if(!simulated){
     if(['confirm','move'].includes(action))verify(!state&&!b?.devInvitation)

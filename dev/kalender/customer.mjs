@@ -69,8 +69,9 @@ export async function customer(service,offers,directAvailable=false){
       let payload
       try{payload=JSON.parse(body)}catch{return reply(400,{message:failures.INVALID})}
       if(url.pathname==='/api/einladung'){
-        if(!payload||Object.keys(payload).some(k=>!['ref','token'].includes(k)))return reply(400,{})
-        const result=await service.submit(false,{action:'customerInvitation',ref:payload.ref,token:payload.token})
+        if(!payload||Object.keys(payload).some(k=>!['ref','token','step','accepted','proof'].includes(k)))return reply(400,{})
+        const provider={status:process.env.HB_DEV_MANDATE_RESULT,until:process.env.HB_DEV_CARD_UNTIL}
+        const result=await service.submit(false,{...payload,action:'customerInvitation',provider})
         return result.ok?reply(200,result.view):reply(409,{})
       }
       const allowed = ['reserve','inquiry']

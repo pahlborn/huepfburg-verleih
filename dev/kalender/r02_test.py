@@ -54,6 +54,7 @@ def configure(context, url, mobile):
     # Distinct point offers expose accidental reuse of the legacy exact times.
     page = context.new_page()
     page.goto(url)
+    expect(page.locator('[data-jump]')).to_be_visible()
     act(page.get_by_role('button', name='Übergabezeiten'), mobile)
     dialog = page.locator('dialog[open]')
     for key, value in {'pickup': '09:30', 'back': '18:30',

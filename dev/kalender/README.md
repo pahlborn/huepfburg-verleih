@@ -140,3 +140,32 @@ Die [Schnittstellenbeispiele](../disposition/examples20.mjs) zeigen Anfrage, Abl
 ### S21-01 · Wiederholung und Zwischenbelegung
 
 Bei abweichenden Angaben zum selben Vorgang bitten wir den Kunden, uns zu kontaktieren. Es wird keine neue Kennung vergeben. Bei einer zwischenzeitlichen Belegung wird der Kalender aktualisiert. Die Gegenprobe mit synthetischen Daten, Browser, Adapter und InnoDB läuft mit `python dev/kalender/key_test.py` in der gemeinsamen DEV-Prüfumgebung.
+
+## MS2 2B R02 im isolierten DEV vorführen
+
+Verwende den gemeinsamen lokalen Aufbau oben mit einem frischen, synthetischen Bestand.
+Für den Prüffall vom 1. Mai mit Miettag 10. Juni gelten ausschließlich diese **Testwerte**.
+
+```sh
+export HB_DEV_NOW=2027-05-01T10:00:00+02:00
+export HB_DEV_INVITE_UNTIL=2027-05-03T08:00:00Z
+export HB_DEV_MANDATE_RESULT=valid
+export HB_DEV_CARD_UNTIL=2027-06-30
+HB_DEV_CUSTOMER=1 LAGER_ROLE=owner node dev/kalender/server.mjs innodb 0
+```
+
+1. Unter **Übergabezeiten** die beiden verbindlichen Zeitfenster für Selbstabholung und Rückgabe eintragen. Im Prüffall sind das `09:00-11:00` und `18:00-20:00`. Die einzelnen Wunschzeiten im Kundenformular bleiben davon unabhängig.
+2. Auf der Kundenseite Mini-Zirkus für einen Miettag auf Rasen ohne Extras zur Selbstabholung am Vormittag anfragen. In der Disposition **Offene Termine** und dieselbe Referenz öffnen. Alle fünf Uhrzeiten dürfen leer bleiben. Ohne genaue interne Zeiten hält das System den Bestand vom Beginn des Packtags bis zum Ende des gewählten Tages der Einsatzbereitschaft belegt. Die beiden Übergabefenster prüft es vollständig.
+3. **Vorschau** verändert nichts. **Reservierung freigeben** erzeugt eine lokale Einladung. Die Frist ist eine explizite DEV-Vorgabe, keine Entscheidung über die spätere Gültigkeitsdauer. Ohne Frist oder ohne beide Fenster ist keine Freigabe über R02 möglich. Ohne konfigurierte Fenster und Frist bleibt die frühere lokale Demo erreichbar.
+4. Über **Einladung öffnen** die Kundenseite auf dem zweiten lokalen Dienst aufrufen. Die Adresse nicht kopieren oder protokollieren. Zum Fortsetzen die Einladung erneut über den Vorgang öffnen. Die Checkbox verwendet ausschließlich den vorhandenen Entwurf R03. Keine Kartendaten eingeben.
+5. Die Testeinrichtung über 0 € starten. Bei gültigem simuliertem Ergebnis wird der Auftrag im DEV automatisch angenommen. **Keine** zusätzliche Vermieterbestätigung. Kalender neu laden und den Vorgang in seiner Mietwoche öffnen. Miete offen, Kaution separat. Nachrichten und externer Kalender sind lokale Belege.
+
+Für Gegenproben mit frischem Bestand das Ergebnis auf `open`, `invalid` oder `cancelled` setzen. Ein unbekanntes Ergebnis oder eine fehlende Kartengültigkeit lässt die Klärung offen. Nach Ablauf kann der Vermieter unbenutzte oder endgültig gescheiterte Einladungen kontrolliert ablehnen. Bei ungeklärtem Ergebnis bleibt das Material gebunden. Der Dienst verarbeitet keine externen Rückmeldungen. Der interne Test für eine von der Browserrückkehr unabhängige Rückmeldung läuft direkt am lokalen Dienst.
+
+```sh
+node --test tests/ms2-booking.mjs
+python3 dev/kalender/r02_test.py
+python3 dev/kalender/r02_customer_test.py
+python3 dev/kalender/r02_customer_test.py sqlite open
+python3 dev/kalender/r02_customer_test.py sqlite invalid
+```
