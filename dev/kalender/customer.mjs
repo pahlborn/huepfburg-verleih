@@ -4,6 +4,7 @@ import {createServer} from 'node:http'
 import {resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {getCastle} from '../../lib/castles.ts'
+import {mandateGateway,simulatedProvider} from '../disposition/test-provider.mjs'
 import {invitationPage} from './invitation.mjs'
 import {esc} from './common.mjs'
 
@@ -70,9 +71,21 @@ export async function customer(service,offers,directAvailable=false){
       try{payload=JSON.parse(body)}catch{return reply(400,{message:failures.INVALID})}
       if(url.pathname==='/api/einladung'){
         if(!payload||Object.keys(payload).some(k=>!['ref','token','step','accepted','proof'].includes(k)))return reply(400,{})
-        const provider={status:process.env.HB_DEV_MANDATE_RESULT,until:process.env.HB_DEV_CARD_UNTIL}
-        const result=await service.submit(false,{...payload,action:'customerInvitation',provider})
-        return result.ok?reply(200,result.view):reply(409,{})
+        const {ref,step='view'}=payload
+        if(!['view','setup','complete','cancel','replace'].includes(step))return reply(400,{})
+        const check=['complete','cancel'].includes(step)
+        const result=await service.submit(false,{...payload,step:check?'check':step,action:'customerInvitation'})
+        if(!result.ok)return reply(409,{})
+        if(result.view.phase==='open'&&step!=='view'||step==='replace'){
+          const {job}=await service.submit(false,{action:'mandateJob',ref})
+          const outcome=step==='cancel'?'cancelled':process.env.HB_DEV_MANDATE_RESULT
+          const provider=simulatedProvider(job,outcome,step==='replace'?process.env.HB_DEV_REPLACEMENT_UNTIL:process.env.HB_DEV_CARD_UNTIL,
+            process.env.HB_DEV_NOW?()=>Date.parse(process.env.HB_DEV_NOW):Date.now)
+          const gateway=mandateGateway(service.submit,provider)
+          await gateway.start(ref)
+          if(check||step==='replace')return reply(200,(await gateway.reconcile(ref,'return')).view)
+        }
+        return reply(200,result.view)
       }
       const allowed = ['reserve','inquiry']
       // Only a local simulated checkout, never a connection to a payment provider.

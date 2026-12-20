@@ -31,6 +31,8 @@ export function handoverWarning(wish,blocks) {
 export function appointment(wish,plan,agreed=false) {
   const {pack,start,party,end,ready,delivery,collection=false}=plan
   const slot={pack,start,party,end,ready,delivery,collection}
+  // Windowed delivery stores the full inbound interval, unlike a legacy point slot.
+  if(delivery&&plan.plan&&plan.backFrom===end-7200000)slot.backFrom=plan.backFrom
   if(party===null){
     check(!wish.party,'Vereinbarten Feierbeginn übernehmen.')
     slot.partyDate=wish.date

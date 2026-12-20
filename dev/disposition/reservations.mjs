@@ -39,7 +39,13 @@ export function storeOrder(db,{lines,...o}) {
       l.packedAt??null,l.packedBy??null,l.failedAt??null,l.materialAt??null,l.materialActor??null,l.usageId??null,l.releaseSeq??null))
 }
 
-function reservationCase(o) {
+function reservationCase(o,extended) {
+  if(extended){
+    const w=o.wish,days=w&&(Date.parse(w.endDate)-Date.parse(w.date))/86400000
+    return o.source==='online'&&o.status==='held'&&['M','P','C'].includes(o.model)&&
+      o.surface==='rasen'&&[0,1].includes(days)&&o.kit&&o.bom?.offers?.every(k=>k==='S1')&&
+      o.lines.every(l=>Number.isSafeInteger(l.held)&&l.held>0)
+  }
   const w=o.wish
   return o.source==='online' && o.status==='held' && o.model==='M' &&
     o.surface==='rasen' && w?.delivery===false && !!w.date && w.date===w.endDate &&
@@ -47,8 +53,9 @@ function reservationCase(o) {
 }
 
 const cents=n=>Number.isSafeInteger(n)&&n>=0?n:null
-function customer(v) {
+function customer(v,delivery) {
   const fields=['firstName','lastName','deliveryStreet','addressPostal','deliveryCity','phone','email','notes']
+  if(delivery&&v.otherDelivery)fields.push('venueStreet','venuePostal','venueCity')
   if(v.business===true) fields.push('company')
   if(v.otherRecipient===true || v.separateBilling===true) fields.push('recipient')
   if(v.separateBilling===true) fields.push('street','postalCode','city','billingEmail','billingPhone')
@@ -58,32 +65,36 @@ function customer(v) {
 
 // Called only for an authorized single read inside the desk transaction.
 // Use the existing dialect mapping, without the booking writer's FOR UPDATE.
-export function reservationDetail(db,o) {
-  if(!reservationCase(o)) return null
+export function reservationDetail(db,o,extended=false) {
+  if(!reservationCase(o,extended)) return null
   const rows=db.prepare("SELECT object_key,body FROM booking_objects WHERE object_key GLOB 'test/orders/*' AND json_extract(body,'$.reference')=?").all(o.ref)
   check(rows.length===1,'Onlineauftrag nicht eindeutig.','STORAGE')
   const booking=JSON.parse(rows[0].body)
   check(booking.test===true && booking.reference===o.ref,'Onlineauftrag prüfen.','STORAGE')
   const {s,v,price}=booking
   if(booking.paymentMethod==='direct' || booking.status!=='reserviert' ||
-    s?.slug!=='mini-zirkus' || s.fulfilment!=='pickup' || s.date!==o.wish.date ||
-    s.endDate!==s.date || !Array.isArray(s.extras) || s.extras.length || v?.surface!=='rasen') return null
+    s?.slug!==({M:'mini-zirkus',P:'partyburg',C:'clown-standard'})[o.model] ||
+    s.fulfilment!==(o.wish.delivery?'delivery':'pickup') || s.date!==o.wish.date ||
+    s.endDate!==o.wish.endDate || !Array.isArray(s.extras) || v?.surface!=='rasen'||
+    JSON.stringify(s.extras)!==JSON.stringify(o.bom.offers.length?['safety-set-1']:[]))return null
 
   // Resolve exactly the frozen parts, never substitute another available item.
   const asOf=day(interval(o).from)
   const {roles}=links(db,asOf)
   const {articles,parts}=readValues(db,asOf)
-  const lines=['M','bag','fan'].map(role=>{
-    const line=o.lines.find(l=>l.id===roles[role])
-    if(!line) return null
+  const required=[o.model,'bag','fan',...o.bom.offers.length?['mat','vest','wind']:[]]
+  if(required.some(k=>!o.lines.some(l=>l.id===roles[k])))return null
+  const lines=o.lines.map(line=>{
     const {id,part,positionId,held}=line
     const article=articles.find(a=>a.id===id)
     const piece=parts.find(p=>p.articleId===id && p.id===part)
+    if(extended&&(!article||!required.some(k=>roles[k]===id)||article.mode==='single'&&(!piece||held!==1)))return null
     return {id,part,positionId,held,name:article?.name??null,number:article?.number??null,
       inventory:piece?.inventory??null}
   })
-  if(lines.includes(null) || new Set(lines.map(l=>l.part)).size!==3) return null
+  if(lines.includes(null) || new Set(lines.map(l=>l.part)).size!==lines.length) return null
   return {ref:o.ref,version:o.version,receivedAt:o.originalClock?.receivedAt??o.clock.receivedAt,
     dueAt:o.dueAt,wish:o.wish,slot:o.slot,surface:o.surface,conflict:o.conflict,
-    customer:customer(v),rent:cents(price?.totalCents),deposit:cents(price?.depositCents),lines}
+    ...extended&&{model:o.model,price:{days:price.days,lines:price.lines.map(({label,cents})=>({label,cents}))}},
+    customer:customer(v,o.wish.delivery),rent:cents(price?.totalCents),deposit:cents(price?.depositCents),lines}
 }

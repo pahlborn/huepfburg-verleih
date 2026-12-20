@@ -121,8 +121,11 @@ export async function submit(db,payload,accept,now) {
   const env={GOOGLE_TEST_CALENDAR_ID:calendar,GOOGLE_CALENDAR_SERVICE_ACCOUNT:credentials,
     PUBLIC_ORIGIN:origin,ORDER_RECIPIENT:'team@example.invalid',MOLLIE_TEST_KEY:'test_dummy',BUCKET:bucket(db),
     REVIEW:{clock:{...reviewTimes,wishStart:payload.wish?.start},trustedEmail:'trusted@example.invalid'},
-    async sendBookingMail(id,{subject}) {
-      save(db,'dev/mail/'+id,{subject})
+    async sendBookingMail(id,{subject,text}) {
+      const match=/^(TEST-[A-F0-9-]+)-(eingang|vermieter)$/.exec(id)
+      const customer=match?.[2]==='eingang'
+      save(db,'dev/mail/'+id,{subject,...match&&{ref:match[1],role:customer?'customer':'operator',
+        kind:customer?'MAIL-01':'MAIL-02',sentAt:now,text}})
       return 'zum Versand angenommen'
     },
     async reviewCalendar(_,order,e) {save(db,'dev/reminder/'+order.reference+'/'+e.id,{at:e.at,kind:e.kind})}}
