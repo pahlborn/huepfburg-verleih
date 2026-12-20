@@ -136,12 +136,14 @@ function listing(orders,now){
       <span class="badge ${tone}">${label}</span></button>`
   }).join('')
 }
-export function plan({day,orders,outsidePending=[],blocks,rights,now}){
+export function plan({day,orders,outsidePending=[],blocks,rights,now,sharedFans={}}){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(day)) day=dayOf(now)
   const index=(new Date(day+'T12:00Z').getUTCDay()+6)%7
   const dates=weekdays.map((_,i)=>shift(day,i-index))
   const sorted=[...orders].sort((a,b)=>firstDay(a).localeCompare(firstDay(b))||
     (a.slot&&b.slot?a.slot.start-b.slot.start:Number(!!a.slot)-Number(!!b.slot)))
+  // The range projection belongs to this grid, not the order or its history.
+  const grid=sorted.map(o=>Object.hasOwn(sharedFans,o.ref)?{...o,sharedFans:sharedFans[o.ref]}:o)
   const waiting=[...sorted,...outsidePending].filter(pending).sort((a,b)=>deadline(a)-deadline(b)||firstDay(a).localeCompare(firstDay(b)))
   const canPlan=rights.includes('plan')
   const issues=sorted.filter(o=>['gap','late','buffer'].includes(status(o,now)[0]))
@@ -155,7 +157,7 @@ export function plan({day,orders,outsidePending=[],blocks,rights,now}){
       ${move(shift(day,7),'›','Nächste Woche')}</div>
       <div class="jump"><button class="today" data-day="${dayOf(now)}">Heute</button>
       ${dateField(day,'Datum wählen',{jump:true})}</div></div>
-      ${calendar(dates,day,sorted,blocks,canPlan,now)}
+      ${calendar(dates,day,grid,blocks,canPlan,now)}
       ${canPlan?'<small>Mit + eine Telefonanfrage starten. Die Vorschau prüft die Verfügbarkeit.</small>':''}
       <div class="legend">${Object.entries({...(sorted.some(pending)?{unplanned:'Termin offen'}:{}),hold:'Vorgemerkt',booked:'Gebucht',block:'Gesperrt',gap:'Engpass oder Konflikt',
       late:'Rückgabe offen oder Bestand gebunden',buffer:'Puffer oder Prüfung'}).map(([tone,title])=>'<span class="'+tone+'">'+title+'</span>').join('')}</div>

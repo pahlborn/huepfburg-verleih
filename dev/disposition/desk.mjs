@@ -143,12 +143,12 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
         const span=interval(o)
         const claim=overdue(o,at,catalog)
         if(overlap(span.from,span.to,from,to)||claim&&span.to<=from)
-          orders.push({...present(o),...claim&&{overdue:claim},...fans.has(o.ref)&&{sharedFans:fans.get(o.ref)}})
+          orders.push({...present(o),...claim&&{overdue:claim}})
         else if(o.pendingPlan && !o.slot && active(o)) outsidePending.push(present(o))
       }
       const blocks=db.prepare('SELECT body FROM dis_blocks ORDER BY ref').all()
         .map(row=>JSON.parse(row.body)).filter(b=>overlap(b.from,b.to,from,to))
-      return {orders,blocks,outsidePending}
+      return {orders,blocks,outsidePending,...fans.size&&{sharedFans:Object.fromEntries(fans)}}
     }
     if(['inquiry','inquiries','declineInquiry','convertInquiry'].includes(action)) {
       const result=inquiries(db,dispatch,project,c,rights,actor,at)
