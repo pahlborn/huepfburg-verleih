@@ -1,3 +1,4 @@
+import {packOrder} from './pack-order.mjs'
 // HB-DEV-022 · isolated InnoDB only. No inherited socket, DSN or real customer.
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -198,7 +199,8 @@ test('22 · Ausgabe, Rückgabe und Freigabe mit dauerhaftem Journal und Neustart
   success(await a.run(phone))
   success(await a.run({action:'confirm',ref:phone.ref,key:'confirm',version:1}))
   f.time(slot.start)
-  const issue={action:'issue',ref:phone.ref,key:'issue',version:2,all:true}
+  const {version,positionIds}=await packOrder(input=>a.run(input),phone.ref)
+  const issue={action:'issue',ref:phone.ref,key:'issue',version,positionIds}
   const out=success(await a.run(issue)).order
   assert.ok(out.lines.length>0 && out.lines.every(l=>l.issued===l.held))
   const state=await snapshot(f.db)
@@ -206,11 +208,11 @@ test('22 · Ausgabe, Rückgabe und Freigabe mit dauerhaftem Journal und Neustart
   assert.deepEqual(success(await b.run(issue)).order,out)
   assert.deepEqual(await snapshot(f.db),state)
   f.time(slot.end)
-  const back={action:'return',ref:phone.ref,key:'back',version:3,all:true}
+  const back={action:'return',ref:phone.ref,key:'back',version:version+1,positionIds}
   const returned=success(await b.run(back)).order
   assert.ok(returned.lines.every(l=>l.returned===l.issued && l.toCheck===l.held))
   const after=await snapshot(f.db)
-  assert.equal(after.dis_log.length,4)
+  assert.equal(after.dis_log.length,version+2)
   assert.deepEqual(after.events.slice(state.events.length).map(e=>JSON.parse(e.body).kind),['hireUse','hireUse'])
   const c=await f.restart()
   assert.deepEqual(success(await c.run(back)).order,returned)
@@ -218,9 +220,9 @@ test('22 · Ausgabe, Rückgabe und Freigabe mit dauerhaftem Journal und Neustart
   f.time(slot.ready)
   const free=async()=> (await stock(c,slot.ready,slot.ready+3600000)).summary.P.free
   assert.equal(await free(),0)
-  success(await c.run({action:'check',ref:phone.ref,key:'check',version:4,all:true,reason:'Prüfung'}))
+  success(await c.run({action:'check',clean:true,dry:true,passed:true,ref:phone.ref,key:'check',version:version+2,positionIds,reason:'Prüfung'}))
   assert.equal(await free(),0)
-  success(await c.run({action:'release',ref:phone.ref,key:'release',version:5,all:true}))
+  success(await c.run({action:'release',ref:phone.ref,key:'release',version:version+3,positionIds}))
   assert.equal(await free(),1)
 })
 

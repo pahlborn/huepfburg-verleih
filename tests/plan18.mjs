@@ -1,3 +1,4 @@
+import {packOrder} from './pack-order.mjs'
 import {legacyOrder} from './legacy20.mjs'
 // #62 · open online wishes through Worker, dispatch, warehouse and effects.
 import test from 'node:test'
@@ -87,16 +88,17 @@ for(const model of ['M','P','C']) for(const delivery of [false,true]) {
     assert.equal(saved.reference,ref)
     assert.deepEqual(worker('dev/calendar/')[0].slot,target)
     setTime(slot.start)
-    await run({action:'issue',ref,version:3,key:'out',all:true})
+    const packed=await packOrder(run,ref)
+    await run({action:'issue',ref,key:'out',...packed})
     setTime(slot.end)
-    const returned=await run({action:'return',ref,version:4,key:'back',all:true})
+    const returned=await run({action:'return',ref,version:packed.version+1,key:'back',positionIds:packed.positionIds})
     assert(returned.order.lines.every(l=>l.toCheck===l.held))
     setTime(slot.ready)
-    await run({action:'check',ref,version:5,key:'clean',all:true,reason:'Kontrolle'})
+    await run({action:'check',clean:true,dry:true,passed:true,ref,version:packed.version+2,key:'clean',positionIds:packed.positionIds,reason:'Kontrolle'})
     assert.equal((await stock(slot.ready,slot.ready+hour))[model].free,0)
     const query={action:"availability",slug:payload.selection.slug}
     assert.ok((await run(query)).days.includes("2027-06-11"))
-    await run({action:'release',ref,version:6,key:'ready',all:true})
+    await run({action:'release',ref,version:packed.version+3,key:'ready',positionIds:packed.positionIds})
     assert.equal((await stock(slot.ready,slot.ready+hour))[model].free,1)
     assert.ok(!(await run(query)).days.includes("2027-06-11"))
   })

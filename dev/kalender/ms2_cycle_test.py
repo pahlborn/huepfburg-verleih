@@ -99,10 +99,11 @@ def exercise(ctx, base, ref, html):
         change('pack', idx)
     change('correct', 0, 'pack')
     change('pack', 0)
-    for n in numbers:
-        expect(cycle.locator('.cycle-preview')).to_contain_text(n)
+    expect(cycle.locator('.cycle-preview')).to_have_count(0)
     compare('Stücke gepackt, Packabschluss offen', 'pack', [('Lager', 'Gepackt')]*3)
     change('finishPack')
+    for n in numbers:
+        expect(cycle.locator('.cycle-preview')).to_contain_text(n)
     compare('Packabschluss', 'handover', [('Lager', 'Packliste abgeschlossen')]*3)
     change('issue')
     change('correct', 0, 'issue')

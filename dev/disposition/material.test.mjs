@@ -1,3 +1,4 @@
+import {packOrder} from '../../tests/pack-order.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
@@ -72,10 +73,12 @@ test('MS2 · offene Restmenge erzeugt keinen zweiten Verlauf für bereits zurüc
   await run({action:'reserve',ref,slot,model:'P',kit:true,key:'p'})
   await run({action:'confirm',ref,version:1,key:'confirm'})
   time(slot.start)
-  await run({action:'issue',ref,version:2,key:'out',all:true})
+  assert.equal((await desk.run({action:'issue',ref,version:2,key:'out',all:true})).ok,false)
+  const {version,positionIds}=await packOrder(c=>desk.run(c),ref)
+  await run({action:'issue',ref,version,key:'out',positionIds})
   time(slot.end)
-  await run({action:'return',ref,version:3,key:'bag',items:[{part:'bag-P',qty:1}]})
-  await run({action:'return',ref,version:4,key:'rest',all:true})
+  await run({action:'return',ref,version:version+1,key:'bag',positionIds:[JSON.stringify([ref,'bag-P'])]})
+  await run({action:'return',ref,version:version+2,key:'rest',positionIds:positionIds.filter(id=>JSON.parse(id)[1]!=='bag-P')})
   const read=await desk.stock({action:'read'})
-  assert.deepEqual(read.material.find(x=>x.part==='bag-P').history.map(e=>e.action),['issue','return'])
+  assert.deepEqual(read.material.find(x=>x.part==='bag-P').history.map(e=>e.action),['pack','finishPack','issue','return'])
 })
