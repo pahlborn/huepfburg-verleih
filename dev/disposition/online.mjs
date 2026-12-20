@@ -29,6 +29,12 @@ function load(now,fetch) {
   return context
 }
 
+export function currentPrice({s,v},now){
+  const {load:lib}=load(now)
+  const castle=lib('@/lib/castles').getCastle(s.slug)
+  return JSON.parse(JSON.stringify(lib('@/lib/pricing').calculatePrice({...s,castle,business:v.business})))
+}
+
 export function lastBookable(now) {
   return load(now).load('@/lib/booking-rules').latestBookableDate(day(now))
 }

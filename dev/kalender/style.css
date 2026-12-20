@@ -172,3 +172,47 @@ dialog>.m03 {margin-top:0}
 .cycle-confirm {display:flex;align-items:center;gap:8px;min-height:44px}
 .cycle-correction button {min-height:44px}
 @media (max-width:680px) {.cycle-correction button {width:100%}}
+
+/* M03 reservation: the schedule remains legible without horizontal scrolling. */
+.m03-plan-head,.m03-plan-row {display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,.82fr) minmax(0,.85fr);gap:8px;align-items:center}
+.m03-plan-head {margin-top:16px;color:var(--m03-muted);font-size:13px;font-weight:650}
+.m03-plan-row {border-top:1px solid var(--m03-line);padding:10px 0;font-size:14px}
+.m03-plan-row strong {font-size:14px}
+.m03-plan-field {display:block;min-width:0}
+.m03-plan-field input {box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:7px 5px;font:inherit;border:1px solid #aebfba;border-radius:10px;color:inherit;background:#fff}
+.m03-plan-field span,.m03-plan-date small,.m03-plan-window small {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.m03-plan-window {color:#0a6058;font-size:13px;overflow-wrap:anywhere}
+.m03-plan-hint {display:block;margin-top:8px;color:var(--m03-muted)}
+.m03-plan-field input:focus-visible {outline:3px solid #008877;outline-offset:3px}
+@media (max-width:680px) {
+  .m03-plan-head {display:none}
+  .m03-plan-row {grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px 8px;padding:12px 0}
+  .m03-plan-row strong {align-self:center}
+  .m03-plan-window {grid-column:2;grid-row:1;text-align:right}
+  .m03-plan-field span,.m03-plan-date small {position:static;display:block;width:auto;height:auto;overflow:visible;clip-path:none;white-space:normal;color:var(--m03-muted);font-size:12px}
+  .m03-plan-date {grid-column:1;grid-row:2}
+}
+.m03-window-field {display:block;min-width:0}
+.m03-window-field span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.m03-window-field select {box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:7px 4px;font:inherit;border:1px solid #aebfba;border-radius:10px;color:inherit;background:#fff}
+.m03-window-field select:focus-visible {outline:3px solid #008877;outline-offset:3px}
+.m03-plan [disabled] {background:#f5f7f6;color:#516769}
+[data-r02-result]{white-space:pre-line}
+/* Peter's M03 schedule reference. */
+.m03-plan-title {display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:16px}
+.m03-plan-title h3 {margin:0}.m03-plan-title small {color:var(--m03-muted)}
+.m03-plan .notice {margin:0 0 12px;padding:8px 10px;font-size:13px;line-height:1.35}
+.m03-material-inline {border-top:0;border-bottom:1px solid var(--m03-line);padding:0 0 12px;margin:0}
+.m03-material-list {display:flex;gap:4px 14px;flex-wrap:wrap;font-size:13px}
+.m03-material-list small {color:var(--m03-muted);font-size:12px}
+.m03-internal {display:block;color:var(--m03-muted);font-size:12px;font-weight:400;margin-top:2px}
+.m03-fixed-date input {background:#f5f7f6;border-color:var(--m03-line)}
+.m03-time-field {position:relative}
+.m03-time-field span {position:absolute;display:block;width:auto;height:auto;overflow:visible;clip-path:none;top:-8px;left:8px;background:#fff;padding:0 4px;color:var(--m03-muted);font-size:11px;line-height:15px}
+.m03-single-window select {border:0;background:transparent;padding-inline:0;color:#0a6058;font-weight:700;appearance:none;cursor:pointer}
+@media (max-width:680px) {
+  .m03-plan-row>div:first-child {grid-column:1;grid-row:1}
+  .m03-fixed-date {grid-column:1;grid-row:2}
+  .m03-time-field span {position:absolute;top:-8px;left:8px}
+  .m03-material-list {display:grid;grid-template-columns:1fr}
+}

@@ -62,7 +62,7 @@ export function checkWeekend(a,b,proof) {
   const [first,second]=a.start<b.start?[a,b]:[b,a]
   const saturday=day(first.end)
   if (new Date(saturday).getUTCDay()!==6 || shift(saturday,1)!==(second.party===null?second.partyDate:day(second.party))) return
-  if (first.end<instant(saturday+'T18:00') || first.end>instant(saturday+'T20:00') ||
+  if ((first.backFrom??first.end)<instant(saturday+'T18:00') || first.end>instant(saturday+'T20:00') ||
       second.party===null || time(second.party)<'10:00' || day(second.start)!==day(second.party))
     throw Error('Anschluss nur bei Samstagsrückgabe von 18 bis 20 Uhr und Feier am Sonntag ab 10 Uhr ohne Vorabendabholung.')
   if (first.ready>second.pack)

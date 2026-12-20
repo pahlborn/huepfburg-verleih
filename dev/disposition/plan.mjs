@@ -12,7 +12,7 @@ export function provisional(wish) {
 }
 
 const windows=new Map([['vormittag',['08','12']],['mittag',['12','15']],['nachmittag',['15','18']]])
-function requestedWindow(wish) {
+export function requestedWindow(wish) {
   return windows.get(wish.timeSlot)?.map(h=>instant(wish.date+'T'+h+':00'))
 }
 

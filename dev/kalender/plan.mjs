@@ -97,9 +97,9 @@ function agenda(day,orders,blocks){
     if(!s)continue
     const put=(at,to,what)=>add(at,to,what,caption(o)+' · '+names[o.status],action(o,'Öffnen'))
     if(s.pack<s.start) put(s.pack,s.start,'Vorbereitung')
-    put(s.start,s.delivery?s.start+7200000:null,s.delivery?'Lieferung':'Selbstabholung')
+    put(s.start,s.pickupTo??(s.delivery?s.start+7200000:null),s.delivery?'Lieferung':'Selbstabholung')
     if(s.party!=null)put(s.party,null,'Beginn der Feier')
-    put(s.end,s.collection?windowEnd(s):null,s.collection?'Abholung beim Kunden':'Rückgabe')
+    put(s.backFrom??s.end,s.plan?s.end:s.collection?windowEnd(s):null,s.collection?'Abholung beim Kunden':'Rückgabe')
     if(s.ready>windowEnd(s)) put(windowEnd(s),s.ready,'Puffer · Nachbereitung')
   }
   return events.sort((a,b)=>a.at-b.at).map(e=>e.html).join('')||'<p>Für diesen Tag sind keine Zeiten eingetragen.</p>'
@@ -107,7 +107,7 @@ function agenda(day,orders,blocks){
 function listing(orders,now){
   return orders.map(o=>{
     const [tone,label]=status(o,now)
-    const description=o.slot?stamp(o.slot.start)+' · '+state(o):'Wunsch · '+requested(o)
+    const description=o.slot?.plan?full(dayOf(o.slot.start))+' · '+esc(o.slot.plan.pickup)+' · '+state(o):o.slot?stamp(o.slot.start)+' · '+state(o):'Wunsch · '+requested(o)
     const due=pending(o)&&deadline(o)
     return `<button class="order-link" data-open="${ref(o)}"><span>${caption(o)}
       <small>${description}</small>

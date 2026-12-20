@@ -415,3 +415,181 @@ test('MS2-2B / PK-10 / SM-M00 · Sofortzahlung und bereits bestätigte Buchung b
   assert.deepEqual(f.booking(booked.ref),oldBooking)
   assertHeld(f,direct)
 })
+
+const windows={pickup:['09:00-11:00'],back:['18:00-20:00']}
+async function releaseFixture(t){
+  const f=setup(t),o=await f.book()
+  const offer={windows,version:1,expiresAt}
+  const {reservation}=await success(f.desk,{action:'read',view:'reservation',ref:o.ref,offer})
+  const plan={pickup:windows.pickup[0],back:windows.back[0],packDate:o.wish.date,readyDate:o.wish.endDate,
+    pack:'',start:'',party:'',end:'',ready:''}
+  return {f,o,cmd:command('releaseReservation',o,{offer,proof:reservation.editor.proof,plan})}
+}
+
+test('R02 · Freigabe prüft Angebot, Zeit, Preis, Sperren und alte Wege erneut',async t=>{
+  const {f,o,cmd}=await releaseFixture(t)
+  const before=f.snapshot()
+  await success(f.desk,{...cmd,preview:true})
+  assert.deepEqual(f.snapshot(),before)
+  await rejectUnchanged(f,cmd,f.open(['read','plan']),'DENIED')
+  await rejectUnchanged(f,{...cmd,offer:{...cmd.offer,version:2}},f.desk,'VERSION')
+  for(const plan of [{start:'08:59'},{ready:'19:59'},{pack:'09:01'},{end:'20:01'},{back:'17:00-18:00'}])
+    await rejectUnchanged(f,{...cmd,plan:{...cmd.plan,...plan}})
+  f.time(expiresAt)
+  await rejectUnchanged(f,cmd)
+  f.time(received)
+  f.changeFixture(f.objectKey(o.ref),b=>b.price.lines[0].cents++)
+  await rejectUnchanged(f,cmd,f.desk,'CONFLICT')
+  f.changeFixture(f.objectKey(o.ref),b=>b.price.lines[0].cents--)
+  await success(f.desk,{action:'block',ref:'outside',key:'outside',type:'handover',reason:'DEV',
+    from:slot.start+2*hour,to:slot.end-hour})
+  const {reservation}=await success(f.desk,{action:'read',view:'reservation',ref:o.ref,offer:cmd.offer})
+  cmd.proof=reservation.editor.proof
+  await success(f.desk,{...cmd,preview:true})
+  await success(f.desk,{action:'block',ref:'inside',key:'inside',type:'handover',reason:'DEV',
+    from:slot.start+hour,to:slot.start+2*hour})
+  await rejectUnchanged(f,cmd,f.desk,'CONFLICT')
+})
+
+test('R02 · Freigabe schließt konkurrierende Ablehnung und Bestätigung aus',async t=>{
+  const {f,o,cmd}=await releaseFixture(t)
+  const {order}=await success(f.desk,cmd)
+  const after=f.snapshot()
+  await success(f.desk,cmd)
+  assert.deepEqual(f.snapshot(),after)
+  assert.equal(order.status,'held')
+  assert.equal(order.slot.party,null)
+  for(const action of ['confirm','reject','plan','cancel','devConsent','devInvite']){
+    await rejectUnchanged(f,command(action,order,{reason:'DEV'}))
+  }
+  await rejectUnchanged(f,command('reject',o,{reason:'DEV'}))
+  assert.equal(f.mandate(o.ref).phase,'invited')
+})
+
+async function customerFixture(t){
+  const {f,o,cmd}=await releaseFixture(t)
+  const {order}=await success(f.desk,cmd)
+  const state=f.mandate(o.ref)
+  const customer={action:'customerInvitation',ref:o.ref,token:state.access}
+  const {view}=await success(f.desk,customer)
+  const setup={...customer,step:'setup',accepted:true,proof:view.proof}
+  const complete={...customer,step:'complete',proof:view.proof,provider:{status:'valid',until:o.wish.endDate}}
+  return {f,order,customer,setup,complete}
+}
+
+test('R02 · Zustimmung vom Kunden, eine Annahme mit offenem Saldo bei wiederholtem Ergebnis',async t=>{
+  const {f,order,customer,setup,complete}=await customerFixture(t)
+  const {ref}=order
+  await rejectUnchanged(f,{...customer,token:'anderer Testlink'})
+  await rejectUnchanged(f,{...setup,accepted:false})
+  await rejectUnchanged(f,{...setup,proof:'veraltet'})
+  await rejectUnchanged(f,complete)
+  await rejectUnchanged(f,consentCommand(order,f.mandate(ref).invitation))
+  assert.equal((await success(f.desk,setup)).view.phase,'open')
+  const open=f.snapshot()
+  await success(f.desk,setup)
+  for(const provider of [{status:'open'},{status:'valid'},{status:'valid',until:'2027-06-09'}]){
+    assert.equal((await success(f.desk,{...complete,provider})).view.phase,'open')
+  }
+  assert.deepEqual(f.snapshot(),open)
+  await rejectUnchanged(f,acceptCommand(order,f.mandate(ref).invitation))
+  const {consent}=f.mandate(ref)
+  assert.equal(consent.ref,ref)
+  assert.equal(consent.source,'customer')
+  assert.equal(consent.at,received)
+  assert.equal(consent.revision,'R03')
+  assert.equal(consent.scope,'card-at-handover-only')
+  assert.equal((await success(f.desk,complete)).view.phase,'booked')
+  const booked=f.snapshot()
+  for(const request of [complete,customer,setup,complete]){
+    assert.equal((await success(f.desk,request)).view.phase,'booked')
+    assert.deepEqual(f.snapshot(),booked)
+  }
+  const state=f.mandate(ref)
+  assert.equal(state.balanceCents,16900)
+  assert.equal(state.mandate.amountCents,0)
+  assert.equal(state.mandate.ref,ref)
+  assert.equal(f.booking(ref).status,'gebucht')
+  assert.equal(f.object('dev/payment/'+ref),null)
+  assert.equal(f.object('dev/calendar/'+ref).version,order.version+1)
+  for(const role of ['operator','customer']){
+    const mail=f.object('dev/mail/'+ref+'-ms2-'+role)
+    assert.equal(mail.version,order.version+1)
+    assert.equal(mail.ref,ref)
+    assert.equal(mail.depositCents,10000)
+  }
+})
+
+for(const phase of ['invalid','cancelled'])test('R02 · '+phase+' schließt Buchung und Packen aus',async t=>{
+  const {f,order,setup,complete}=await customerFixture(t)
+  const {ref}=order
+  await success(f.desk,setup)
+  await success(f.desk,phase==='cancelled'?{...complete,step:'cancel'}:{...complete,provider:{status:'invalid'}})
+  assert.equal((await success(f.desk,complete)).view.phase,phase)
+  assert.equal(f.booking(ref).status,'reserviert')
+  assert.equal(f.object('dev/mail/'+ref+'-ms2-customer'),null)
+  await rejectUnchanged(f,command('pack',order,{positionIds:order.lines.map(l=>l.positionId)}))
+  await rejectUnchanged(f,command('confirm',order))
+})
+
+test('R02 · Erneute Prüfung nach Zustimmung und Rücknahme aller Wirkungen bei Konflikt',async t=>{
+  const {f,order,setup,complete}=await customerFixture(t)
+  await success(f.desk,setup)
+  const {ref}=order
+  const key='dev/card/'+f.mandate(ref).setupId
+  for(const [object,field,wrong] of [[key,'ref','fremd'],[key,'currency','USD'],[key,'amountCents',16900],
+      [key,'mode','live'],[key,'invitationId','andere'],['dev/calendar/'+ref,'version',0]]){
+    const original=f.object(object)[field]
+    f.changeFixture(object,value=>value[field]=wrong)
+    await rejectUnchanged(f,complete)
+    f.changeFixture(object,value=>value[field]=original)
+  }
+  f.time(expiresAt)
+  await rejectUnchanged(f,complete)
+  f.time(received)
+  await success(f.desk,{action:'block',ref:'conflict',key:'conflict',type:'handover',reason:'DEV',
+    from:slot.end,to:slot.end+hour})
+  await rejectUnchanged(f,complete)
+  assert.equal(f.mandate(ref).phase,'open')
+  assert.equal(f.object(key).status,'open')
+  assert.equal(f.object('dev/mail/'+ref+'-ms2-operator'),null)
+})
+
+test('R02 · Abweichende Einladungszeit sperrt Anzeige und Annahme',async t=>{
+  const {f,order,customer,complete,setup}=await customerFixture(t)
+  await success(f.desk,setup)
+  f.changeFixture('dev/mandate/'+order.ref,s=>s.invitation.slot.plan.back='19:00-20:00')
+  await rejectUnchanged(f,customer)
+  await rejectUnchanged(f,complete)
+})
+
+test('R02 · Serverseitiger DEV-Abgleich ohne Kundenrückkehr ist idempotent',async t=>{
+  const {f,order,setup,complete}=await customerFixture(t)
+  await success(f.desk,setup)
+  const {setupId,invitation}=f.mandate(order.ref)
+  const event={action:'localMandateResult',step:'complete',ref:order.ref,setupId,
+    invitationId:invitation.id,provider:complete.provider}
+  await rejectUnchanged(f,{...event,setupId:'andere'})
+  assert.equal((await success(f.desk,event)).view.phase,'booked')
+  const after=f.snapshot()
+  await success(f.desk,event)
+  await success(f.desk,complete)
+  assert.deepEqual(f.snapshot(),after)
+})
+
+test('R02 · Nach Ablauf offene Einrichtung halten und nur endgültige Absage lösen',async t=>{
+  const {f,order,setup,complete}=await customerFixture(t)
+  await success(f.desk,setup)
+  const {setupId,invitation}=f.mandate(order.ref)
+  const event={action:'localMandateResult',step:'complete',ref:order.ref,setupId,
+    invitationId:invitation.id,provider:complete.provider}
+  f.time(expiresAt)
+  const reject=command('reject',order,{reason:'DEV abgelaufen'})
+  await rejectUnchanged(f,complete)
+  assert.equal((await success(f.desk,event)).view.phase,'open')
+  await rejectUnchanged(f,reject)
+  await success(f.desk,{...event,provider:{status:'invalid'}})
+  assert.equal((await success(f.desk,reject)).order.status,'cancelled')
+  assert.equal(f.mandate(order.ref).phase,'expired')
+  await rejectUnchanged(f,event)
+})

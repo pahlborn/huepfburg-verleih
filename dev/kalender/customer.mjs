@@ -4,6 +4,7 @@ import {createServer} from 'node:http'
 import {resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {getCastle} from '../../lib/castles.ts'
+import {invitationPage} from './invitation.mjs'
 import {esc} from './common.mjs'
 
 const failures={
@@ -46,13 +47,18 @@ export async function customer(service,offers,directAvailable=false){
           'Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'"})
         return res.end(page)
       }
+      if(req.method==='GET'&&url.pathname==='/einladung/'){
+        res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
+          'Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"})
+        return res.end(invitationPage)
+      }
       if(req.method==='GET'&&!url.pathname.startsWith('/api/')){
         const response=await site.fetch(new Request(url),{})
         res.writeHead(response.status,{'Content-Type':response.headers.get('content-type')||'text/plain',
           'Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"})
         return res.end(Buffer.from(await response.arrayBuffer()))
       }
-      if(req.method!=='POST'||url.pathname!=='/api/bestellen')return reply(404,{})
+      if(req.method!=='POST'||!['/api/bestellen','/api/einladung'].includes(url.pathname))return reply(404,{})
       if(req.headers['content-type']?.split(';')[0]!=='application/json')return reply(415,{})
       let body=''
       req.setEncoding('utf8')
@@ -62,6 +68,12 @@ export async function customer(service,offers,directAvailable=false){
       }
       let payload
       try{payload=JSON.parse(body)}catch{return reply(400,{message:failures.INVALID})}
+      if(url.pathname==='/api/einladung'){
+        if(!payload||Object.keys(payload).some(k=>!['ref','token','step','accepted','proof'].includes(k)))return reply(400,{})
+        const provider={status:process.env.HB_DEV_MANDATE_RESULT,until:process.env.HB_DEV_CARD_UNTIL}
+        const result=await service.submit(false,{...payload,action:'customerInvitation',provider})
+        return result.ok?reply(200,result.view):reply(409,{})
+      }
       const allowed = ['reserve','inquiry']
       // Only a local simulated checkout, never a connection to a payment provider.
       if(directAvailable)allowed.push('direct')

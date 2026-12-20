@@ -30,7 +30,7 @@ const html=`<!doctype html><html lang="de"><head><meta charset="utf-8">
 <style>${read('../dispo/style.css')}\n${read('style.css')}</style></head>
 <body><header class="mast"><div class="wrap"><strong>Hüpfburg <span>Haimhausen</span></strong>
 <span class="sample">DEV · ${role==='read'?'Nur lesen':'Vermietung'}</span>
-<div class="actions">${withCustomer?'<button data-times>Übergabezeiten</button>':''}<button data-lager>Lagerverwaltung</button><button data-help>Hilfe</button></div></div></header>
+<div class="actions">${withCustomer?'<button data-times disabled>Übergabezeiten</button>':''}<button data-lager>Lagerverwaltung</button><button data-help>Hilfe</button></div></div></header>
 <main class="wrap" aria-live="polite">Kalender wird geladen …</main>
 <dialog aria-labelledby="heading"></dialog><script>${role==='owner'?bundle('test-booking.mjs'):''}</script><script>${bundle('app.mjs')}</script></body></html>`
 const service=await connect(file,role)
@@ -63,7 +63,35 @@ const server=createServer(async(req,res)=>{
     }
     const input=JSON.parse(body)
     if(settings)return reply(200,offers.save(input))
+    if(['customerInvitation','localMandateResult'].includes(input.action))return reply(403,{ok:false,code:'DENIED'})
+    delete input.offer
+    if(path==='/api/dispo'&&withCustomer){
+      const expiresAt=Date.parse(process.env.HB_DEV_INVITE_UNTIL||'')||null
+      const submit=({windows,version})=>service.submit(false,{...input,offer:{windows,version,expiresAt}})
+      if(input.action==='releaseReservation'){
+        const result=await offers.withLock(submit)
+        return reply(result.ok?200:409,result)
+      }
+      if(input.action==='read'&&input.view==='reservation'){
+        const result=await submit(offers.read())
+        const editor=result.reservation?.editor
+        if(editor?.access){
+          editor.link='http://127.0.0.1:'+storefront.address().port+'/einladung/#'+
+            new URLSearchParams({ref:input.ref,token:editor.access})
+          delete editor.access
+        }
+        return reply(result.ok?200:409,result)
+      }
+      if(['confirm','devInvite','reject'].includes(input.action)){
+        const {windows}=offers.read()
+        if(expiresAt||windows.pickup.length||windows.back.length)input.offer={expiresAt}
+      }
+    }
     const result=await service.submit(path==='/api/lager',input)
+    if(withCustomer&&result.ok&&['calendar','read','plan'].includes(input.action)){
+      const {windows}=offers.read()
+      result.windowMode=!!(process.env.HB_DEV_INVITE_UNTIL||windows.pickup.length||windows.back.length)
+    }
     reply(result.ok===false?409:200,result)
   }catch(e){
     const known=['DENIED','NOT_FOUND','VERSION','KEY','CONFLICT','INVALID'].includes(e.code)

@@ -18,6 +18,10 @@ function blocked({slot,hold,wish},blocks,warn=true) {
   if(!slot) return blocks.some(b=>b.type==='full' && overlap(hold.from,hold.to,b.from,b.to)) ||
     (warn && handoverWarning(wish,blocks))
   const {start,end,delivery,collection}=slot
+  if(slot.plan)return blocks.some(b=>b.type==='full'?overlap(slot.pack,slot.ready,b.from,b.to):
+    overlap(start,slot.pickupTo,b.from,b.to)||overlap(slot.backFrom,end,b.from,b.to)||
+    slot.plan.start===slot.plan.pickup.slice(6)&&overlap(slot.pickupTo,slot.pickupTo+1,b.from,b.to)||
+    slot.plan.end===slot.plan.back.slice(6)&&overlap(end,end+1,b.from,b.to))
   return blocks.some(b=>b.type==='full'?overlap(start,end+(collection?7200000:1),b.from,b.to):
     overlap(start,start+(delivery?7200000:1),b.from,b.to) || overlap(end,end+(collection?7200000:1),b.from,b.to))
 }
@@ -33,7 +37,7 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     CREATE TABLE IF NOT EXISTS dis_log(seq INTEGER PRIMARY KEY,ref TEXT,at INTEGER,actor TEXT,request TEXT,before TEXT,after TEXT);
     CREATE TABLE IF NOT EXISTS dis_blocks(ref TEXT PRIMARY KEY,body TEXT NOT NULL);
 `)
-  function process(c,at,paid) {
+  function process(c,at,paid,windowed) {
     const originalRequest=encode(c)
     const {action,ref,key}=c
     if(action==='correct') check(['pack','finishPack','issue','return','check','release'].includes(c.step),'Korrekturschritt prüfen.')
@@ -183,6 +187,7 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
       check(o.source==='online' && o.wish && c.slot && text(c.reason),
         'Onlineanfrage, Termin und Grund prüfen.')
       const slot=appointment(o.wish,c.slot,c.agreed)
+      if(windowed)Object.assign(slot,{plan:c.slot.plan,pickupTo:c.slot.pickupTo,backFrom:c.slot.backFrom})
       check(slot.start>=at,'Übergabe liegt bereits in der Vergangenheit.')
       o.pendingPlan=false
       delete o.hold
@@ -252,7 +257,7 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     storeOrder(db,o)
     return record(previous,o,view(o))
   }
-  function execute(input,simulate,paid=false) {
+  function execute(input,simulate,paid=false,windowed=false) {
     const c=JSON.parse(encode(input))
     check(c && typeof c==='object' && !Array.isArray(c),'Vorgang prüfen.')
     const nested=db.isTransaction
@@ -260,7 +265,7 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
     try {
       const at=now()
       check(Number.isSafeInteger(at) && Number.isFinite(new Date(at).valueOf()),'Uhrzeit prüfen.')
-      const result=process(c,at,paid)
+      const result=process(c,at,paid,windowed)
       if(nested) db.exec((simulate?'ROLLBACK TO dispatch_change; ':'')+'RELEASE dispatch_change')
       else db.exec(simulate?'ROLLBACK':'COMMIT')
       return JSON.parse(encode(result))
@@ -270,5 +275,5 @@ export function openDispatch(path,{actor='dev',rights=['read','plan','handover',
       throw error
     }
   }
-  return {confirmPaid:c=>execute(c,false,true),run:c=>execute(c,false),preview:c=>execute(c,true),close:()=>db.close()}
+  return {planWindows:c=>execute(c,false,false,true),confirmPaid:c=>execute(c,false,true),run:c=>execute(c,false),preview:c=>execute(c,true),close:()=>db.close()}
 }
