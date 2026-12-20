@@ -1,3 +1,4 @@
+import {materialView} from './material.mjs'
 import {supported,roles} from './erfassung.mjs'
 import {esc,local} from '../shared.mjs'
 
@@ -211,6 +212,8 @@ export function detail(data,row){
     ${group('Bestand',formButton('move',true),metrics(summary))}
     ${group('Verfügbarkeit im Mietzeitraum','',`<p>${stamp(from)} bis ${stamp(to)} Uhr (Berlin)</p>${timed}`)}
     ${group('Lagerplätze und Zustand',actions,locations)}
+    ${parts.filter(p=>data.material?.some(m=>m.id===a.id&&m.part===p.id&&(m.history.length||m.ref||m.balances?.length)))
+      .map(p=>'<h3>'+position(p.id)+'</h3>'+materialView(data,a.id,p.id)).join('')}
     <div class="pair">${group('Bewegungen','',journal)}
       ${group('Prüfungen',parts.length?formButton('inspection')+(a.inspection?.uses?formButton('use'):''):'',checks)}</div>
     <div class="pair">${group('Stammdaten','',basics)}

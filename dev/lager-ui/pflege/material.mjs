@@ -15,5 +15,6 @@ export function materialView(data,articleId,partId){
     <div><dt>Materialstatus</dt><dd>${esc(materialLabel(entry?.state)??'Nicht bekannt')}</dd></div>
     <div><dt>Erhaltener Lagerplatz</dt><dd>${esc(location)}</dd></div></dl>
     ${entry&&(entry.at!=null||entry.actor)?`<p>${[entry.at!=null?timestamp(entry.at):'',entry.actor].filter(Boolean).map(esc).join(' · ')}</p>`:''}
-    <details><summary>Verlauf</summary>${history.length?`<ol>${history.map(h=>`<li><strong>${esc(actionLabel(h))}</strong> · ${esc(timestamp(h.at))} · ${esc(h.actor)}${h.reason?' · '+esc(h.reason):''}</li>`).join('')}</ol>`:'<p>Kein Verlauf vorhanden.</p>'}</details></section>`
+    ${entry?.balances?.map(b=>`<p><b>${esc(b.ref)}</b> · ${b.held} eingeplant · ${b.outside} beim Kunden · ${b.inspection} ${b.failed?'gesperrt':'zur Prüfung'} · ${b.release} geprüft · ${b.cleared} freigegeben</p>`).join('')??''}
+    <details><summary>Verlauf</summary>${history.length?`<ol>${history.map(h=>`<li><strong>${esc(actionLabel(h))}</strong>${h.qty?' · '+esc(h.qty)+' Stück':''}${h.ref?' · '+esc(h.ref):''} · ${esc(timestamp(h.at))} · ${esc(h.actor)}${h.reason?' · '+esc(h.reason):''}</li>`).join('')}</ol>`:'<p>Kein Verlauf vorhanden.</p>'}</details></section>`
 }

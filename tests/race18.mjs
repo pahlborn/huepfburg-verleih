@@ -1,3 +1,4 @@
+import {packOrder} from './pack-order.mjs'
 // HB-DEV-018. Each test owns a disposable MariaDB, independent of HB_DEV_SOCKET.
 // Writers open their own connections. Observe actual SQL waits before acting.
 import test from 'node:test'
@@ -277,9 +278,10 @@ if(process.argv[2]==='writer'){
     const {ref}=success(await f.run(await web()))
     success(await f.run({action:'plan',ref,slot,key:'plan',reason:'DEV-Test',version:1}))
     success(await f.run({action:'confirm',ref,key:'confirm',version:2}))
-    success(await f.run({action:'issue',ref,key:'issue',all:true,version:3},'regular',slot.start))
+    const {version,positionIds}=await packOrder(input=>f.run(input,'regular',slot.start),ref)
+    success(await f.run({action:'issue',ref,key:'issue',version,positionIds},'regular',slot.start))
     const state=await snapshot(f.db)
-    const cmd={action:'return',ref,key:'return',all:true,version:4}
+    const cmd={action:'return',ref,key:'return',positionIds,version:version+1}
     await locked(f.db,calendarLock,async()=>{
       const writer=f.start(cmd,'timeout',slot.end)
       await observe(f.db,[writer],/INSERT.*local_calendar/i)
@@ -289,9 +291,9 @@ if(process.argv[2]==='writer'){
     const order=success(await f.run(cmd,'regular',slot.end))
     assert.ok(order.lines.every(l=>l.issued===l.returned))
     const after=await snapshot(f.db)
-    assert.equal(after.dis_log.length,5)
-    assert.equal(after.business[0].version,5)
-    assert.equal(after.local_calendar[0].version,5)
+    assert.equal(after.dis_log.length,version+2)
+    assert.equal(after.business[0].version,version+2)
+    assert.equal(after.local_calendar[0].version,version+2)
     assert.deepEqual(after.events.slice(state.events.length).map(e=>JSON.parse(e.body).kind),['hireUse','hireUse'])
     assert.deepEqual(success(await f.run(cmd,'regular',slot.end)),order)
     assert.deepEqual(await snapshot(f.db),after)
