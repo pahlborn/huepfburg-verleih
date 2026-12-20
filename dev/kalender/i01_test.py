@@ -100,9 +100,15 @@ def open_cycle(context, base, case, ref, initial, overdue_day=None):
     card = page.locator(f'.calendar [data-open="{ref}"]:visible').first
     if overdue_day:
         card = page.locator(f'.calendar [data-open="{ref}"][aria-label*="{date_label(overdue_day)}"]')
-        expect(card).to_have_count(1)
-        expect(card).to_contain_text('Gesperrt')
-        expect(card).to_contain_text('Prüfung offen')
+        # P and C share the required fan. Exactly one tile per affected row.
+        rows = ['Partyburg', 'Clown Standard'] if case.model == 'P' else ['Mini-Zirkus']
+        expect(card).to_have_count(len(rows))
+        for name in rows:
+            tile = card.locator('xpath=ancestor::tr').filter(has_text=name).locator('button.late[aria-label*="' + date_label(overdue_day) + '"]')
+            expect(tile).to_have_count(1)
+            expect(tile).to_contain_text('Gesperrt')
+            expect(tile).to_contain_text('Prüfung offen')
+        card = card.first
         expect(page.locator(f'.day-list [data-open="{ref}"]')).to_have_count(1)
         if os.getenv('HB_I01_CAPTURE'):
             page.screenshot(path=str(Path(os.environ['HB_I01_CAPTURE']) / (case.id + '.png')), full_page=True)

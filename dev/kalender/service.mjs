@@ -18,6 +18,9 @@ export async function connect(file,role){
 // The existing loopback hosts never select this path. The caller must mount
 // handle on the protected origin and keep owner and jobs server-side.
 export async function connectTestCandidate(file,config){
+  // The local InnoDB adapter is tied to the disposable DEV database.
+  if(file==='innodb'||process.env.HB_DEV_NOW||process.env.HB_DEV_OFFERS)
+    throw Error('Getrennte Datenbank und Konfiguration erforderlich.')
   const {testHost}=await import('./test-host.mjs')
   const {regularTimes}=await import('./offers.mjs')
   let service

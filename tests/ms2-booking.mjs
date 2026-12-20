@@ -957,6 +957,13 @@ test('I01 · isolierter Kandidat nur mit expliziter Konfiguration, keine Überna
     calendar:{mode:'test',testCalendarId:'test',approvedCalendarId:'test',accessToken:fail,request:fail},
     mail:{mode:'test',mailboxes:targets,store:{get:fail,put:fail},sendBookingMail:fail,lookup:fail},
     provider:{key:'test_fixture',request:fail}}
+  await assert.rejects(connectTestCandidate('innodb',config),/Getrennte/)
+  for(const key of ['HB_DEV_NOW','HB_DEV_OFFERS']){
+    const previous=process.env[key]
+    process.env[key]='dev'
+    try{await assert.rejects(connectTestCandidate(file,config),/Getrennte/)}
+    finally{if(previous===undefined)delete process.env[key];else process.env[key]=previous}
+  }
   await assert.rejects(connectTestCandidate(file,{}))
   await assert.rejects(connectTestCandidate(file,{...config,approvedRevision:null}))
   seed(file,{mats:6})
