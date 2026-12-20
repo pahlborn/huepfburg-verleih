@@ -76,7 +76,9 @@ export function bookingPending(db,order){
   try{
     const {b}=lookup(db,order.ref)
     verify(b)
-    checkPacking(db,order.ref,b,read(db,'dev/mandate/'+order.ref),()=>order)
+    const state=read(db,'dev/mandate/'+order.ref)
+    verify(!state?.awaitingDelivery)
+    checkPacking(db,order.ref,b,state,()=>order)
     return false
   }catch(e){
     if(e.code!=='CONFLICT')throw e
@@ -245,6 +247,23 @@ export function localBooking(db,dispatch,project,c,rights,actor,at,automatic=fal
   const {action,ref,version,key}=c
   check(typeof action==='string','Aktion prüfen.')
   if(action==='plan')verify(!c.slot?.plan&&c.slot?.backFrom===undefined)
+  if(action==='deliveryConfirmed'){
+    const path='dev/mandate/'+ref,state=read(db,path)
+    verify(rights.includes('plan')&&rights.includes('stock')&&state?.phase==='booked'&&
+      state.invitation.ref===ref&&state.bookedVersion===version&&valid(db,state))
+    if(state.awaitingDelivery){
+      for(const [role,kind] of [['customer','MAIL-04'],['operator','MAIL-05']]){
+        const key='dev/mail/'+ref+'-ms2-'+role,doc=read(db,key)
+        const receipt=c.confirmations.find(r=>r.id===ref+'-'+kind)
+        verify(doc?.ref===ref&&doc.kind===kind&&receipt?.status==='accepted'&&
+          Number.isSafeInteger(receipt.sentAt)&&receipt.sentAt>=state.acceptedAt)
+        write(db,key,{...doc,sentAt:receipt.sentAt})
+      }
+      delete state.awaitingDelivery
+      write(db,path,state)
+    }
+    return {accepted:true}
+  }
   if(action==='deliveryJob'||action==='deliveryAccepted'){
     verify(rights.includes('plan')&&rights.includes('stock')&&text(ref))
     const order=dispatch.run({action:'read',ref}),{b}=lookup(db,ref)
@@ -276,7 +295,7 @@ export function localBooking(db,dispatch,project,c,rights,actor,at,automatic=fal
     const window=order.slot?.plan
     const description=[event.description,window&&JSON.stringify(window)].filter(Boolean).join('\n')
     return {docs,calendar:{ref,eventId:event.id,model:order.model,date:b.s.date,endDate:b.s.endDate,
-      version:order.version,status,description},access:state?.phase==='sending'?state.access:null}
+      version:status==='booked'?state.bookedVersion:order.version,status,description},access:state?.phase==='sending'?state.access:null}
   }
   if(['reviewQueue','claimReviews','reviewResult'].includes(action)){
     verify(rights.includes('plan')&&rights.includes('stock'))
@@ -380,6 +399,7 @@ export function localBooking(db,dispatch,project,c,rights,actor,at,automatic=fal
     if(offer.sendResult==='deferred'){
       const path='dev/mandate/'+ref,pending=read(db,path),mail='dev/mail/'+ref+'-invitation'
       pending.phase='sending'
+      pending.awaitingDelivery=true
       for(const field of ['expiresAt','sentAt'])delete pending.invitation[field]
       write(db,path,pending)
       write(db,mail,{...read(db,mail),expiresAt:null,sentAt:null})
@@ -431,7 +451,10 @@ export function localBooking(db,dispatch,project,c,rights,actor,at,automatic=fal
   const {b,objectKey}=lookup(db,ref)
   if(!simulated){
     if(['confirm','move'].includes(action))verify(!state&&!b?.devInvitation)
-    else checkPacking(db,ref,b,state,()=>dispatch.run({action:'read',ref}))
+    else {
+      verify(!state?.awaitingDelivery)
+      checkPacking(db,ref,b,state,()=>dispatch.run({action:'read',ref}))
+    }
     return
   }
   verify(b && b.reference===ref && b.test===true)
@@ -508,7 +531,7 @@ export function localBooking(db,dispatch,project,c,rights,actor,at,automatic=fal
         const mail='dev/mail/'+ref+'-ms2-'+role
         verify(!read(db,mail))
         write(db,mail,{ref,role,version:booked.version,at,subject:'Buchungsbestätigung',balanceCents:amountCents,depositCents,
-          ...order.slot.plan&&{...documentFor(b,order.slot,role==='customer'?'MAIL-04':'MAIL-05'),sentAt:at}})
+          ...order.slot.plan&&{...documentFor(b,order.slot,role==='customer'?'MAIL-04':'MAIL-05'),sentAt:state.awaitingDelivery?null:at}})
       }
       Object.assign(state,{phase:'booked',acceptedBy:actor,acceptedAt:at,bookedVersion:booked.version})
     }

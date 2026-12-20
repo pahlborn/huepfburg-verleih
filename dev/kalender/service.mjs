@@ -13,3 +13,16 @@ export async function connect(file,role){
     close(){return desk.close()}
   }
 }
+
+// Explicit entry point for a separately configured, isolated candidate.
+// The existing loopback hosts never select this path. The caller must mount
+// handle on the protected origin and keep owner and jobs server-side.
+export async function connectTestCandidate(file,config){
+  const {testHost}=await import('./test-host.mjs')
+  const {regularTimes}=await import('./offers.mjs')
+  let service
+  const host=testHost({...config,offers:regularTimes(file),
+    submit:(stock,input)=>service.submit(stock,input)})
+  service=await connect(file,'owner')
+  return Object.freeze({...host,close:service.close})
+}

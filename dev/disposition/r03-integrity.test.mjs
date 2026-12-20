@@ -216,3 +216,115 @@ for (const engine of engines) {
   })
 
 }
+
+import {plan} from '../kalender/plan.mjs'
+import {sample} from './online.mjs'
+import {writeFileSync} from 'node:fs'
+
+for(const engine of engines)for(const issued of [false,true]){
+  test(engine+' · I01 Mini-Zirkus · '+(issued?'Ausgabe bis Freigabe':'gepackt ohne Ausgabe'), async t=>{
+    const f=await setup(t,engine)
+    const ready=Date.parse('2027-06-11T00:00:00+02:00')
+    const day='2027-06-11'
+    const initial=await f.run({...reserve('M',false),slot:{...slot,ready}})
+    let o=await f.pack(await f.run(command(initial,'confirm')))
+    const next=Object.fromEntries(Object.entries(slot).map(([k,v])=>[k,typeof v==='number'?v+7*86400000:v]))
+    const payload=await sample('M',next,[])
+    const query=async c=>{
+      const r=await f.desk.run(c)
+      assert.ok(r.ok,r.code+' '+r.message)
+      return r
+    }
+    async function compare(stage,at,blocked){
+      f.time(at)
+      const view=await query({action:'calendar',from:ready,to:ready+86400000})
+      const week=await query({action:'calendar',from:ready-4*86400000,to:ready+3*86400000})
+      const html=plan({...week,day})
+      const row=html.split('<th scope="row">Mini-Zirkus</th>')[1].split('</tr>')[0]
+      const cell=row.split('<td ')[5].split('</td>')[0]
+      const available=await query({action:'availability',slug:'mini-zirkus'})
+      const stock=await f.desk.stock({action:'read',scenario:{from:ready,to:ready+86400000}})
+      const attempt=await f.desk.run({action:'online',payload,preview:true})
+      const actual={free:stock.summary.M.free,day:available.days.includes(day),
+        count:view.orders.filter(x=>x.ref===o.ref).length,tile:(cell.match(/data-open="M"/g)??[]).length,
+        agenda:html.split('class="panel day-list"')[1].split('</section>')[0].includes('data-open="M"'),
+        request:attempt.ok}
+      console.log(engine,stage,JSON.stringify(actual),attempt.code??'OK')
+      if(process.env.HB_I01_CAPTURE&&engine==='sqlite')
+        writeFileSync(join(process.env.HB_I01_CAPTURE,stage+'.html'),html)
+      assert.equal(week.orders.filter(x=>x.ref===o.ref).length,1)
+      if(blocked){
+        assert.equal(attempt.code,'CONFLICT')
+        assert.match(cell,/Gesperrt/)
+        if(!issued)assert.match(cell,/Gepackt · Ausgabe offen/)
+      }
+      // The public lead time excludes today. Compare the same future date
+      // as the second website request, including a different calendar week.
+      const future=await query({action:'calendar',from:next.pack,to:next.ready})
+      const futureHtml=plan({...future,day:payload.selection.date})
+      assert.equal(available.days.includes(payload.selection.date),blocked)
+      assert.equal(future.orders.filter(x=>x.ref===o.ref).length,Number(blocked))
+      assert.equal(futureHtml.split('<table')[1].split('</table>')[0]
+        .includes('data-new="M" data-date="'+payload.selection.date+'"'),!blocked)
+      assert.deepEqual(actual,{free:blocked?0:1,day:blocked,count:Number(blocked),
+        tile:Number(blocked),agenda:blocked,request:!blocked})
+    }
+    if(!issued){
+      await compare('before',ready-1,false)
+      await compare('packed',ready,true)
+      await compare('later',ready+1,true)
+      assert.equal((await f.desk.run(issue(o))).ok,false)
+      return
+    }
+    f.time(slot.start)
+    o=await f.run(issue(o))
+    await compare('issued',ready,true)
+    o=await f.run(command(o,'return',one(o.lines.find(l=>l.id==='M'))))
+    await compare('partial',ready+1,true)
+    const rest=o.lines.filter(l=>!l.returned).map(l=>l.positionId)
+    o=await f.run(command(o,'return',{positionIds:rest}))
+    const positionIds=o.lines.map(l=>l.positionId)
+    o=await f.run(command(o,'check',{positionIds,...clean}))
+    await compare('checked',ready+2,true)
+    await f.run(command(o,'release',{positionIds}))
+    await compare('released',ready+3,false)
+  })
+}
+
+for(const engine of engines)test(engine+' · I01 Pflichtgebläse und optionale Matten getrennt',async t=>{
+  const f=await setup(t,engine)
+  let o=await f.pack(await f.book('P'))
+  f.time(slot.start)
+  o=await f.run(issue(o))
+  const ready=slot.ready, date='2027-06-11'
+  const next=Object.fromEntries(Object.entries(slot).map(([k,v])=>[k,typeof v==='number'?v+7*86400000:v]))
+  async function available(model,expected){
+    const payload=await sample(model,next,[])
+    const r=await f.desk.run({action:'availability',slug:payload.selection.slug})
+    assert.equal(r.days.includes(date),!expected)
+    const preview=await f.desk.run({action:'online',payload,preview:true})
+    assert.equal(preview.ok,expected,model+' '+preview.message)
+    const range=await f.desk.run({action:'calendar',from:ready,to:ready+86400000})
+    const html=plan({...range,day:date})
+    assert.equal(html.split('<table')[1].split('</table>')[0].includes('data-new="'+model+'" data-date="'+date+'"'),expected)
+  }
+  await available('P',true)
+  f.time(ready)
+  const release=async lines=>{
+    const positionIds=lines.map(l=>l.positionId)
+    o=await f.run(command(o,'return',{positionIds}))
+    o=await f.run(command(o,'check',{positionIds,...clean}))
+    o=await f.run(command(o,'release',{positionIds}))
+  }
+  await release(o.lines.filter(l=>!['fan','mat'].includes(l.id)))
+  await available('P',false)
+  await available('C',false)
+  await available('M',true)
+  await release(o.lines.filter(l=>l.id==='fan'))
+  await available('P',true)
+  await available('C',true)
+  const extra=await sample('P',next,['safety-set-1'])
+  assert.equal((await f.desk.run({action:'online',payload:extra,preview:true})).code,'CONFLICT')
+  await release([mat(o)])
+  assert.equal((await f.desk.run({action:'online',payload:extra,preview:true})).ok,true)
+})

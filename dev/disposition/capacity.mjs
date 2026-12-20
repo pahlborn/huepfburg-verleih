@@ -10,6 +10,8 @@ export const text=v=>typeof v==='string' && v.trim()===v && v.length>0
 export const day=t=>local(t).slice(0,10)
 export const positive=n=>Number.isSafeInteger(n) && n>0
 export const interval=o=>o.slot?{from:o.slot.pack,to:o.slot.ready}:o.hold
+// After the planned interval only actual custody can extend the claim.
+export const outstandingQty=line=>line.packed&&!line.issued?line.held:line.issued-line.cleared
 export const active=o=>o.status!=='cancelled'
 export const overlap=(a,b,c,d)=>a<d && c<b
 
@@ -67,7 +69,7 @@ export function capacity(journal,orders,order,now) {
         const span=interval(o)
         if (span.from<=t && t<span.to) remaining-=line.held
         else if (t>=span.to && now>=span.to)
-          remaining-=line.packed&&!line.issued?line.held:line.issued-line.cleared
+          remaining-=outstandingQty(line)
       }
       minimum=Math.min(minimum,remaining)
     }

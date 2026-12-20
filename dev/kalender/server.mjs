@@ -73,7 +73,7 @@ const server=createServer(async(req,res)=>{
     }
     const input=JSON.parse(body)
     if(settings)return reply(200,offers.save(input))
-    if(['customerInvitation','localMandateResult','mandateJob','bindSetup','paymentOwner','claimReviews','reviewQueue','reviewResult','deliveryJob','deliveryAccepted'].includes(input.action))return reply(403,{ok:false,code:'DENIED'})
+    if(['customerInvitation','localMandateResult','mandateJob','bindSetup','paymentOwner','claimReviews','reviewQueue','reviewResult','deliveryJob','deliveryAccepted','deliveryConfirmed'].includes(input.action))return reply(403,{ok:false,code:'DENIED'})
     delete input.offer
     if(path==='/api/dispo'&&withCustomer){
       const hours=Number(process.env.HB_DEV_INVITE_HOURS??defaultHours)
