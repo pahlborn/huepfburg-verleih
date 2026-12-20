@@ -107,7 +107,7 @@ def open_cycle(context, base, case, ref, initial, overdue_day=None):
             tile = card.locator('xpath=ancestor::tr').filter(has_text=name).locator('button.late[aria-label*="' + date_label(overdue_day) + '"]')
             expect(tile).to_have_count(1)
             expect(tile).to_contain_text('Gesperrt')
-            expect(tile).to_contain_text('Prüfung offen')
+            expect(tile).to_contain_text('Gebläse gebunden' if name == 'Clown Standard' else 'Prüfung offen')
         card = card.first
         expect(page.locator(f'.day-list [data-open="{ref}"]')).to_have_count(1)
         if os.getenv('HB_I01_CAPTURE'):
