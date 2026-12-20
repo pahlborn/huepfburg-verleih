@@ -18,7 +18,6 @@ import {seed} from './examples.mjs'
 import {openJournal} from '../lager-journal/journal.mjs'
 
 const now = '2027-05-01T10:00:00+02:00'
-const expiry = '2027-05-03T08:00:00Z'
 const at = (date, time) => Date.parse(`${date}T${time}:00+02:00`)
 const iso = value => new Date(value).toISOString()
 const models = {M: 'mini-zirkus', P: 'partyburg', C: 'clown-standard'}
@@ -99,7 +98,7 @@ async function setup(t, engine) {
     journal.batch('qa', events, false, () => true)
   } finally { journal.close() }
   const env = {...process.env, LAGER_ROLE: 'owner', HB_DEV_OFFERS: join(folder, 'offers.json'),
-    HB_DEV_MANDATE_RESULT: 'valid', HB_DEV_CARD_UNTIL: '2027-06-30', HB_DEV_INVITE_UNTIL: expiry}
+    HB_DEV_MANDATE_RESULT: 'valid', HB_DEV_CARD_UNTIL: '2027-06-30'}
   delete env.HB_DEV_SOCKET
   if (engine === 'sqlite') {
     return {target: path, env, async query(sql, params = []) {
@@ -122,14 +121,6 @@ const read = async (post, ref) => (await post({action: 'read', ref})).order
 const command = (order, action, fields = {}) => ({action, ref: order.ref, version: order.version, key: randomUUID(), ...fields})
 const dayAfter = date => iso(Date.parse(date) + 86400000).slice(0, 10)
 const holdDays = async (shop, model) => (await json(`${shop}/api/termine?burg=${models[model]}`)).days
-
-function planFor(id, date, endDate, delivery) {
-  const start = ['07', '10', '11'].includes(id) ? '12:00' : '09:00'
-  const end = delivery ? '17:00' : '19:00'
-  return {pack: at(date, '08:00'), start: at(date, start),
-    party: ['01', '06'].includes(id) ? null : at(date, '14:30'),
-    end: at(endDate, end), ready: at(endDate, '21:00'), delivery, collection: delivery}
-}
 
 function checkBinding(order, model, kit) {
   const expected = {[model]: 1, bag: 1, fan: 1, ...(kit && {mat: model === 'M' ? 5 : 6, vest: 2, wind: 1})}
@@ -161,6 +152,11 @@ function customerValues(id, postal, business) {
 async function book(fixture, row, t) {
   const [id, model, postal, kit, date, endDate, business, totalCents] = row
   const delivery = postal !== null
+  const midday = ['07', '10', '11'].includes(id)
+  const start = midday ? '12:00' : '09:00'
+  const pickup = midday ? '12:00-14:00' : '09:00-11:00'
+  const back = id === '01' ? '18:00-20:00' : '17:00-19:00'
+  const depositCents = model === 'M' ? 10000 : 20000
   let booked
   await withServer(fixture, Date.parse(now), true, async ({desk, shop, post, stock}) => {
     const before = await stock()
@@ -185,52 +181,47 @@ async function book(fixture, row, t) {
     checkBinding(pending, model, kit)
     const original = await currentBooking(fixture, ref)
     assert.equal(original.price.totalCents, totalCents)
-    assert.equal(original.price.depositCents, model === 'M' ? 10000 : 20000)
+    assert.equal(original.price.depositCents, depositCents)
     assert.equal(original.v.business, business)
     if (delivery) assert.equal(original.v.addressPostal, postal)
     assert.equal(original.status, 'reserviert')
 
-    if (id === '01') {
-      await json(`${desk}/api/zeiten`, {version: 0,
-        times: {pickup: ['09:30'], back: ['18:30'], delivery: [], collection: []},
-        windows: {pickup: ['09:00-11:00'], back: ['18:00-20:00']}})
-      const editor = async () => (await post({action: 'read', view: 'reservation', ref})).reservation.editor
-      const {proof} = await editor()
-      const plan = {packDate: date, readyDate: date, pickup: '09:00-11:00', back: '18:00-20:00',
-        pack: '08:00', start: '', party: '', end: '', ready: '21:00'}
-      await post(command(pending, 'releaseReservation', {proof, plan, agreed: false}))
-      const link = new URL((await editor()).link)
-      assert.equal(link.origin, shop)
-      const access = Object.fromEntries(new URLSearchParams(link.hash.slice(1)))
-      assert.equal(access.ref, ref)
-      const customer = input => json(`${shop}/api/einladung`, {...access, ...input})
-      const invite = await customer({step: 'view'})
-      assert.equal(invite.phase, 'invited')
-      assert.equal(invite.amountCents, totalCents)
-      assert.equal((await customer({step: 'setup', proof: invite.proof, accepted: true})).phase, 'open')
-      assert.equal((await read(post, ref)).status, 'held')
-      assert.equal((await customer({step: 'complete', proof: invite.proof})).phase, 'booked')
-    } else {
-      // R02's customer editor exists only for E2E-01. Use the already supported
-      // DEV simulator on the SAME online reference for other variant material tests.
-      const slot = planFor(id, date, endDate, delivery)
-      const planning = command(pending, 'plan', {slot, agreed: true, reason: 'Abgestimmter DEV-Prüftermin'})
-      await post({...planning, preview: true})
-      assert.deepEqual(await read(post, ref), pending)
-      const {order: planned} = await post(planning)
-      assert.equal(planned.status, 'held')
-      const {invitation} = await post(command(planned, 'devInvite', {expiresAt: Date.parse(expiry)}))
-      const {id: invitationId, text, amountCents, depositCents} = invitation
-      assert.equal(amountCents, totalCents)
-      await post(command(planned, 'devConsent', {invitationId, text, amountCents, depositCents, accepted: true}))
-      await post(command(planned, 'devAccept', {invitationId}))
-    }
+    await json(`${desk}/api/zeiten`, {version: 0,
+      times: {pickup: ['09:30'], back: ['18:30'], delivery: delivery ? [start] : [],
+        collection: delivery ? ['17:00'] : []},
+      windows: {pickup: [pickup], back: [back]}})
+    const editor = async () => (await post({action: 'read', view: 'reservation', ref})).reservation.editor
+    const {proof} = await editor()
+    const plan = {packDate: date, readyDate: endDate, pickup, back, pack: '08:00',
+      start: id === '01' || delivery ? '' : start, party: ['01', '06'].includes(id) ? '' : '14:30',
+      end: id === '01' || delivery ? '' : '19:00', ready: '21:00'}
+    const release = command(pending, 'releaseReservation', {proof, plan, agreed: id !== '01'})
+    await post({...release, preview: true})
+    assert.deepEqual(await read(post, ref), pending)
+    assert.equal((await editor()).link, undefined)
+    const {order: planned} = await post(release)
+    assert.equal(planned.status, 'held')
+    const link = new URL((await editor()).link)
+    assert.equal(link.origin, shop)
+    assert.equal(link.pathname, '/einladung/')
+    const access = Object.fromEntries(new URLSearchParams(link.hash.slice(1)))
+    assert.equal(access.ref, ref)
+    const customer = input => json(`${shop}/api/einladung`, {...access, ...input})
+    const invite = await customer({step: 'view'})
+    assert.equal(invite.phase, 'invited')
+    assert.equal(invite.amountCents, totalCents)
+    assert.equal(invite.depositCents, depositCents)
+    assert.equal((await customer({step: 'setup', proof: invite.proof, accepted: true})).phase, 'open')
+    assert.equal((await read(post, ref)).status, 'held')
+    assert.equal((await customer({step: 'complete', proof: invite.proof})).phase, 'booked')
     booked = await read(post, ref)
     assert.equal(booked.status, 'booked')
     assert.equal(booked.pendingPlan, false)
     assert.equal(booked.slot.delivery, delivery)
     assert.equal(Boolean(booked.slot.collection), delivery)
-    assert.equal(booked.slot.start, id === '01' ? at(date, '09:00') : planFor(id, date, endDate, delivery).start)
+    assert.equal(booked.slot.start, at(date, start))
+    assert.equal(booked.slot.end, at(endDate, id === '01' ? '20:00' : '19:00'))
+    if (delivery) assert.equal(booked.slot.backFrom, at(endDate, '17:00'))
     assert.equal(booked.slot.ready, at(endDate, '21:00'))
     const final = await currentBooking(fixture, ref)
     assert.equal(final.status, 'gebucht')
@@ -238,7 +229,7 @@ async function book(fixture, row, t) {
     const [calendar] = await fixture.query('SELECT body FROM booking_objects WHERE object_key=?', [`dev/calendar/${ref}`])
     assert.match(JSON.parse(calendar.body).summary, / GEBUCHT ·/)
     assert((await holdDays(shop, model)).includes(date))
-    t.diagnostic(`${ref} P1–P3 lokal · ${id === '01' ? 'Kunden-HTTP-Mandat' : 'DEV-Mandatsimulator nach Website-Reservierung'}`)
+    t.diagnostic(`${ref} P1–P3 lokal · Reservierungsdialog und Kunden-HTTP-Mandat`)
   })
   return booked
 }
@@ -338,7 +329,7 @@ async function runMaterial(fixture, row, booked, t) {
     await checkpoint(fixture, stock, l => [l.held, 0, 0, 0])
     t.diagnostic(`${ref} P5 · ${slot.delivery ? 'Lieferung mit Aufbau' : 'Ausgabe'} · ${iso(slot.start)}`)
   })
-  const returnedAt = slot.end + (slot.delivery ? 7200000 : 0)
+  const returnedAt = slot.end
   await withServer(fixture, returnedAt, false, async ({post, stock}) => {
     let order = await read(post, ref)
     checkCounts(order, booked, l => [l.held, 0, 0, 0])
@@ -450,7 +441,16 @@ if (selection.includes('02')) {
       const fixture = await setup(t, engine)
       await withServer(fixture, Date.parse(now), true, async ({post, shop, stock}) => {
         const date = '2027-06-10'
-        const before = await stock()
+        const places = () => fixture.query('SELECT * FROM lag_place ORDER BY article, on_day, part, idx')
+        const stockState = async () => {
+          const {locations, ...snapshot} = await stock()
+          // The location index is local to each part. Compare every location
+          // while preserving its order within the same part.
+          return {...snapshot, locations: locations.toSorted((a, b) =>
+            a.articleId.localeCompare(b.articleId) || a.part.localeCompare(b.part))}
+        }
+        const before = await stockState()
+        const beforePlaces = await places()
         const available = await holdDays(shop, 'M')
         const variants = [['rasen', ['safety-set-2'], 30100], ['hartflaeche', [], 16900]]
         for (const [surface, extras, totalCents] of variants) {
@@ -468,7 +468,8 @@ if (selection.includes('02')) {
         assert.equal((await fixture.query('SELECT ref FROM dis_orders')).length, 0)
         assert.equal((await fixture.query('SELECT ref FROM lag_line')).length, 0)
         assert.deepEqual(await holdDays(shop, 'M'), available)
-        assert.deepEqual(await stock(), before)
+        assert.deepEqual(await stockState(), before)
+        assert.deepEqual(await places(), beforePlaces)
       })
     })
   }

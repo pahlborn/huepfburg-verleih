@@ -1,4 +1,4 @@
-import {esc,dayOf,stamp,clock,models,shift} from './common.mjs'
+import {dateField,esc,dayOf,stamp,clock,models,shift} from './common.mjs'
 import {siteConfig} from '../../lib/site-config.ts'
 
 // Kalenderprojektion der Dienstsicht. Leere Felder sind keine Verfügbarkeitszusage.
@@ -54,10 +54,12 @@ function status(o,now){
   if(o.lines.some(l=>l.toRelease)) return ['buffer','Freigabe offen']
   return [o.status==='held'?'hold':'booked',names[o.status]]
 }
+const sharedFan=(o,date,id)=>o.sharedFans?.some(s=>s.model===id&&inDay(s.from,s.to,date))
 function tile(o,date,now,id){
-  if(outstanding(o,date)&&o.overdue.blocked.includes(id)){
+  const late=outstanding(o,date)&&o.overdue.blocked.includes(id)
+  if(late||sharedFan(o,date,id)){
     const why=id===o.model?reason(o):'Gebläse gebunden'
-    return `<button class="slot late" data-open="${ref(o)}" aria-label="${caption(o)} · ${full(date)} · Gesperrt · ${why}">
+    return `<button class="slot ${late?'late':'block'}" data-open="${ref(o)}" aria-label="${caption(o)} · ${full(date)} · Gesperrt · ${why}">
       <b>Gesperrt</b><small>${ref(o)}</small><small>${why}</small></button>`
   }
   const s=o.slot
@@ -87,7 +89,7 @@ function calendar(dates,day,orders,blocks,canPlan,now){
         `<button class="slot block" data-block="${ref(b)}" aria-label="${blockName(b)} · ${full(date)} · ${ref(b)}">
         <b>${blockName(b).replace('Übergabesperre','Übergabe&shy;sperre')}</b>
         <small>${interval(b.from,b.to)}</small></button>`).join('')
-      const reserved=orders.filter(o=>active(o)&&((o.model===id&&onDay(o,date))||
+      const reserved=orders.filter(o=>active(o)&&((o.model===id&&onDay(o,date))||sharedFan(o,date,id)||
         (outstanding(o,date)&&o.overdue.blocked.includes(id))))
         .map(o=>tile(o,date,now,id)).join('')
       const empty=canPlan?`<button class="slot free" data-new="${id}" data-date="${date}"
@@ -152,7 +154,7 @@ export function plan({day,orders,outsidePending=[],blocks,rights,now}){
       <div class="jump">${move(shift(day,-7),'‹','Vorige Woche')}<h2>${short(dates[0])} – ${full(dates[6])}</h2>
       ${move(shift(day,7),'›','Nächste Woche')}</div>
       <div class="jump"><button class="today" data-day="${dayOf(now)}">Heute</button>
-      <label><input type="date" data-jump aria-label="Datum wählen" value="${day}"></label></div></div>
+      ${dateField(day,'Datum wählen',{jump:true})}</div></div>
       ${calendar(dates,day,sorted,blocks,canPlan,now)}
       ${canPlan?'<small>Mit + eine Telefonanfrage starten. Die Vorschau prüft die Verfügbarkeit.</small>':''}
       <div class="legend">${Object.entries({...(sorted.some(pending)?{unplanned:'Termin offen'}:{}),hold:'Vorgemerkt',booked:'Gebucht',block:'Gesperrt',gap:'Engpass oder Konflikt',

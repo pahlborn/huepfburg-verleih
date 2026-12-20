@@ -10,6 +10,7 @@ import test from 'node:test'
 import {openInnoDesk} from '../innodb/desk.mjs'
 import {connection, startLocal} from '../innodb/local.mjs'
 import {importFixture, install} from '../innodb/migrate.mjs'
+import {openJournal} from '../lager-journal/journal.mjs'
 import {openDesk} from './desk.mjs'
 import {received, seed, slot} from './examples.mjs'
 
@@ -31,7 +32,7 @@ const correction = (o, step) => command(o, 'correct', {
 const clean = {clean: true, dry: true, passed: true, reason: 'Sauber und trocken'}
 const wet = {clean: true, dry: false, passed: false, reason: 'Nass'}
 
-async function setup(t, engine, mats = 6) {
+async function setup(t, engine, mats = 6, separateFan = false) {
   const dir = mkdtempSync(join(tmpdir(), 'r03-integrity-'))
   const path = join(dir, 'dev.sqlite')
   const desks = []
@@ -49,6 +50,16 @@ async function setup(t, engine, mats = 6) {
     }
   })
   seed(path, {mats})
+  if(separateFan){
+    const journal=openJournal(path,{fixture:['catalog','stock','inspection']})
+    try{
+      journal.write('fixture',{id:'separate',date:'2027-01-02',articleId:'fan',kind:'inventory',
+        part:'fan-1',number:'INV-P-FAN',equipment:['P-fan']})
+      journal.write('fixture',{id:'extra',date:'2027-01-02',articleId:'fan',kind:'in',qty:1,
+        part:'fan-3',inventory:'INV-C-FAN',equipment:['C-fan'],reason:'Eigenes Hauptgebläse'})
+      journal.write('fixture',{id:'pass',date:'2027-01-02',articleId:'fan',kind:'inspect',part:'fan-3',result:'pass'})
+    }finally{journal.close()}
+  }
   if (engine === 'innodb') {
     server = await startLocal()
     db = await connection(server.socket)
@@ -327,4 +338,61 @@ for(const engine of engines)test(engine+' · I01 Pflichtgebläse und optionale M
   assert.equal((await f.desk.run({action:'online',payload:extra,preview:true})).code,'CONFLICT')
   await release([mat(o)])
   assert.equal((await f.desk.run({action:'online',payload:extra,preview:true})).ok,true)
+})
+
+for(const engine of engines)test(engine+' · Q01 reguläre Hauptgebläsebindung am 10.06.',async t=>{
+  const f=await setup(t,engine)
+  const date='2027-06-10'
+  const from=Date.parse(date+'T00:00:00+02:00'),to=from+86400000
+  const clown=await sample('C',slot,[])
+  async function compare(stage,bound){
+    const view=await f.desk.run({action:'calendar',from:from-86400000,to:to+86400000})
+    assert.ok(view.ok,view.message)
+    const table=plan({...view,day:date}).split('<table')[1].split('</table>')[0]
+    const stock=await f.desk.stock({action:'read',scenario:{from,to}})
+    assert.equal(stock.summary.fan.free,bound?1:2)
+    assert.equal(stock.material.find(p=>p.part==='fan-1').ref,bound?'P':null)
+    assert.equal(stock.material.find(p=>p.part==='fan-2').ref,null)
+    for(const model of ['M','C']){
+      const payload=model==='C'?clown:await sample(model,slot,[])
+      const {days}=await f.desk.run({action:'availability',slug:payload.selection.slug})
+      const blocked=bound&&model==='C'
+      const plus=d=>table.includes('data-new="'+model+'" data-date="'+d+'"')
+      for(const other of ['2027-06-09','2027-06-11']){
+        assert.equal(days.includes(other),false)
+        assert.ok(plus(other))
+      }
+      const result=await f.desk.run({action:'online',payload,preview:!blocked})
+      const facts={listed:days.includes(date),plus:plus(date),request:result.code??'OK'}
+      console.log(engine,stage,model,facts)
+      if(blocked){
+        assert.equal((await f.desk.run({action:'list'})).orders.length,1)
+        assert.match(result.message,/fan|Gebläse/)
+      }
+      assert.deepEqual(facts,{listed:blocked,plus:!blocked,request:blocked?'CONFLICT':'OK'})
+      if(blocked)assert.match(table,/Gebläse gebunden/)
+    }
+  }
+  await compare('frei',false)
+  const o=await f.book('P',false)
+  assert.equal(o.fan,'fan-1')
+  await compare('gebucht',true)
+  await f.run(command(o,'cancel',{reason:'DEV Freigabe'}))
+  await compare('freigegeben',false)
+  const result=await f.desk.run({action:'online',payload:clown})
+  assert.ok(result.ok,result.message)
+})
+
+for(const engine of engines)test(engine+' · Q01 eigenes Hauptgebläse bleibt buchbar',async t=>{
+  const f=await setup(t,engine,6,true)
+  const party=await f.book('P',false)
+  assert.equal(party.fan,'fan-1')
+  const payload=await sample('C',slot,[])
+  const {days}=await f.desk.run({action:'availability',slug:payload.selection.slug})
+  assert.ok(!days.includes(payload.selection.date))
+  const view=await f.desk.run({action:'calendar',from:slot.pack,to:slot.ready})
+  assert.match(plan({...view,day:payload.selection.date}),/data-new="C" data-date="2027-06-10"/)
+  const result=await f.desk.run({action:'online',payload})
+  assert.ok(result.ok,result.message)
+  assert.equal(result.order.fan,'fan-3')
 })
