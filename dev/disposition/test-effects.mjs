@@ -94,8 +94,21 @@ export function testCalendar({mode,testCalendarId,approvedCalendarId,accessToken
     const url=root+eventId
     const headers={Authorization:'Bearer '+await accessToken()}
     const until=new Date(Date.parse(endDate)+86400000).toISOString().slice(0,10)
-    async function read(afterVerified=false){
+    async function read(afterVerified=false,create=false){
       const r=await request(url,{headers,redirect:'error',signal:AbortSignal.timeout(10000)})
+      // A new isolated website reservation has no remote event yet. Use
+      // its deterministic ID and verify ownership even after 409 or timeout.
+      if(create&&r.status===404&&status==='held'&&version===1){
+        const body={id:eventId,summary:'['+code+'] RESERVIERT · '+ref,description,
+          start:{date},end:{date:until},transparency:'opaque',status:'confirmed',
+          extendedProperties:{private:{reservation:ref,revision:String(version)}}}
+        try{
+          await request(root.slice(0,-1)+'?sendUpdates=none',{method:'POST',redirect:'error',
+            signal:AbortSignal.timeout(10000),headers:{...headers,'Content-Type':'application/json'},
+            body:JSON.stringify(body)})
+        }catch{ /* Same ID must be read back before the next effect. */ }
+        return read()
+      }
       if(afterVerified&&status==='cancelled'&&r.status===410)return {id:eventId,status}
       verify(r.ok)
       const e=await r.json()
@@ -111,7 +124,7 @@ export function testCalendar({mode,testCalendarId,approvedCalendarId,accessToken
       e.description===description&&e.extendedProperties.private.revision===String(version)
     const key='test/calendar-release/'+hash([testCalendarId,eventId,ref,date,endDate,model,version])
     const release=status==='cancelled'&&store
-    const e=await read(!!(release&&await store.get(key)))
+    const e=await read(!!(release&&await store.get(key)),true)
     if(matches(e))return e
     verify(e.status==='confirmed'&&e.summary.startsWith('['+code+'] RESERVIERT ·')&&
       Number(e.extendedProperties.private.revision??0)<version)

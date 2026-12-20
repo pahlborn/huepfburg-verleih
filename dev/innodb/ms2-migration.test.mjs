@@ -1,3 +1,4 @@
+import {packOrder} from '../../tests/pack-order.mjs'
 import assert from 'node:assert/strict'
 import {dirname, join} from 'node:path'
 import test from 'node:test'
@@ -53,12 +54,16 @@ test('MS2 InnoDB Â· vorhandene MS1-Positionen migrieren und nach Neustart unverÃ
   desk = await open()
   const held = order(await desk.run({action: 'reserve', ref, key: 'reserve-ms1', model: 'P', slot,
     kit: true, reason: 'Synthetischer MS1-Bestand'}))
-  let booked = order(await desk.run({action: 'confirm', ref, key: 'confirm-ms1', version: held.version}))
+  order(await desk.run({action: 'confirm', ref, key: 'confirm-ms1', version: held.version}))
   at = slot.start
-  booked = order(await desk.run({action: 'issue', ref, key: 'issue-ms1', version: booked.version, all: true}))
+  const packed = await packOrder(c => desk.run(c), ref)
+  const booked = order(await desk.run({action: 'issue', ref, key: 'issue-ms1', ...packed}))
   at = slot.end
-  const returned = order(await desk.run({action: 'return', ref, key: 'partial-return-ms1', version: booked.version,
-    items: [{part: 'bag-P', qty: 1}]}))
+  order(await desk.run({action: 'return', ref, key: 'partial-return-ms1', version: booked.version,
+    positionIds: [JSON.stringify([ref, 'bag-P'])]}))
+  // Model the pre-MS2 row shape only after the current service has completed its normal writes.
+  await db.query(`UPDATE lag_line SET ${Object.keys(columns).map(name => name + '=NULL').join(', ')} WHERE ref=?`, [ref])
+  const returned = order(await desk.run({action: 'read', ref}))
   const before = await lineRows()
   assert.equal(before.length, 3)
   assert.equal(before.filter(line => Number(line.issued_ms) === slot.start).length, 3)

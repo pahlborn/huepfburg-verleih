@@ -34,7 +34,17 @@ const caption=o=>[model(o),ref(o),source(o)].filter(Boolean).join(' · ')
 const action=(o,label)=>'<button data-open="'+ref(o)+'">'+label+'</button>'
 const move=(day,label,title)=>'<button data-day="'+day+'" aria-label="'+title+'">'+label+'</button>'
 
+function outstanding(o,date){
+  return o.overdue&&date>=dayOf(o.slot.ready)
+}
+function reason(o){
+  if(o.lines.some(l=>l.packed&&!l.issued))return 'Gepackt · Ausgabe offen'
+  if(o.lines.some(l=>l.toReturn))return 'Rückgabe offen'
+  if(o.lines.some(l=>l.toCheck))return 'Prüfung offen'
+  return 'Freigabe offen'
+}
 function status(o,now){
+  if(o.overdue)return ['late',reason(o)]
   if(!active(o)) return ['block',state(o)]
   if(o.conflict) return ['gap','Konflikt']
   if(o.mat?.missing || o.missingFan) return ['gap','Engpass']
@@ -44,7 +54,12 @@ function status(o,now){
   if(o.lines.some(l=>l.toRelease)) return ['buffer','Freigabe offen']
   return [o.status==='held'?'hold':'booked',names[o.status]]
 }
-function tile(o,date,now){
+function tile(o,date,now,id){
+  if(outstanding(o,date)&&o.overdue.blocked.includes(id)){
+    const why=id===o.model?reason(o):'Gebläse gebunden'
+    return `<button class="slot late" data-open="${ref(o)}" aria-label="${caption(o)} · ${full(date)} · Gesperrt · ${why}">
+      <b>Gesperrt</b><small>${ref(o)}</small><small>${why}</small></button>`
+  }
   const s=o.slot
   const [tone,label]=status(o,now)
   if(pending(o)){
@@ -72,8 +87,9 @@ function calendar(dates,day,orders,blocks,canPlan,now){
         `<button class="slot block" data-block="${ref(b)}" aria-label="${blockName(b)} · ${full(date)} · ${ref(b)}">
         <b>${blockName(b).replace('Übergabesperre','Übergabe&shy;sperre')}</b>
         <small>${interval(b.from,b.to)}</small></button>`).join('')
-      const reserved=orders.filter(o=>o.model===id&&active(o)&&onDay(o,date))
-        .map(o=>tile(o,date,now)).join('')
+      const reserved=orders.filter(o=>active(o)&&((o.model===id&&onDay(o,date))||
+        (outstanding(o,date)&&o.overdue.blocked.includes(id))))
+        .map(o=>tile(o,date,now,id)).join('')
       const empty=canPlan?`<button class="slot free" data-new="${id}" data-date="${date}"
         aria-label="${esc(name)} · ${full(date)} · Telefonanfrage">+</button>`:'<small>–</small>'
       return `<td class="${show(i)}">${locked+reserved||empty}</td>`
@@ -95,6 +111,9 @@ function agenda(day,orders,blocks){
   for(const o of orders.filter(active)){
     const s=o.slot
     if(!s)continue
+    if(outstanding(o,day))events.push({at:s.ready,html:`<div class="event"><b>Überfällig</b>
+      <div><b>${reason(o)}</b><small>${caption(o)}</small></div>
+      <div class="actions">${action(o,'Öffnen')}</div></div>`})
     const put=(at,to,what)=>add(at,to,what,caption(o)+' · '+names[o.status],action(o,'Öffnen'))
     if(s.pack<s.start) put(s.pack,s.start,'Vorbereitung')
     put(s.start,s.pickupTo??(s.delivery?s.start+7200000:null),s.delivery?'Lieferung':'Selbstabholung')
@@ -137,13 +156,13 @@ export function plan({day,orders,outsidePending=[],blocks,rights,now}){
       ${calendar(dates,day,sorted,blocks,canPlan,now)}
       ${canPlan?'<small>Mit + eine Telefonanfrage starten. Die Vorschau prüft die Verfügbarkeit.</small>':''}
       <div class="legend">${Object.entries({...(sorted.some(pending)?{unplanned:'Termin offen'}:{}),hold:'Vorgemerkt',booked:'Gebucht',block:'Gesperrt',gap:'Engpass oder Konflikt',
-      late:'Rückgabe offen',buffer:'Puffer oder Prüfung'}).map(([tone,title])=>'<span class="'+tone+'">'+title+'</span>').join('')}</div>
+      late:'Rückgabe offen oder Bestand gebunden',buffer:'Puffer oder Prüfung'}).map(([tone,title])=>'<span class="'+tone+'">'+title+'</span>').join('')}</div>
     </section>
     ${waiting.length?`<section class="panel open-dates"><h2>Offene Termine · ${waiting.length}</h2>
       <p class="muted">Für diese Vorgänge sind die Übergabezeiten noch offen.</p>
       ${listing(waiting,now)}</section>`:''}
     ${issues.length?`<details class="panel"><summary>Offene Punkte · ${issues.length}</summary>${listing(issues,now)}</details>`:''}
-    <section class="panel day-list"><div class="row"><h2>Tagesablauf · ${weekdays[index]}, ${short(day)}</h2>
+    <section class="panel day-list"><div class="row"><h2>Tagesablauf · ${weekdays[index]}, ${full(day)}</h2>
       <div class="actions">${move(shift(day,-1),'‹','Voriger Tag')}${move(shift(day,1),'›','Nächster Tag')}</div></div>
       ${agenda(day,sorted,blocks)}</section>
     <details class="panel"><summary>Alle Vorgänge dieser Woche · ${sorted.length}</summary>

@@ -189,3 +189,25 @@ python3 dev/kalender/r02_customer_test.py innodb m01
 ```
 
 Die Variantenläufe enden nach dem erneuten Öffnen der bestätigten Buchung. Die fünf lokalen Versandbelege sind kein Postfachnachweis. Die isolierte Komposition in `dev/disposition/test-runtime.mjs` ist weder im lokalen HTTP-Dienst noch im Auslieferungspaket aktiviert. Die Tests injizieren Antworten für die Test-API, den Kalender und die beiden Postfachrollen. Eine spätere Einbindung benötigt eine freigegebene Kundenfassung, einen autorisierten TEST-Host mit geschützter Rückkehrsitzung, die vorhandene Website-Vormerkung, einen dauerhaften bedingt schreibbaren Speicher und einen Abgleich mit den beiden freigegebenen Postfächern. Der interne Versandmodus `deferred` hält den Zugang bis zum bestätigten Versand gesperrt. Niemals Versand oder Einrichtung über die Browser-Rückkehr allein bestätigen.
+
+## MS2 I01 · gemeinsamer DEV-Prüfstand
+
+Der Integrationscommit `cc689af` enthält die unveränderten Bäume der beiden R03-Zweige relativ zu #96. Die Bestandsregel in capacity.mjs gilt auch für die Kalenderprojektion. Ab Ende des geplanten Puffers binden gepackte, noch nicht ausgegebene Stücke ihre volle Menge. Bei Ausgabe zählt die Differenz zwischen Ausgabe und geprüfter Freigabe. Die Tagesverfügbarkeit berücksichtigt die Burg sowie die zugeordnete Tasche und das reguläre Gebläse. Offenes optionales Material bleibt in der Disposition sichtbar. Bei der Anfrage prüft der Dienst die konkrete Stückliste erneut.
+
+Mit frischem Paket, lokalem Chromium und den Einstellungen der R03-Läufe ausführen. Die beiden Smoke-Fälle beginnen in jeder Datenbank mit zwei neuen Kundenanfragen und enden nach der Wiedereinlagerung mit der Auswahl eines Folgetermins. HB_I01_CAPTURE kann auf ein vorhandenes lokales Verzeichnis für synthetische Belege zeigen. Keine Rohdaten veröffentlichen.
+
+```sh
+HB_R03_ENGINES=sqlite,innodb node --test dev/disposition/r03-integrity.test.mjs
+node --test tests/ms2-booking.mjs tests/r03-integrations.mjs
+python3 dev/kalender/i01_test.py sqlite
+python3 dev/kalender/i01_test.py innodb
+```
+
+### Getrennte TEST-Vorbereitung
+
+Die lokalen HTTP-Dienste bleiben Simulationen. Der getrennte Einstieg `connectTestCandidate` in service.mjs ist ausschließlich für einen isolierten Kandidaten mit eigener Datenbank vorgesehen. Er wird weder beim Start des DEV-Servers noch im Netcup-Paket automatisch aufgerufen. Er erwartet die vertrauenswürdige Konfiguration von test-host.mjs. Vor einer tatsächlichen Nutzung sind Freigabe der Kundenfassung und rechtliche Prüfung M17/M17-R, geschützter HTTPS-Ursprung, eigene Testinstallation, Kalender mit Schreibrecht, zwei freigegebene Postfächer mit Empfangsabgleich, dauerhafter Belegspeicher und Testanbieter mit Null-Euro-Unterstützung nachzuweisen. Keine Live-Konfiguration verwenden.
+
+- Nur der geschützte Host darf `handle` für die Kunden-API und den Anbieter-Webhook bereitstellen. Die Sitzungsablage speichert die Zuordnung serverseitig mit Ablauf und bindet die Rückkehr über ein undurchsichtiges, sicheres HttpOnly-Cookie. Das Fragment der Rückkehr dient nur der Zuordnung. Anbieterstatus immer serverseitig lesen.
+- `owner` ausschließlich hinter der internen Berechtigungsprüfung aufrufen. Die Angebotsdaten stammen aus dem isolierten Konfigurationsspeicher. Die Freigabe setzt den Versand intern auf ausstehend. Die Frist beginnt mit bestätigter Übergabe. Nach einem unklaren Ergebnis zuerst dieselbe Referenz mit `sync` abgleichen.
+- `resume` und `reviewDue` nur als interne Aufträge ausführen. Eine fehlende Bestätigung hält das Packen gesperrt. Abgleich eines gebuchten Termins verwendet die Buchungsversion unabhängig vom Fortschritt im Lager.
+- Für den produktionsnahen persistenten Paketdienst fehlt weiterhin die gesondert freizugebende Integration dieser lokalen Auftrags- und Belegablage. Die simulierten Dienste gehören nicht in dieses Paket. Keine tatsächliche Zustellung oder Betriebsfreigabe aus den lokalen Tests ableiten.

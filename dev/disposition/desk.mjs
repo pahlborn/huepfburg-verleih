@@ -11,13 +11,24 @@ import {stock} from './stock.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import {setTimeout as wait} from 'node:timers/promises'
 import {openDispatch} from './service.mjs'
-import {requireThat as check,overlap,interval,active,day} from './capacity.mjs'
+import {requireThat as check,overlap,interval,active,day,outstandingQty} from './capacity.mjs'
 
 const {submit,entryClock,lastBookable}=channel
 const revision='R02'
 function decorate(o) {
   return {...o,source:o.source??'phone',alternatives:o.alternatives??[],
     lines:o.lines.map(l=>({...l,positionId:JSON.stringify([o.ref,l.part])}))}
+}
+
+// The website reserves the model and its fixed bag and fan. Optional extras
+// do not block the base rental. A shared primary fan can affect another model.
+function overdue(order,now,{roles,equipment}){
+  if(!active(order)||!order.slot||now<order.slot.ready)return null
+  const lines=order.lines.filter(l=>outstandingQty(l)>0)
+  if(!lines.length)return null
+  const blocked=[...models.values()].filter(model=>lines.some(l=>
+    l.id===roles[model]||equipment.some(e=>e.model===model&&e.slot_id!=='spare'&&e.part===l.part)))
+  return {blocked}
 }
 
 export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','handover','inspect','stock']}={}) {
@@ -94,12 +105,13 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
       check(model,'Burg prüfen.')
       // Day rental. The final request still checks exact times and all material.
       const last=lastBookable(at),spans=[],winter=[],days=[]
-      const {roles}=links(db,day(at))
+      const catalog=links(db,day(at))
       for(const o of loadOrders(db)) {
-        if(!active(o) || o.model!==model) continue
+        if(!active(o))continue
         const {from,to}=interval(o)
-        const overdue=at>=to && o.lines.some(l=>l.id===roles[model] && l.issued>l.cleared)
-        spans.push({from,to:overdue?Infinity:to})
+        const extended=overdue(o,at,catalog)?.blocked.includes(model)
+        if(o.model===model)spans.push({from,to:extended?Infinity:to})
+        else if(extended)spans.push({from:to,to:Infinity})
       }
       for(const {body} of db.prepare('SELECT body FROM dis_blocks ORDER BY ref').all()) {
         const b=JSON.parse(body)
@@ -120,10 +132,12 @@ export function openDesk(path,{now=Date.now,actor='dev',rights=['read','plan','h
       check(Number.isSafeInteger(from)&&Number.isSafeInteger(to)&&from<to,'Zeitraum prüfen.')
       // Separate outstanding appointments from the week without reading the list twice.
       const orders=[],outsidePending=[]
+      const catalog=links(db,day(at))
       for(const o of dispatch.run({action:'list'})) {
         const span=interval(o)
-        if(overlap(span.from,span.to,from,to) ||
-          (span.to<=from && o.lines.some(l=>l.issued>l.cleared))) orders.push(present(o))
+        const claim=overdue(o,at,catalog)
+        if(overlap(span.from,span.to,from,to)||claim&&span.to<=from)
+          orders.push({...present(o),...claim&&{overdue:claim}})
         else if(o.pendingPlan && !o.slot && active(o)) outsidePending.push(present(o))
       }
       const blocks=db.prepare('SELECT body FROM dis_blocks ORDER BY ref').all()

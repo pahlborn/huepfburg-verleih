@@ -852,3 +852,128 @@ test('M02 · mehrere fällige Vorgänge werden erst unmittelbar vor der jeweilig
   assert.equal(await gateway.reviewDue(),2)
   assert.deepEqual(refs.map(r=>f.mandate(r).review30.status),['valid','valid'])
 })
+
+import {testHost} from '../dev/kalender/test-host.mjs'
+test('I01 · isolierter TEST-Host, Freigabe und Packen nur nach bestätigtem Abgleich',async t=>{
+  const f=setup(t)
+  const origin='https://test.invalid'
+  const sent=[],records=new Map(),calls=[]
+  const mailboxes={customer:'customer@example.invalid',operator:'operator@example.invalid'}
+  let event,metadata,session,allowConfirmation=false
+  const config={mode:'test',origin,approvedOrigin:origin,approvedRevision:'R03-ENT-05-B',
+    submit:(_,c)=>f.desk.run(c),approvedMailboxes:mailboxes,
+    offers:{withLock:fn=>fn({windows,version:1,times:{}})},
+    sessions:{save:async(_,response,data)=>{session=data},load:async()=>session},
+    calendar:{mode:'test',testCalendarId:'test',approvedCalendarId:'test',accessToken:async()=>'fixture',
+      request:async(url,init)=>{
+        calls.push(init.method??'GET')
+        if(init.method==='POST'){
+          event={...JSON.parse(init.body),etag:'v1'}
+          throw Error('Verlorene Antwort')
+        }
+        if(init.method==='PATCH')Object.assign(event,JSON.parse(init.body))
+        return event?Response.json(event):new Response(null,{status:404})
+      }},
+    mail:{mode:'test',mailboxes,now:()=>received,
+      store:{async get(k){return records.has(k)?Response.json(records.get(k)):null},
+        async put(k,v){if(records.has(k))return null;records.set(k,JSON.parse(v));return true}},
+      async lookup(id,to){return allowConfirmation?{accepted:true,id,to,sentAt:received}:null},
+      async sendBookingMail(id,message){
+        sent.push({id,message})
+        if(id.endsWith('MAIL-05'))throw Error('Annahme ungeklärt')
+        return 'zum Versand angenommen'
+      }},
+    provider:{key:'test_fixture',now:()=>received,request:async(url,init)=>{
+      if(url.endsWith('/customers')){
+        metadata=JSON.parse(init.body).metadata
+        return Response.json({id:'cst_i01',metadata,mode:'test'})
+      }
+      if(url.endsWith('/mandates/mdt_i01'))return Response.json({id:'mdt_i01',mode:'test',method:'creditcard',
+        status:'valid',details:{cardExpiryDate:'2027-07-31'}})
+      return Response.json({id:'tr_i01',customerId:'cst_i01',mode:'test',method:'creditcard',sequenceType:'first',
+        metadata,amount:{currency:'EUR',value:'0.00'},status:'paid',mandateId:'mdt_i01',
+        _links:{checkout:{href:'https://www.mollie.com/checkout/tr_i01'}}})
+    }}}
+  for(const change of [{approvedRevision:null},{live:true},{approvedOrigin:'https://other.invalid'},
+      {sessions:null},{approvedMailboxes:{}},{mail:{...config.mail,lookup:null}}])
+    assert.throws(()=>testHost({...config,...change}))
+  assert.deepEqual([calls.length,sent.length,metadata],[0,0,undefined])
+  const host=testHost(config)
+  const post=(path,payload)=>host.handle(new Request(origin+path,{method:'POST',
+    headers:{origin,'Content-Type':'application/json'},body:JSON.stringify(payload)}))
+  const payload=await sample('M',slot,[])
+  const {reference:ref}=await (await post('/api/bestellen',payload)).json()
+  assert.ok(ref)
+  assert.equal((await (await post('/api/bestellen',payload)).json()).reference,ref)
+  assert.equal(calls.filter(m=>m==='POST').length,1)
+  assert.equal(sent.length,2)
+  const {reservation,version}=await host.owner({action:'read',ref,view:'reservation'})
+  const release={action:'releaseReservation',key:'test-release',ref,version,proof:reservation.editor.proof,
+    plan:{pickup:windows.pickup[0],back:windows.back[0],packDate:'2027-06-10',readyDate:'2027-06-10',
+      start:'',end:'',party:'',pack:'',ready:''}}
+  const before=calls.length
+  await host.owner({...release,preview:true})
+  assert.equal(calls.length,before)
+  await host.owner(release)
+  assert.equal(sent.length,3)
+  const {access:token}=f.mandate(ref)
+  const invite='/api/einladung'
+  const {proof}=await (await post(invite,{ref,token})).json()
+  assert.ok(proof)
+  assert.equal((await post(invite,{ref,token,provider:{status:'valid'}})).status,409)
+  const setupResult=await (await post(invite,{ref,token,step:'setup',proof,accepted:true})).json()
+  assert.deepEqual(setupResult,{checkout:'https://www.mollie.com/checkout/tr_i01'})
+  assert.equal(f.booking(ref).status,'reserviert')
+  assert.equal((await post('/api/mandat/return',{fragment:'#return=other'})).status,409)
+  const notify=()=>host.handle(new Request(origin+'/api/mandat/webhook',
+    {method:'POST',body:new URLSearchParams({id:'tr_i01'})}))
+  assert.equal((await notify()).status,503)
+  const booked=(await success(f.desk,{action:'read',ref})).order
+  assert.ok(booked.bookingPending)
+  const pack=command('pack',booked,{positionIds:[booked.lines[0].positionId]})
+  await rejectUnchanged(f,pack)
+  allowConfirmation=true
+  assert.equal((await notify()).status,204)
+  assert.equal((await post('/api/mandat/return',{fragment:'#return='+session.setupId})).status,200)
+  f.time(slot.pack)
+  await success(f.desk,pack)
+  assert.equal((await notify()).status,204)
+  await testHost(config).resume(ref)
+  assert.equal(sent.length,5)
+  assert.equal(calls.filter(m=>m==='PATCH').length,2)
+  assert.equal(f.booking(ref).status,'gebucht')
+})
+
+test('I01 · isolierter Kandidat nur mit expliziter Konfiguration, keine Übernahme aus DEV',async t=>{
+  const {connectTestCandidate}=await import('../dev/kalender/service.mjs')
+  const dir=mkdtempSync(join(tmpdir(),'i01-'))
+  const file=join(dir,'local.db')
+  t.after(()=>rmSync(dir,{recursive:true}))
+  const fail=()=>assert.fail('Unbeauftragte Dienstwirkung')
+  const origin='https://test.invalid'
+  const targets={operator:'operator@example.invalid',customer:'customer@example.invalid'}
+  const config={mode:'test',origin,approvedOrigin:origin,approvedRevision:'R03-ENT-05-B',
+    approvedMailboxes:targets,sessions:{save:fail,load:fail},
+    calendar:{mode:'test',testCalendarId:'test',approvedCalendarId:'test',accessToken:fail,request:fail},
+    mail:{mode:'test',mailboxes:targets,store:{get:fail,put:fail},sendBookingMail:fail,lookup:fail},
+    provider:{key:'test_fixture',request:fail}}
+  await assert.rejects(connectTestCandidate('innodb',config),/Getrennte/)
+  for(const key of ['HB_DEV_NOW','HB_DEV_OFFERS']){
+    const previous=process.env[key]
+    process.env[key]='dev'
+    try{await assert.rejects(connectTestCandidate(file,config),/Getrennte/)}
+    finally{if(previous===undefined)delete process.env[key];else process.env[key]=previous}
+  }
+  await assert.rejects(connectTestCandidate(file,{}))
+  await assert.rejects(connectTestCandidate(file,{...config,approvedRevision:null}))
+  seed(file,{mats:6})
+  const host=await connectTestCandidate(file,config)
+  try{
+    assert.equal(host.submit,undefined)
+    assert.equal((await host.handle(new Request(origin+'/api/termine?burg=mini-zirkus'))).status,200)
+    assert.equal((await host.handle(new Request(origin+'/einladung/'))).status,200)
+    assert.equal((await host.handle(new Request(origin+'/api/dispo',{method:'POST'}))).status,403)
+    await assert.rejects(host.owner({action:'localMandateResult'}))
+    assert.deepEqual((await host.owner({action:'list'})).orders,[])
+  }finally{await host.close()}
+})

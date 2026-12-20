@@ -1,3 +1,4 @@
+import {packOrder} from './pack-order.mjs'
 import {legacyOrder} from './legacy20.mjs'
 // #55 · packaged POST /api/bestellen through openDesk, no adapter shortcut.
 import test from 'node:test'
@@ -249,14 +250,15 @@ test('Argus · offene Ausgabe verhindert Aufteilung im Lager bis zur Freigabe',a
   const {order:{ref}}=await run({action:'online',payload:await sample('P',slot),slot})
   await run({action:'confirm',ref,key:'confirm',version:1})
   setTime(slot.start)
-  await run({action:'issue',ref,key:'issue',version:2,items:[{part:'mat-1',qty:4}]})
+  const {version,positionIds}=await packOrder(run,ref)
+  await run({action:'issue',ref,key:'issue',version,positionIds})
   setTime(slot.ready)
   const split={action:'write',events:[{kind:'split',id:'split',articleId:'mat',part:'mat-1',newPart:'side',qty:4,date:'2027-06-10'}]}
   await assert.rejects(desk.stock(split),{code:'CONFLICT'})
-  await run({action:'return',ref,key:'return',version:3,all:true})
-  await run({action:'check',ref,key:'check',version:4,all:true,reason:'Geprüft'})
+  await run({action:'return',ref,key:'return',version:version+1,positionIds})
+  await run({action:'check',clean:true,dry:true,passed:true,ref,key:'check',version:version+2,positionIds,reason:'Geprüft'})
   await assert.rejects(desk.stock(split),{code:'CONFLICT'})
-  await run({action:'release',ref,key:'release',version:5,all:true})
+  await run({action:'release',ref,key:'release',version:version+3,positionIds})
   assert.equal((await desk.stock(split)).summary.mat.total,6)
 })
 
