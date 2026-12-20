@@ -417,8 +417,8 @@ test('MS2-2B / PK-10 / SM-M00 · Sofortzahlung und bereits bestätigte Buchung b
 })
 
 const windows={pickup:['09:00-11:00'],back:['18:00-20:00']}
-async function releaseFixture(t){
-  const f=setup(t),o=await f.book()
+async function releaseFixture(t,f=setup(t),dates=slot){
+  const o=await f.book(dates)
   const offer={windows,version:1,hours:2}
   const {reservation}=await success(f.desk,{action:'read',view:'reservation',ref:o.ref,offer})
   const plan={pickup:windows.pickup[0],back:windows.back[0],packDate:o.wish.date,readyDate:o.wish.endDate,
@@ -808,4 +808,47 @@ test('M02 · abgebrochener Prüfer, zwei parallele Wiederanläufe, nur eine Anbi
   await success(f.desk,{action:'reviewResult',...lost,provider:{...event.provider,status:'invalid'}})
   assert.equal(f.mandate(ref).review30.status,'valid')
   assert.equal(calls,1)
+})
+
+test('ENT-01 · verspätete SMTP-Annahme protokolliert, Einladung gesperrt und Klärung sichtbar',async t=>{
+  const {f,o,cmd}=await releaseFixture(t)
+  const {ref}=o
+  cmd.offer.sendResult='deferred'
+  const read={action:'read',view:'reservation',ref,offer:cmd.offer}
+  cmd.proof=(await success(f.desk,read)).reservation.editor.proof
+  await success(f.desk,cmd)
+  const {invitation,access}=f.mandate(ref)
+  const sentAt=invitation.slot.start-2*hour+1
+  f.time(sentAt)
+  const ack={action:'deliveryAccepted',ref,id:ref+'-MAIL-03',invitationId:invitation.id,sentAt,hours:2}
+  for(let n=0;n<2;n++)assert.equal((await success(f.desk,ack)).accepted,false)
+  assert.equal(f.mandate(ref).invitation.sentAt,sentAt)
+  assert.equal((await success(f.desk,read)).reservation.editor.phase,'deliveryConflict')
+  await rejectUnchanged(f,{action:'customerInvitation',token:access,ref})
+  assert.equal(f.booking(ref).status,'reserviert')
+})
+
+test('M02 · mehrere fällige Vorgänge werden erst unmittelbar vor der jeweiligen Prüfung übernommen',async t=>{
+  const f=setup(t)
+  const refs=[]
+  for(const days of [0,7]){
+    const dates=Object.fromEntries(Object.entries(slot).map(([field,value])=>
+      [field,typeof value==='number'?value+days*24*hour:value]))
+    const {cmd,o:{ref}}=await releaseFixture(t,f,dates)
+    await success(f.desk,cmd)
+    const customer={action:'customerInvitation',ref,token:f.mandate(ref).access}
+    const {view}=await success(f.desk,customer)
+    await success(f.desk,{...customer,step:'setup',proof:view.proof,accepted:true})
+    await (await bind(f,ref)).gateway.reconcile(ref,'background')
+    refs.push(ref)
+  }
+  let now=Date.parse('2027-05-20T08:00:00+02:00')
+  f.time(now)
+  const gateway=mandateGateway((_,c)=>f.desk.run(c),{async status(job){
+    assert.equal(refs.filter(r=>f.mandate(r).claim30).length,1)
+    f.time(now+=40000)
+    return simulatedProvider(job,'valid','2027-07-31').status(job)
+  }})
+  assert.equal(await gateway.reviewDue(),2)
+  assert.deepEqual(refs.map(r=>f.mandate(r).review30.status),['valid','valid'])
 })

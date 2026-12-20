@@ -25,8 +25,8 @@ export function testRuntime({submit,origin,calendar,mail,provider,approvedRevisi
         new URLSearchParams({ref,token:job.access})}:{}
       const receipt=await deliver(doc,options)
       receipts.push(receipt)
-      if(invite&&receipt.status==='accepted')await command({action:'deliveryAccepted',ref,
-        invitationId:doc.invitationId,id:receipt.id,sentAt:receipt.sentAt,hours:receipt.hours})
+      if(invite&&receipt.status==='accepted')check((await command({action:'deliveryAccepted',ref,
+        invitationId:doc.invitationId,id:receipt.id,sentAt:receipt.sentAt,hours:receipt.hours})).accepted)
     }
     return receipts
   }

@@ -258,15 +258,16 @@ export function localBooking(db,dispatch,project,c,rights,actor,at,automatic=fal
         c.sentAt>=i.issuedAt&&c.sentAt<=at&&i.hours===c.hours)
       if(state.phase!=='sending'){
         verify(i.sentAt===c.sentAt)
-        return {accepted:true}
+        return {accepted:state.phase!=='deliveryConflict'}
       }
       const timing=deadline(c.sentAt,i.hours)
-      verify(timing.expiresAt<=i.slot.start&&order.status==='held'&&i.version===order.version)
+      verify(order.status==='held'&&i.version===order.version)
       Object.assign(i,timing)
-      state.phase='invited'
+      state.phase=timing.expiresAt<=i.slot.start?'invited':'deliveryConflict'
+      if(state.phase==='deliveryConflict')delete state.access
       write(db,path,{...mail,...timing})
       write(db,'dev/mandate/'+ref,state)
-      return {accepted:true}
+      return {accepted:state.phase!=='deliveryConflict'}
     }
     const docs=['eingang','vermieter','invitation','ms2-customer','ms2-operator']
       .map(suffix=>read(db,'dev/mail/'+ref+'-'+suffix)).filter(m=>m?.ref===ref&&m.kind)
@@ -293,12 +294,12 @@ export function localBooking(db,dispatch,project,c,rights,actor,at,automatic=fal
          ['valid','invalid'].includes(state.review30?.status)||!valid(db,state))continue
       if(action==='reviewQueue')continue
       if(action==='claimReviews'){
-        if(state.claim30?.until>at)continue
+        if(state.claim30?.until>at||c.visited?.includes(r))continue
         const claim=randomUUID()
         state.claim30={claim,until:at+60000}
         write(db,'dev/mandate/'+r,state)
         jobs.push({ref:r,claim,invitationId:state.invitation.id,setupId:state.setupId,binding:state.binding})
-        continue
+        break
       }
       if(state.setupId!==c.setupId||!c.claim||state.claim30?.claim!==c.claim||state.claim30.until<=at)continue
       delete state.claim30

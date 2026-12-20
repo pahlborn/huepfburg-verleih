@@ -73,13 +73,16 @@ export function mandateGateway(submit,provider){
       return binding
     },
     async reviewDue(){
-      const {jobs}=await command({action:'claimReviews'})
-      for(const job of jobs){
+      const visited=[]
+      for(;;){
+        // Lease one setup immediately before its two provider reads.
+        const {jobs:[job]}=await command({action:'claimReviews',visited})
+        if(!job)return visited.length
+        visited.push(job.ref)
         let result
         try{result=await provider.status(job)}catch{result=null}
         await command({action:'reviewResult',claim:job.claim,ref:job.ref,setupId:job.setupId,provider:result})
       }
-      return jobs.length
     },
     async webhook(body){
       const ids=new URLSearchParams(body).getAll('id')

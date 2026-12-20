@@ -106,7 +106,7 @@ export function reservationView(r,fromOpen) {
           ${!editor.windows.pickup.length||!editor.windows.back.length?'<p>Bitte zuerst unter Übergabezeiten beide Zeitfenster hinterlegen.</p>':''}
           <p>${editor.hours} Stunden ab Versand der Einladung.</p>`:''}
           ${editor.sentAt?'<p>Versandt · '+time(editor.sentAt)+' · gültig bis '+time(editor.expiresAt)+'</p>':''}
-          ${editor.expired?'<p class="alert">Einladung abgelaufen. Bitte persönlich klären.</p>':readOnly?'<p>'+({sending:'Versand ungeklärt',open:'Testmandat offen',cancelled:'Einrichtung abgebrochen',invalid:'Testmandat ungültig'}[editor.phase]??'Einladung erstellt')+' · Keine verbindliche Buchung. Zeitplan nur zur Ansicht.</p>':`<div class="m03-actions">
+          ${editor.expired?'<p class="alert">Einladung abgelaufen. Bitte persönlich klären.</p>':readOnly?'<p>'+({deliveryConflict:'Versand zu spät bestätigt. Link gesperrt. Bitte Termin persönlich klären.',sending:'Versand ungeklärt',open:'Testmandat offen',cancelled:'Einrichtung abgebrochen',invalid:'Testmandat ungültig'}[editor.phase]??'Einladung erstellt')+' · Keine verbindliche Buchung. Zeitplan nur zur Ansicht.</p>':`<div class="m03-actions">
             <button type="button" data-r02-reject>Ablehnen</button><button type="button" data-r02-preview>Vorschau</button>
             <button type="button" class="primary m03-primary" data-r02-release ${!editor.windows?.pickup?.length||!editor.windows?.back?.length?'disabled':''}>Reservierung freigeben</button>
           </div>`}
