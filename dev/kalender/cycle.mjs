@@ -15,7 +15,7 @@ const correctionForm=(step,index='')=>`<div class="cycle-correction"><strong>${c
   <button type="button" data-cycle-action="correct" data-cycle-correction="${step}" ${index!==''?`data-cycle-index="${index}"`:''}>Korrektur ausführen</button></div>`
 
 /** Render the supplied snapshot. Never infer permissions or persisted progress. */
-export function cycleView(cycle,step='pack') {
+export function cycleView(cycle,step=cycle?.resumeStep??'pack') {
   const active=steps.some(([id])=>id===step)?step:'pack'
   const items=Array.isArray(cycle?.items)?cycle.items:[]
   const open=items.filter(item=>!item.issued).length
@@ -33,7 +33,8 @@ export function cycleView(cycle,step='pack') {
       <h3>Stücke</h3>
       ${items.length?`<ul class="cycle-items">${items.map((item,index)=>`<li class="cycle-item">
         <div><strong>${text(item.name)}</strong><small>Inventarnummer: ${text(item.inventory)}</small>
-        <small>Aufenthalt: ${text(item.location)} · Zustand: ${text(item.condition)}${item.packed==null?'':' · Packstand: '+(item.packed?'gepackt':'offen')}</small></div>
+        <small>Aufenthalt: ${text(item.location)} · Zustand: ${text(item.condition)}</small>
+        ${active==='pack'&&item.issued?'<small>Früherer Packstand: '+(item.packed?'gepackt':'offen')+'</small>':''}</div>
         ${active==='storage'&&permitted(item,'check')?`<fieldset class="cycle-inspection"><legend>Prüfung für ${text(item.name)}</legend>
           ${[['clean','Sauber'],['dry','Trocken'],['passed','Geprüft']].map(([key,label])=>`<label>${label}<select data-cycle-check="${key}" data-cycle-index="${index}"><option value="">Bitte auswählen</option><option value="true">Ja</option><option value="false">Nein</option></select></label>`).join('')}
           <label>Grund oder Ergebnis<input data-cycle-check="reason" data-cycle-index="${index}" maxlength="240" autocomplete="off"></label></fieldset>`:''}

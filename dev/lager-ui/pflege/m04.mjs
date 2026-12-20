@@ -132,7 +132,10 @@ export function mountM04(root,{data,articleId,partId,scenario,select,back,legacy
       results.firstElementChild?.focus()
     }
   }
-  $('.lookup').onfocusout=e=>{if(!e.currentTarget.contains(e.relatedTarget))hideMatches()}
+  $('.lookup').addEventListener('focusout',e=>{
+    // A pointer click on an option may blur the input without focusing the button.
+    if(e.relatedTarget && !e.currentTarget.contains(e.relatedTarget))hideMatches()
+  })
   $('.lookup').onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();search.focus();hideMatches()}
     if(e.target===search)return
     if(e.key==='ArrowDown'||e.key==='ArrowUp'){
