@@ -10,7 +10,7 @@ import {check,date,validateRule,inspect,usage,status,reminders} from './inspecti
 const grants=new Map(Object.entries({
   article:'catalog',edit:'catalog',inventory:'catalog',place:'stock',split:'stock',
   expected:'stock',zero:'stock',in:'stock',out:'stock',correction:'stock',state:'stock',
-  use:'stock',hireUse:'dispatch',inspect:'inspection'
+  use:'stock',hireUse:'dispatch',undoHire:'dispatch',inspect:'inspection'
 }))
 const text=x=>typeof x==='string' && x.length && x.trim()===x
 const units=x=>Number.isSafeInteger(x) && x>0
@@ -160,6 +160,14 @@ export function apply(s,e) {
     }
     // A fault after handover cannot undo the documented issue. Only the
     // dispatch transaction may record this usage during a damaged return.
+    if(kind==='undoHire') {
+      check(single && a.inspection?.uses && p.uses===e.after && (p.last??null)===e.last &&
+        (p.needsCheck??false)===e.needsCheck,'Nutzung nach Folgeprüfung nicht rücksetzbar.')
+      if(e.previous==null) delete p.uses
+      else p.uses=e.previous
+      if(!e.previousCheck) delete p.needsCheck
+      return
+    }
     if (kind==='hireUse') {
       check(single && e.issued===true && e.start>=p.bought,'Ausgabebeleg prüfen.')
       return usage(p,a.inspection,e)

@@ -1,4 +1,5 @@
 // HB-DEV-016 · DEV stock projections on the same connection as dispatch.
+import {position} from './handover.mjs'
 import {orders} from './reservations.mjs'
 import {openJournal} from '../lager-journal/journal.mjs'
 import {execute} from '../lager-journal/service.mjs'
@@ -15,8 +16,8 @@ function commitments(db,at) {
     // At the readiness boundary only actually issued, unreleased units
     // continue blocking later requests. Never add them twice.
     if (at>=ready) {
-      const open=lines.filter(l=>l.issued>l.cleared)
-        .map(({id,part,issued,cleared})=>({id,part,qty:issued-cleared}))
+      const open=lines.filter(l=>l.issued>l.cleared || l.packed&&!l.issued)
+        .map(({id,part,issued,cleared})=>({id,part,qty:issued?issued-cleared:1}))
       if (open.length) bindings.push({ref,from:ready,to:null,items:open})
     }
   }
@@ -37,7 +38,9 @@ export function stock(db,input,rights,at,actor='local') {
   const {timeout}=db.dialect==='innodb'?{}:db.prepare('PRAGMA busy_timeout').get()
   try {
     const journal=openJournal(db,{[actor]:grants})
-    return execute(journal,{...input,scenario},actor)
+    const data=execute(journal,{...input,scenario},actor)
+    data.material=materialView(db,data)
+    return data
   } catch (error) {
     if (error.message.startsWith('Keine Schreibberechtigung'))
       check(false,'Sie dürfen diese Änderung nicht speichern.','FORBIDDEN')
@@ -51,4 +54,51 @@ export function stock(db,input,rights,at,actor='local') {
   } finally {
     if(db.dialect!=='innodb') db.exec('PRAGMA busy_timeout='+timeout)
   }
+}
+
+// Current custody is relational. Audit rows supply chronology only.
+function materialView(db,data) {
+  const pieces=new Map()
+  for(const a of data.catalog.articles) if(a.mode==='single') {
+    for(const p of data.scenario.stock[a.id]??[]) if(p.qty)
+      pieces.set(p.id,{part:p.id,id:a.id,ref:null,positionId:null,location:'Lager',
+        state:'Im Lager',at:null,actor:null,history:[]})
+  }
+  const rank=new Map()
+  for(const o of orders(db)) {
+    if(!active(o)) continue
+    for(const l of o.lines) {
+      const row=pieces.get(l.part)
+      if(!row) continue
+      const state=l.cleared?'Freigegeben':l.failed?'Beanstandet':l.checked?'Geprüft':
+        l.returned?'Zurückgegeben':l.issued?'Ausgegeben':o.packComplete?'Packliste abgeschlossen':
+        l.packed?'Gepackt':'Eingeplant'
+      const score=l.cleared?1:l.packed||l.issued?3:2
+      const at=l.materialAt??l.returnedAt??l.issuedAt??null
+      const prior=rank.get(l.part)??0
+      if(prior>score || prior===score && row.at>=at) continue
+      rank.set(l.part,score)
+      Object.assign(row,{ref:o.ref,positionId:position(o,l),at,actor:l.materialActor??null,state,
+        location:l.cleared||!l.issued?'Lager':l.returned?'Rücknahme':'Beim Kunden'})
+    }
+  }
+  for(const r of db.prepare('SELECT ref,at,actor,request,`before` AS prior,`after` AS saved FROM dis_log ORDER BY seq').all()) {
+    const c=JSON.parse(r.request)
+    if(!['pack','finishPack','issue','return','check','release','correct'].includes(c.action)) continue
+    const saved=JSON.parse(r.saved)
+    const previous=JSON.parse(r.prior)
+    const counter={issue:'issued',return:'returned',check:'checked',release:'cleared'}[c.action]
+    for(const l of saved?.lines??[]) {
+      const row=pieces.get(l.part)
+      if(!row || row.id!==l.id) continue
+      // An older "all" request applied only the outstanding quantities.
+      const old=previous?.lines?.find(x=>x.part===l.part)
+      if(counter) {
+        if(old?.[counter]===l[counter] && !!old?.failed===!!l.failed) continue
+      } else if(!c.positionIds?.includes(position(saved,l)) &&
+        c.action!=='finishPack' && c.step!=='finishPack') continue
+      row.history.push({ref:r.ref,action:c.action,at:r.at,actor:r.actor,reason:c.reason,step:c.step,passed:c.passed})
+    }
+  }
+  return [...pieces.values()]
 }
