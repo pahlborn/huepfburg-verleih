@@ -162,7 +162,7 @@ export function syncOrder(db,ref,projection) {
   const {status,slot}=projection
   const released=['cancelled','rejected','closed'].includes(status)
   if(!released && !['held','booked'].includes(status)) throw Error('Unbekannter Dispositionsstatus.')
-  const date=slot?day(slot.party):order.s.date, endDate=slot?day(slot.end):order.s.endDate
+  const date=slot?.party!=null?day(slot.party):order.s.date, endDate=slot?day(slot.end):order.s.endDate
   if(projection.version>1 && order.paymentMethod==='direct')
     check(order.paymentDone===true,'Zahlung noch offen. Vor einer Änderung Zahlung klären.','CONFLICT')
   const duration=(start,end)=>Date.parse(end)-Date.parse(start)

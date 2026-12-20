@@ -1,3 +1,5 @@
+import {cycleView,bindCycle} from './cycle.mjs'
+import {hasCycle,materialView,materialCommand} from './material-view.mjs'
 import {request,pendingKey} from './http.mjs'
 import {times} from './times.mjs'
 import {siteConfig} from '../../lib/site-config.ts'
@@ -44,8 +46,10 @@ function hash(inquiry,reservation=false){
 function inbox(ref='',note=''){
   return inquiries({...api(),call,hash,openOrder:(date,id)=>load(date,id)},ref,note)
 }
+let cycleStep='pack'
 function close(){
   if(busy||unresolved||refresh)return
+  cycleStep='pack'
   dialog.close()
   if(dialog.querySelector('.m03'))dialog.replaceChildren()
   order=null
@@ -81,7 +85,7 @@ function loading(){
 }
 function reloadSaved(){
   const {date,ref,notice}=refresh
-  return load(date,ref,notice,refresh.inquiry)
+  return load(date,ref,notice,refresh.inquiry,refresh.cycle)
 }
 async function load(date,ref,notice='',inquiry=null,reservation=false){
   const id=++sequence
@@ -111,7 +115,8 @@ async function load(date,ref,notice='',inquiry=null,reservation=false){
         const fromOpen=origin?origin.closest('.open-dates'):params.get('from')==='open'
         const source=fromOpen?'.open-dates':'.calendar'
         origin=[...main.querySelectorAll(source+' [data-open]')].find(b=>b.offsetWidth&&b.dataset.open===ref)
-        return openReservation()
+        refresh=null
+        return openReservation(notice)
       }
       details(notice)
     }else{
@@ -156,17 +161,25 @@ async function save(input,retry=false){
   try{
     sessionStorage.setItem(pendingKey,JSON.stringify(cmd))
     const result=await call(cmd,true)
+    if(result.invitation&&['devInvite','devConsent'].includes(cmd.action)){
+      unresolved=null
+      sessionStorage.removeItem(pendingKey)
+      dialog.inert=false
+      if(!order||order.ref!==cmd.ref)return load(day,cmd.ref)
+      order.testPhase=result.phase
+      return await window.testBooking(order,{...api(),call})
+    }
     if(!result.order&&!result.block&&!result.inquiry)throw Object.assign(Error(),{code:'UNKNOWN'})
     unresolved=null;sessionStorage.removeItem(pendingKey)
     const conflicts=result.block?.conflicts
     const note=result.deliveryPending?'Gespeichert. Kalender oder Versand noch offen. Bitte vor erneutem Versand prüfen.':retry?'Stand abgeglichen.':cmd.action==='declineInquiry'?'Anfrage abgelehnt.':
       cmd.action==='convertInquiry'?'Befristet vorgemerkt. Die Buchung ist noch nicht bestätigt.':
-      cmd.action==='plan'?'Zeitplan gespeichert.':conflicts?.length?'Sperre gespeichert. Konflikt mit '+conflicts.join(', '):
+      cmd.action==='devAccept'?'Im DEV gebucht. Kalender und zwei Bestätigungen simuliert. Miete offen, Kaution separat.':cmd.action==='plan'?'Zeitplan gespeichert.':conflicts?.length?'Sperre gespeichert. Konflikt mit '+conflicts.join(', '):
       'Gespeichert.'
     const next=result.order
     dialog.inert=false
-    const date=next?(next.slot?dayOf(next.slot.party):next.wish?.date??day):cmd.from?dayOf(cmd.from):day
-    refresh={date,ref:next?.ref,notice:note,reference:next?.ref??result.block?.ref??cmd.ref,inquiry:result.inquiry?.ref}
+    const date=next?(next.slot?.party!=null?dayOf(next.slot.party):next.wish?.date??day):cmd.from?dayOf(cmd.from):day
+    refresh={date,ref:next?.ref,notice:note,cycle:!!cmd.positionIds||cmd.action==='finishPack'||cmd.action==='correct',reference:next?.ref??result.block?.ref??cmd.ref,inquiry:result.inquiry?.ref}
     await reloadSaved()
   }catch(e){
     dialog.inert=false
@@ -180,6 +193,8 @@ async function save(input,retry=false){
     }else if(retry||['VERSION','KEY','DENIED'].includes(e.code)){
       show('Stand prüfen',`<p class="alert">${esc(e.message)}</p><button data-refresh>Stand neu laden</button>`)
       if(['convertInquiry','declineInquiry'].includes(cmd.action))dialog.querySelector('[data-refresh]').dataset.inquiryRef=cmd.ref
+    }else if(dialog.querySelector('.cycle')){
+      show('Materialstand prüfen',`<p role="alert">${esc(e.message)}</p><button data-refresh-reservation>Stand neu laden</button>`)
     }else error(e.message)
   }finally{dialog.inert=false;busy=false}
 }
@@ -199,8 +214,30 @@ function requested(o){
       ${o.status==='held'?'<br>Vor der Bestätigung mit dem Kundenwunsch abgleichen. Die Buchung ist noch nicht bestätigt.':''}</p>`:
       o.status==='held'?'<p class="notice"><strong>Termin offen</strong> · Bitte beide Übergaben abstimmen. Das Material ist vorläufig vorgemerkt. Eine Zusage steht aus.</p>':o.pendingPlan&&o.status==='booked'?'<p>Verbindlich gebucht. Bitte beide Übergaben abstimmen.</p>':'<p>Kein Termin vereinbart.</p>'}`
 }
-async function openReservation(){
+async function openReservation(note=''){
   const o=order
+  if(hasCycle(o)){
+    hash(null,true)
+    const loading=show('Materialkreislauf','<p role="status">Materialstand wird geladen …</p>').querySelector('p')
+    try{
+      const data=await call({action:'read',ref:o.ref})
+      if(!loading.isConnected||!dialog.open||order!==o)return
+      const cycle=materialView(data.order,data.rights,data.now)
+      if(!cycle||cycle.ref!==o.ref)return show('Stand geändert','<button data-refresh>Stand neu laden</button>')
+      order=data.order
+      function render(step){
+        cycleStep=step
+        const root=show('Materialkreislauf',(note?'<p role="status">'+esc(note)+'</p>':'')+
+          cycleView(cycle,step)+'<div class="actions"><button data-lager>Lagerverwaltung</button><button data-refresh-reservation>Aktualisieren</button><button data-close>Zurück zum Kalender</button></div>',
+          '.m03-title h3').querySelector('.cycle')
+        bindCycle(root,cycle,{onStep:render,onAction:input=>save(materialCommand(input))})
+      }
+      render(cycleStep)
+    }catch(e){
+      if(loading.isConnected&&dialog.open)show('Materialkreislauf',`<p role="alert">${esc(e.message)}</p><button data-refresh-reservation>Erneut laden</button>`)
+    }
+    return
+  }
   if(!can('plan')||!can('stock')||o.source!=='online'||o.model!=='M'||o.status!=='held'||
     o.surface!=='rasen'||o.wish?.delivery!==false||o.wish.date!==o.wish.endDate||o.bom?.offers?.length!==0){
     hash()
@@ -223,34 +260,39 @@ async function openReservation(){
 function details(note=''){
   const o=order,s=o.slot,m=o.mat,held=o.status==='held',booked=o.status==='booked'
   const actions=[]
-  if(can('plan')&&(held||booked&&o.pendingPlan)&&o.wish&&o.source==='online')actions.push(btn('plan',s?'Zeitplan ändern':'Termin abstimmen',!s))
+  if(can('plan')&&o.testPhase!=='consented'&&(held||booked&&o.pendingPlan)&&o.wish&&o.source==='online')actions.push(btn('plan',s?'Zeitplan ändern':'Termin abstimmen',!s))
   if(can('plan')&&held&&!s)actions.push(btn('reject','Ablehnen'),btn('tick','Frist prüfen'))
   if(can('plan')&&held&&s){
-    actions.push(btn('edit','Zubehör bearbeiten',true))
-    if(m)actions.push(btn('own','Eigene Matten'))
+    if(o.testPhase!=='consented')actions.push(btn('edit','Zubehör bearbeiten',true))
+    if(m&&o.testPhase!=='consented')actions.push(btn('own','Eigene Matten'))
     if(o.missingFan)actions.push(o.proposal?btn('replace','Ersatz bestätigen'):btn('propose','Ersatz vorschlagen'))
-    actions.push(btn('confirm','Buchung bestätigen'),btn('reject','Ablehnen'),btn('tick','Frist prüfen'))
+    if(o.source==='online'&&window.testBooking)actions.push(btn('devBooking','Testmandat · DEV'))
+    if(!o.testPhase)actions.push(btn('confirm','Buchung bestätigen'))
+    actions.push(btn('reject','Ablehnen'))
+    if(o.testPhase!=='consented')actions.push(btn('tick','Frist prüfen'))
   }
   if(can('inspect')&&held&&s&&o.safety&&!o.safety.verified)actions.push(btn('safety','Eigenabsicherung prüfen'))
   if(can('inspect')&&held&&s&&o.own&&!o.own.verified)actions.push(btn('verify','Eignung nachweisen'))
-  if(booked&&s&&can('handover'))actions.push(btn('issue','Ausgabe',true),btn('return','Rückgabe'))
-  if(booked&&s&&can('inspect')){
+  if(hasCycle(o))actions.push(btn('cycle','Materialkreislauf öffnen',true))
+  if(!hasCycle(o)&&booked&&s&&can('handover'))actions.push(btn('issue','Ausgabe',true),btn('return','Rückgabe'))
+  if(!hasCycle(o)&&booked&&s&&can('inspect')){
     if(o.lines.some(l=>l.toCheck))actions.push(btn('check','Kontrolle'))
     if(o.lines.some(l=>l.toRelease))actions.push(btn('release','Freigabe'))
   }
   if(booked&&can('plan')){
-    if(!o.lines.some(l=>l.issued)){
-      if(s&&!o.moved)actions.push(btn('move','Umbuchen'))
+    if(!o.lines.some(l=>l.issued||l.packed)){
+      if(s&&!o.moved&&!o.testPhase)actions.push(btn('move','Umbuchen'))
       actions.push(btn('cancel','Stornieren'))
     }
     if(s)actions.push(btn('delay','Verzögerung'))
   }
   const time=(at,range)=>stamp(at)+(range?' bis '+stamp(at+7200000):'')
+  const rentalDay=s&&(s.party===null?s.partyDate:dayOf(s.party))
   const rows=s?[
-    ['Miettag',dayOf(s.party).split('-').reverse().join('.')+(dayOf(s.party)!==dayOf(s.end)?' bis '+dayOf(s.end).split('-').reverse().join('.'):'')],
+    ['Miettag',rentalDay.split('-').reverse().join('.')+(rentalDay!==dayOf(s.end)?' bis '+dayOf(s.end).split('-').reverse().join('.'):'')],
     ['Belegung',stamp(s.pack)+' bis '+stamp(s.ready)],
     ['Packbeginn',stamp(s.pack)],[s.delivery?'Lieferung':'Selbstabholung',time(s.start,s.delivery)],
-    ['Feierbeginn',stamp(s.party)],[s.collection?'Abholung beim Kunden':'Rückgabe',time(s.end,s.collection)],
+    ['Feierbeginn',s.party===null?'Uhrzeit offen':stamp(s.party)],[s.collection?'Abholung beim Kunden':'Rückgabe',time(s.end,s.collection)],
     ['Wieder einsatzbereit',stamp(s.ready)]]:[]
   show(models[o.model]+' · '+o.ref,`
     ${note?'<p class="notice" role="status">'+esc(note)+'</p>':''}
@@ -274,6 +316,8 @@ function details(note=''){
 async function act(action){
   const o=order
   if(['issue','return','check','release'].includes(action))return transfer(o,action,api())
+  if(action==='cycle')return openReservation()
+  if(action==='devBooking')return window.testBooking(o,{...api(),call})
   if(action==='plan')return schedule(o,api())
   if(action==='move')return booking(o.model,day,api(),o)
   if(action==='history'){
@@ -344,7 +388,7 @@ const labels={plan:'Termin abstimmen',edit:'Zubehör bearbeiten',confirm:'Buchun
   verify:'Eignung nachweisen',own:'Eigene Matten',safety:'Eigenabsicherung prüfen',delay:'Verzögerung erfassen',
   propose:'Ersatz vorschlagen',replace:'Ersatz bestätigen',reserve:'Vormerkung',online:'Onlineeingang',
   convertInquiry:'Anfrage vorgemerkt',
-  issue:'Ausgabe',return:'Rückgabe',check:'Kontrolle',release:'Freigabe',move:'Umbuchung',tick:'Fristprüfung'}
+  pack:'Packen',finishPack:'Packabschluss',correct:'Korrektur',issue:'Ausgabe',return:'Rückgabe',check:'Kontrolle',release:'Freigabe',move:'Umbuchung',tick:'Fristprüfung'}
 function select(day){return load(day)}
 main.onchange=e=>{if(e.target.matches('[data-jump]')&&e.target.value)select(e.target.value)}
 document.addEventListener('click',e=>{

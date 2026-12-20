@@ -31,9 +31,13 @@ export function handoverWarning(wish,blocks) {
 export function appointment(wish,plan,agreed=false) {
   const {pack,start,party,end,ready,delivery,collection=false}=plan
   const slot={pack,start,party,end,ready,delivery,collection}
+  if(party===null){
+    check(!wish.party,'Vereinbarten Feierbeginn übernehmen.')
+    slot.partyDate=wish.date
+  }
   validateSlot(slot)
   check(delivery===wish.delivery && collection===delivery &&
-    day(start)===requestedStart(wish) && day(party)===wish.date && day(end)===wish.endDate,
+    day(start)===requestedStart(wish) && (party===null || day(party)===wish.date) && day(end)===wish.endDate,
     'Übergabezeiten passen nicht zur Buchung.')
   check(agreed===true || Object.entries(minutes(wish)).every(([k,v])=>slot[k]===v),
     'Abweichende Wunschzeit bitte ausdrücklich abstimmen.','CONFLICT')

@@ -32,7 +32,7 @@ const html=`<!doctype html><html lang="de"><head><meta charset="utf-8">
 <span class="sample">DEV · ${role==='read'?'Nur lesen':'Vermietung'}</span>
 <div class="actions">${withCustomer?'<button data-times>Übergabezeiten</button>':''}<button data-lager>Lagerverwaltung</button><button data-help>Hilfe</button></div></div></header>
 <main class="wrap" aria-live="polite">Kalender wird geladen …</main>
-<dialog aria-labelledby="heading"></dialog><script>${bundle('app.mjs')}</script></body></html>`
+<dialog aria-labelledby="heading"></dialog><script>${role==='owner'?bundle('test-booking.mjs'):''}</script><script>${bundle('app.mjs')}</script></body></html>`
 const service=await connect(file,role)
 const offers=regularTimes(file)
 const storefront=withCustomer?await customer(service,offers,file==='innodb'):null
